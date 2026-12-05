@@ -1207,3 +1207,12 @@
 - 검증: py_compile(generate·동기화·load·build·upload·dev 스크립트) 통과, naesin_solution_links·api/sync_solution_links import 와 `load_twin_index()` 정상. oxlint·tsc·`next build` 통과(라우트 목록에서 /naesin 사라짐). 옛 `next dev` 가 남긴 `.next/dev/types`(10-27, /naesin 참조)가 빌드 타입검사를 막아 scratchpad 로 옮김(다음 `next dev` 때 다시 생김). 가짜 요청으로 handler.do_POST 직접 호출(네트워크 함수는 가짜): 시너지 미적분 1034·1035·1100 미리보기 PDF 가 삭제 전(HEAD) 코드와 크기 477,207바이트·3쪽·추출 글자까지 같음.
 - 확인 못 함: 로그인 후 실제 브라우저 첫 화면(로그인 필요). 운영 배포 전.
 - 남은 일(선생님·강비): push(배포) 허락. 트윈 `note_view.py` 주석의 fix /naesin 언급은 트윈 쪽에서 정리 가능.
+
+
+## 2026-12-06 PDF 좌우 인쇄 여백 8mm 통일 (Codex fix-note, 로컬 커밋까지)
+- 요청: 지시서 `D:\비서\지시서\코덱스_인쇄여백넓히기_1206.txt`에 따라 문제화면·머리말을 넓히고 상하·칸높이·문항수·글씨는 유지. .env·비밀값 읽기, push·배포·외부 쓰기 금지.
+- 구현: `api/generate.py` PRINT_SIDE_MARGIN=8mm. 실제 문제칸·문항머리말·바닥글10→8mm(지시서의16mm는 정답표 값), 정답표16→8mm. 일반·올림포스 일반/가로형·블랙라벨·개념유형 일반/가로형·베이직쎈과 쎈 선택정답표/베이직쎈 원본정답PDF 바닥글 포함. 표지 디자인과 상하 위치·칸높이·간격·문항수·번호/정답 글꼴 크기는 보존. 그림의 min(가로배율,세로배율) 유지.
+- 지정 시너지 미적분1~8, 확통1~5를 로컬 원본/준비사본과 로컬 정답표로 전후 생성. 각4쪽, 통합8쪽 PDF. 표지 픽셀 동일. 별도QR 검증용 URL fixture(실제 해당 번호 링크 배정 아님)8개와 4종 생성함수 추가 검사 포함 총45칸: 칸 밖 그림0, 페이지수·칸높이·세로텍스트·폰트 동일, QR20mm/우하단3mm/클릭링크 유지.
+- 검증: 전후38쪽 PyMuPDF 렌더 및 7개 비교 모음 직접 시각 확인. Poppler로 최종8쪽 추가 렌더(기존 CID폰트 대체 경고 있으나 문제그림·한글 정상 확인). `scripts/verify_online_textbooks.py`14교재 통과, oxlint app 통과, git diff --check 통과. VERCEL=1로 자동 .env 읽기 차단. TypeScript는 기존 tmp/synergy-probability-statistics/wr_test.mts:1 TS5097 실패(이번수정과 무관), build는 .env 자동읽기를 피하려 미실행.
+- 결과: `D:\비서\지시서\인쇄여백_전후_1206\오답노트_전.pdf`, `오답노트_후.pdf`, 하위 fix의 개별PDF·PNG·검증결과.json·재현스크립트. 관련 현재 규칙 PROJECTS.md 갱신. 시작부터 있던 PROJECT_STATUS.md 기록211줄, reports수정과 미추적 파일 보존/커밋제외. 이번 기록만 선별커밋.
+- 미확인: 실프린터 A4실제크기 출력, 운영 로그인PDF·실제QR링크 매칭, 베이직쎈 정답JSON이 없을 때 원본정답PDF 내용의 좌우여백(원본 보존, 덧대는 바닥글만8mm). push·배포 없음. 켠 브라우저/서버0, 생성 파이썬/Poppler/검사 프로세스 종료.

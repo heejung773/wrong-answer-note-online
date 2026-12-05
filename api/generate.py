@@ -33,6 +33,10 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 
 
+# A4 문제칸·머리말·정답표의 좌우 인쇄 여백. 세로 배치는 기존 값을 유지한다.
+PRINT_SIDE_MARGIN = 8 * mm
+
+
 class ThreadSafeLRUCache:
     def __init__(self, maxsize: int = 3000):
         self.cache: OrderedDict[str, bytes] = OrderedDict()
@@ -623,7 +627,7 @@ def append_ssen_selected_answers(pdf_data: bytes, numbers: list[int]) -> bytes:
         writer.add_page(page)
     packet = BytesIO()
     c = canvas.Canvas(packet, pagesize=A4)
-    left, top = 16 * mm, A4[1] - 18 * mm
+    left, top = PRINT_SIDE_MARGIN, A4[1] - 18 * mm
     c.setFillColorRGB(0.12, 0.27, 0.48)
     pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
     c.setFont("HYGothic-Medium", 22)
@@ -1026,8 +1030,8 @@ def draw_cover(
 
 
 def draw_footer(c: canvas.Canvas, page_number: int, page_width: float, academy_name: str = "다산미래학원") -> None:
-    left = 10 * mm
-    right = page_width - 10 * mm
+    left = PRINT_SIDE_MARGIN
+    right = page_width - PRINT_SIDE_MARGIN
     c.setStrokeColorRGB(0.72, 0.72, 0.72)
     c.setLineWidth(0.45)
     c.line(left, 9.5 * mm, right, 9.5 * mm)
@@ -1038,8 +1042,8 @@ def draw_footer(c: canvas.Canvas, page_number: int, page_width: float, academy_n
 
 
 def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, Any], page_number: int, page_width: float, page_height: float, textbook: str, academy_name: str = "다산미래학원", labels: dict[int, str] | None = None, answer_source: str | None = None) -> None:
-    left = 16 * mm
-    right = page_width - 16 * mm
+    left = PRINT_SIDE_MARGIN
+    right = page_width - PRINT_SIDE_MARGIN
     top = page_height - 18 * mm
     c.setFillColorRGB(0.12, 0.27, 0.48)
     c.setFont("HYSMyeongJo-Medium", 22)
@@ -1121,7 +1125,7 @@ def draw_page_header(c: canvas.Canvas, text: str, page_width: float, page_height
     """문항 페이지 맨 위 머리말(내신: 학교·학년·시험 이름). 칸 위 10mm 여백 안에만 그린다."""
     c.setFillColorRGB(0.12, 0.27, 0.48)
     c.setFont("HYGothic-Medium", 8.5)
-    c.drawRightString(page_width - 10 * mm, page_height - 7.2 * mm, text)
+    c.drawRightString(page_width - PRINT_SIDE_MARGIN, page_height - 7.2 * mm, text)
     c.setFillColorRGB(0, 0, 0)
 
 
@@ -1174,7 +1178,7 @@ def create_pdf(student: str, grade: str, images: list[tuple[int, bytes]], answer
         draw_cover(c, student, grade, page_width, page_height, textbook, opts_with_prob)
         c.showPage()
 
-    side, bottom, gap = 10 * mm, 14 * mm, 5 * mm
+    side, bottom, gap = PRINT_SIDE_MARGIN, 14 * mm, 5 * mm
     cell_w = (page_width - side * 2 - gap) / 2
     cell_h = (page_height - 10 * mm - bottom - gap) / 2
     boxes = [(side, bottom + cell_h + gap), (side + cell_w + gap, bottom + cell_h + gap), (side, bottom), (side + cell_w + gap, bottom)]
@@ -1289,7 +1293,7 @@ def create_olympus_pdf(student: str, grade: str, items: list[tuple[str, str, int
         opts_with_prob.setdefault("total_problems", len(items))
         draw_cover(c, student, grade, width, height, "olympus-calculus", opts_with_prob)
         c.showPage()
-    side, bottom, gap = 10 * mm, 14 * mm, 5 * mm
+    side, bottom, gap = PRINT_SIDE_MARGIN, 14 * mm, 5 * mm
     # 사용자가 단원을 임의 순서로 추가해도 PDF는 교재 단원 순서로 정렬한다.
     ordered_items = sorted(items, key=lambda item: int(item[0].split(".", 1)[0]))
     groups = []
@@ -1346,7 +1350,7 @@ def create_olympus_pdf(student: str, grade: str, items: list[tuple[str, str, int
 
 
 def draw_olympus_answer_page(c: canvas.Canvas, items: list[tuple[str, str, int, str]], page_number: int, width: float, height: float, academy_name: str = "다산미래학원") -> None:
-    left, right, top = 16 * mm, width - 16 * mm, height - 18 * mm
+    left, right, top = PRINT_SIDE_MARGIN, width - PRINT_SIDE_MARGIN, height - 18 * mm
     c.setFillColorRGB(0.12, 0.27, 0.48)
     c.setFont("HYSMyeongJo-Medium", 22)
     c.drawString(left, top, "빠른 정답")
@@ -1477,8 +1481,8 @@ def draw_blacklabel_answer_page(
     total_answer_pages: int,
     academy_name: str = "다산미래학원",
 ) -> None:
-    left = 16 * mm
-    right = page_width - 16 * mm
+    left = PRINT_SIDE_MARGIN
+    right = page_width - PRINT_SIDE_MARGIN
     top = page_height - 18 * mm
 
     c.setFillColorRGB(0.08, 0.13, 0.22)
@@ -1555,7 +1559,7 @@ def create_blacklabel_pdf(
         draw_cover(c, student, grade, width, height, textbook, opts_with_prob)
         c.showPage()
 
-    side, bottom, gap = 10 * mm, 14 * mm, 5 * mm
+    side, bottom, gap = PRINT_SIDE_MARGIN, 14 * mm, 5 * mm
     cell_w = (width - side * 2 - gap) / 2
     cell_h = (height - 10 * mm - bottom - gap) / 2
     boxes = [
@@ -1684,7 +1688,7 @@ def create_concept_pdf(
     grid_items = [it for it in items if "개념익히기" not in it[2] and "01_개념" not in it[2]]
 
     current_page = 1
-    side, bottom, gap = 10 * mm, 14 * mm, 5 * mm
+    side, bottom, gap = PRINT_SIDE_MARGIN, 14 * mm, 5 * mm
 
     if concept_items:
         groups = [concept_items[i:i + 4] for i in range(0, len(concept_items), 4)]
@@ -1947,8 +1951,8 @@ def draw_basic_ssen_answer_page(
     total_answer_pages: int,
     academy_name: str = "다산미래학원",
 ) -> None:
-    left = 16 * mm
-    right = page_width - 16 * mm
+    left = PRINT_SIDE_MARGIN
+    right = page_width - PRINT_SIDE_MARGIN
     top = page_height - 18 * mm
 
     c.setFillColorRGB(0.08, 0.13, 0.22)
@@ -2031,7 +2035,7 @@ def create_basic_ssen_pdf(
         c.showPage()
 
     current_page = 1
-    side, bottom, gap = 10 * mm, 14 * mm, 5 * mm
+    side, bottom, gap = PRINT_SIDE_MARGIN, 14 * mm, 5 * mm
     groups = [items[i:i + 4] for i in range(0, len(items), 4)]
     cell_w = (width - side * 2 - gap) / 2
     cell_h = (height - 10 * mm - bottom - gap) / 2
@@ -2104,9 +2108,9 @@ def create_basic_ssen_pdf(
                     oc = canvas.Canvas(overlay_pkt, pagesize=A4)
                     oc.setFont("HYSMyeongJo-Medium", 8)
                     oc.setFillColorRGB(0.35, 0.35, 0.35)
-                    oc.drawString(10 * mm, 5.2 * mm, f"{academy_name} | 베이직쎈 빠른 정답")
+                    oc.drawString(PRINT_SIDE_MARGIN, 5.2 * mm, f"{academy_name} | 베이직쎈 빠른 정답")
                     ans_label = f"빠른 정답 ({idx}/{total_ans})" if total_ans > 1 else "빠른 정답"
-                    oc.drawRightString(width - 10 * mm, 5.2 * mm, ans_label)
+                    oc.drawRightString(width - PRINT_SIDE_MARGIN, 5.2 * mm, ans_label)
                     oc.showPage()
                     oc.save()
                     overlay_reader = PdfReader(BytesIO(overlay_pkt.getvalue()))
