@@ -1095,7 +1095,6 @@ export default function Home() {
         ? 48
         : textbook === 'concept-middle-2-2' ||
             textbook === 'concept-middle-3-1' ||
-            textbook === 'gojaengi-common-math-2' ||
             textbook === 'ssen-common-math-1'
           ? 0
           : 60;
