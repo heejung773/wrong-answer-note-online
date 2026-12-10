@@ -111,6 +111,8 @@ TEXTBOOKS = {
     },
     "gojaengi-common-math-2": {
         "title": "고쟁이 공통수학2",
+        "minimum_answers": 724,
+        "answer_source": "출처: 고쟁이 공통수학2 빠른정답",
     },
     "ssen-common-math-1": {
         "title": "쎈 공통수학1",
@@ -452,6 +454,9 @@ VERIFIED_ANSWER_FILES: dict[str, list[Path]] = {
     "synergy-probability-statistics": [
         _PROJECT_ROOT / "data" / "synergy_probability_statistics_answers_simple.json",
     ],
+    "gojaengi-common-math-2": [
+        _PROJECT_ROOT / "data" / "gojaengi_common_math_2_answers.json",
+    ],
 }
 
 
@@ -463,6 +468,10 @@ def parse_answer_json(raw: bytes, textbook: str) -> dict[int, str]:
     answers = {int(key): str(value) for key, value in data.items()}
     if len(answers) < TEXTBOOKS[textbook].get("minimum_answers", 1):
         raise ValueError(f"answers.json has only {len(answers)} answers")
+    if textbook == "gojaengi-common-math-2" and (
+        set(answers) != set(range(1, 725)) or any(not answer.strip() for answer in answers.values())
+    ):
+        raise ValueError("고쟁이 정답표는 1~724번 정답을 모두 포함해야 합니다.")
     return answers
 
 
@@ -492,8 +501,7 @@ def load_quick_answers(supabase_url: str, secret_key: str, bucket: str, textbook
         for cand in VERIFIED_ANSWER_FILES[textbook]:
             if cand.is_file():
                 try:
-                    raw_dict = json.loads(cand.read_text(encoding="utf-8"))
-                    answers = {int(k): str(v) for k, v in raw_dict.items()}
+                    answers = parse_answer_json(cand.read_bytes(), textbook)
                     with ANSWER_CACHE_LOCK:
                         ANSWER_CACHE[cache_key] = answers
                     return dict(answers)
@@ -1075,7 +1083,7 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
         c.drawString(x + 3 * mm, y + (row_height - 12) / 2 + 1, number_text)
 
         ans_val = answers.get(number)
-        if isinstance(ans_val, str) and labels:
+        if isinstance(ans_val, str) and (labels or textbook == "gojaengi-common-math-2"):
             # 내신 정답은 길 수 있어 번호 글자와 겹치지 않게 줄인다
             font = "HYSMyeongJo-Medium"
             room = column_width - 9 * mm - c.stringWidth(number_text, font, 12)
@@ -2370,7 +2378,7 @@ class handler(BaseHTTPRequestHandler):
                 selected_answers = None
                 if textbook == "synergy-algebra":
                     selected_answers = load_synergy_algebra_answers(supabase_url, secret_key, bucket, numbers)
-                elif textbook not in ("gojaengi-common-math-2", "ssen-middle-2-2", "ssen-middle-3-1", "ssen-common-math-1"):
+                elif textbook not in ("ssen-middle-2-2", "ssen-middle-3-1", "ssen-common-math-1"):
                     all_answers = load_quick_answers(supabase_url, secret_key, bucket, textbook)
                     missing_answers = [number for number in numbers if number not in all_answers]
                     if missing_answers:
