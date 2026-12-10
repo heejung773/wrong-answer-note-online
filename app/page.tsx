@@ -590,10 +590,11 @@ const allTextbookInfo: Record<string, TextbookInfoDetail> = {
     name: '고쟁이 공통수학2',
     min_num: 1,
     max_num: 724,
-    range_text: '1 ~ 360번 · 705 ~ 724번',
-    note: '1~360번 및 705~724번 수록 (총 380문항)',
+    range_text: '1 ~ 360번 · 402 ~ 405번 · 705 ~ 724번',
+    note: '1~360번, 402~405번 및 705~724번 수록 (총 384문항)',
     valid_ranges: [
       [1, 360],
+      [402, 405],
       [705, 724],
     ],
   },
