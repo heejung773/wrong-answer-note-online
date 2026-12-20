@@ -1049,6 +1049,54 @@ def draw_footer(c: canvas.Canvas, page_number: int, page_width: float, academy_n
     c.drawRightString(right, 5.2 * mm, str(page_number))
 
 
+# 교재에 인쇄된 정답을 바로잡은 문항: {교재: {"번호": {"old": 교재 정답, "new": 바른 정답}}}. 테스트지만들기와 같은 모양.
+ANSWER_CORRECTIONS_PATH = _PROJECT_ROOT / "data" / "answer_corrections.json"
+CORRECTION_FONT_SIZE = 8
+CORRECTION_LINE_HEIGHT = 4.5 * mm
+
+
+def _direction_particle(value: str) -> str:
+    """'3159로', '13으로'처럼 숫자·원문자를 읽은 소리에 맞는 조사."""
+    last = value[-1:]
+    if last in "0136①③⑥" and last:
+        return "으로"
+    if last in "245789②④⑤" and last:
+        return "로"
+    return "(으)로"
+
+
+def answer_correction_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
+    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다. 파일이 없거나 깨졌으면 빈 목록."""
+    try:
+        corrections = json.loads(ANSWER_CORRECTIONS_PATH.read_text(encoding="utf-8-sig")).get(textbook) or {}
+        notes = []
+        for number in sorted(set(numbers)):
+            item = corrections.get(str(number))
+            if not isinstance(item, dict):
+                continue
+            old, new = item.get("old"), item.get("new")
+            if not (isinstance(old, str) and old and isinstance(new, str) and new) or answers.get(number) != new:
+                continue
+            notes.append(f"※ {number}번: 교재 정답({old})을 {new}{_direction_particle(new)} 바로잡았습니다.")
+        return notes
+    except Exception as error:
+        print("[-] answer corrections skipped:", type(error).__name__)
+        return []
+
+
+def wrap_note_lines(c: canvas.Canvas, notes: list[str], max_width: float) -> list[str]:
+    lines = []
+    for note in notes:
+        line = ""
+        for ch in note:
+            if c.stringWidth(line + ch, "HYSMyeongJo-Medium", CORRECTION_FONT_SIZE) > max_width:
+                lines.append(line)
+                line = ""
+            line += ch
+        lines.append(line)
+    return lines
+
+
 def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, Any], page_number: int, page_width: float, page_height: float, textbook: str, academy_name: str = "다산미래학원", labels: dict[int, str] | None = None, answer_source: str | None = None) -> None:
     left = PRINT_SIDE_MARGIN
     right = page_width - PRINT_SIDE_MARGIN
@@ -1067,6 +1115,14 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
     rows = (len(numbers) + columns - 1) // columns
     area_top = top - 14 * mm
     area_bottom = 19 * mm
+    # labels(내신)일 때 numbers 는 순번이라 교재 번호와 다르다 → 정정 문구 없음
+    note_lines = [] if labels else wrap_note_lines(c, answer_correction_notes(textbook, numbers, answers), right - left)
+    if note_lines:
+        # 정답 줄은 7mm 까지만 줄이고 문구 자리를 만든다. 그래도 넘치면 더 있다는 것만 알린다.
+        room = int((area_top - area_bottom - rows * 7 * mm) / CORRECTION_LINE_HEIGHT) - 1
+        if len(note_lines) > room:
+            note_lines = note_lines[:room - 1] + ["※ 이 밖에도 바로잡은 정답이 더 있습니다."]
+        area_bottom += (len(note_lines) + 1) * CORRECTION_LINE_HEIGHT
     row_height = min(11 * mm, (area_top - area_bottom) / max(rows, 1))
     gap = 6 * mm
     column_width = (right - left - gap * (columns - 1)) / columns
@@ -1122,6 +1178,13 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
             img_x = x + column_width - dw - 3 * mm
             img_y = y + (row_height - dh) / 2
             c.drawImage(reader, img_x, img_y, dw, dh, mask="auto")
+
+    if note_lines:
+        c.setFillColorRGB(0.3, 0.3, 0.3)
+        c.setFont("HYSMyeongJo-Medium", CORRECTION_FONT_SIZE)
+        table_bottom = area_top - rows * row_height
+        for line_index, line in enumerate(note_lines, start=1):
+            c.drawString(left, table_bottom - (line_index + 0.3) * CORRECTION_LINE_HEIGHT, line)
 
     c.setFillColorRGB(0.45, 0.45, 0.45)
     c.setFont("HYSMyeongJo-Medium", 7.5)
