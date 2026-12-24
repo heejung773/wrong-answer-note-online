@@ -4,7 +4,8 @@
 """
 from __future__ import annotations
 
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import re
@@ -63,11 +64,14 @@ class AnswerCorrectionTest(unittest.TestCase):
 
     def test_file_matches_answers(self):
         for book, items in json.loads(self.original.read_text(encoding="utf-8")).items():
-            self.assertIn(book, generate.VERIFIED_ANSWER_FILES)
+            for item in items.values():
+                self.assertNotEqual(item["old"], item["new"])
+            if book not in generate.VERIFIED_ANSWER_FILES:  # 정답표 json 없이 빠른정답 PDF 를 읽는 교재
+                self.assertIn("answer_pages", generate.TEXTBOOKS[book])
+                continue
             table = json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8"))
             for number, item in items.items():
                 self.assertEqual(table[number], item["new"])
-                self.assertNotEqual(item["old"], item["new"])
 
     def test_note_printed_once(self):
         self.assertEqual(lines(make([1526, 1527, 1528])).count(NOTE), 1)
@@ -124,6 +128,29 @@ class AnswerCorrectionTest(unittest.TestCase):
         text = lines(make([3, 1], {1: "12", 3: "③"}))
         first = text.index("※ 1번: 교재 정답(7)을 12로 바로잡았습니다.")
         self.assertEqual(text[first + 1], "※ 3번: 교재 정답(②)을 ③으로 바로잡았습니다.")
+
+    def test_pdf_answers_changed_only_when_old_matches(self):
+        read = {656: "②", 657: "4", 658: "③"}
+        self.assertEqual(generate.apply_answer_corrections("synergy-calculus", read), {656: "②", 657: "3", 658: "③"})
+        self.assertEqual(read[657], "4")
+        for value, logged in (("5", True), ("④", True), ("3", False)):
+            log = StringIO()
+            with redirect_stdout(log):
+                result = generate.apply_answer_corrections("synergy-calculus", {657: value})
+            self.assertEqual(result, {657: value})
+            self.assertEqual("not applied" in log.getvalue(), logged)
+        with redirect_stdout(StringIO()):
+            self.assertEqual(generate.apply_answer_corrections("synergy-calculus", {1: "4"}), {1: "4"})
+        self.assertEqual(generate.apply_answer_corrections("olympus-calculus", {657: "4"}), {657: "4"})
+
+    def test_calculus_657_note(self):
+        note = "※ 657번: 교재 정답(4)을 3으로 바로잡았습니다."
+        self.assertEqual(lines(make([656, 657], {656: "②", 657: "3"}, "synergy-calculus")).count(note), 1)
+        self.assertNotIn("바로잡", "\n".join(lines(make([656, 658], {656: "②", 658: "③"}, "synergy-calculus"))))
+
+    def test_direction_particle(self):
+        for value, particle in {"1": "로", "21": "로", "①": "로", "3": "으로", "③": "으로", "10": "으로", "6": "으로", "4": "로", "3159": "로"}.items():
+            self.assertEqual(generate._direction_particle(value), particle, value)
 
     def test_wrap_keeps_every_character(self):
         canvas = generate.canvas.Canvas(BytesIO())

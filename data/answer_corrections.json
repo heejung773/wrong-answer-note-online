@@ -1,5 +1,8 @@
 {
   "synergy-probability-statistics": {
     "1527": { "old": "3339", "new": "3159" }
+  },
+  "synergy-calculus": {
+    "657": { "old": "4", "new": "3" }
   }
 }

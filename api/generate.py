@@ -481,6 +481,39 @@ def fetch_storage_answer_json(supabase_url: str, secret_key: str, bucket: str, t
     return request_bytes(f"{supabase_url}/storage/v1/object/authenticated/{object_path}", {"apikey": secret_key})
 
 
+# 교재에 인쇄된 정답을 바로잡은 문항: {교재: {"번호": {"old": 교재 정답, "new": 바른 정답}}}. 테스트지만들기와 같은 모양.
+ANSWER_CORRECTIONS_PATH = _PROJECT_ROOT / "data" / "answer_corrections.json"
+
+
+def load_answer_corrections(textbook: str) -> dict[int, tuple[str, str]]:
+    """교재의 정정 목록 {번호: (old, new)}. 모양이 맞지 않는 줄은 건너뛰고, 파일이 없거나 깨졌으면 빈 목록."""
+    try:
+        entries = json.loads(ANSWER_CORRECTIONS_PATH.read_text(encoding="utf-8-sig")).get(textbook) or {}
+        result = {}
+        for number, item in entries.items():
+            if not (isinstance(item, dict) and number.isdecimal()):
+                continue
+            old, new = item.get("old"), item.get("new")
+            if isinstance(old, str) and old and isinstance(new, str) and new:
+                result[int(number)] = (old, new)
+        return result
+    except Exception as error:
+        print("[-] answer corrections skipped:", type(error).__name__)
+        return {}
+
+
+def apply_answer_corrections(textbook: str, answers: dict[int, str]) -> dict[int, str]:
+    """빠른정답 PDF 에서 읽은 값이 정정 목록의 old 와 같을 때만 new 로 바꾼다. 다르면 그대로 두고 로그만 남긴다."""
+    corrected = dict(answers)
+    for number, (old, new) in load_answer_corrections(textbook).items():
+        current = answers.get(number)
+        if current == old:
+            corrected[number] = new
+        elif current != new:
+            print(f"[-] answer correction not applied ({textbook} {number}): expected {old!r}, found {current!r}")
+    return corrected
+
+
 def load_quick_answers(supabase_url: str, secret_key: str, bucket: str, textbook: str) -> dict[int, str]:
     cache_key = f"quick-answers:{textbook}"
     with ANSWER_CACHE_LOCK:
@@ -531,6 +564,8 @@ def load_quick_answers(supabase_url: str, secret_key: str, bucket: str, textbook
     }
     if len(answers) < config["minimum_answers"]:
         raise ValueError("빠른정답 PDF에서 정답을 완전히 읽지 못했습니다.")
+    # 정답표 json 이 없는 교재(시너지 미적분)는 PDF 의 인쇄 오류를 여기서 바로잡는다.
+    answers = apply_answer_corrections(textbook, answers)
 
     with ANSWER_CACHE_LOCK:
         ANSWER_CACHE[cache_key] = answers
@@ -1049,39 +1084,29 @@ def draw_footer(c: canvas.Canvas, page_number: int, page_width: float, academy_n
     c.drawRightString(right, 5.2 * mm, str(page_number))
 
 
-# 교재에 인쇄된 정답을 바로잡은 문항: {교재: {"번호": {"old": 교재 정답, "new": 바른 정답}}}. 테스트지만들기와 같은 모양.
-ANSWER_CORRECTIONS_PATH = _PROJECT_ROOT / "data" / "answer_corrections.json"
 CORRECTION_FONT_SIZE = 8
 CORRECTION_LINE_HEIGHT = 4.5 * mm
 
 
 def _direction_particle(value: str) -> str:
-    """'3159로', '13으로'처럼 숫자·원문자를 읽은 소리에 맞는 조사."""
+    """'3159로', '13으로', '1로'처럼 숫자·원문자를 읽은 소리에 맞는 조사(1은 '일'이라 '로')."""
     last = value[-1:]
-    if last in "0136①③⑥" and last:
+    if last in "036③⑥" and last:
         return "으로"
-    if last in "245789②④⑤" and last:
+    if last in "1245789①②④⑤" and last:
         return "로"
     return "(으)로"
 
 
 def answer_correction_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
-    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다. 파일이 없거나 깨졌으면 빈 목록."""
-    try:
-        corrections = json.loads(ANSWER_CORRECTIONS_PATH.read_text(encoding="utf-8-sig")).get(textbook) or {}
-        notes = []
-        for number in sorted(set(numbers)):
-            item = corrections.get(str(number))
-            if not isinstance(item, dict):
-                continue
-            old, new = item.get("old"), item.get("new")
-            if not (isinstance(old, str) and old and isinstance(new, str) and new) or answers.get(number) != new:
-                continue
+    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다."""
+    corrections = load_answer_corrections(textbook)
+    notes = []
+    for number in sorted(set(numbers)):
+        old, new = corrections.get(number, (None, None))
+        if new is not None and answers.get(number) == new:
             notes.append(f"※ {number}번: 교재 정답({old})을 {new}{_direction_particle(new)} 바로잡았습니다.")
-        return notes
-    except Exception as error:
-        print("[-] answer corrections skipped:", type(error).__name__)
-        return []
+    return notes
 
 
 def wrap_note_lines(c: canvas.Canvas, notes: list[str], max_width: float) -> list[str]:

@@ -31,7 +31,7 @@
 | `synergy-common-math-2`| 시너지 공통수학2 | 공통수학2 | **1,895제** | 순차 번호 (`0001.png` ~ `1895.png`) | 확인된 정답표: ① R2 `{교재}/answers.json`(테스트지만들기와 공유, 원본) → ② `data/synergy_common_math_{1,2}_answers_simple.json`(비상용 사본) → 빠른정답 PDF(1~8p) 파싱 (고1) |
 | `gojaengi-common-math-2`| 고쟁이 공통수학2 | 공통수학2 | **724제** | 순차 번호 (`1~724번` 전체) | 문제 시험지만 생성 (고1). 2026-12-10 전체 업로드 완료 사용자 확인에 따라 전체 번호 입력 허용 |
 | `synergy-algebra` | 시너지 대수 | 대수 | **1,968제** | 순차 번호 (`0001.png` ~ `1968.png`) | 빠른정답 이미지 Pillow 크롭 및 투명화 표 (고2) |
-| `synergy-calculus` | 시너지 미적분 | 미적분Ⅰ | **1,568제** | 순차 번호 (`0001.png` ~ `1568.png`) | 마플 빠른정답 PDF (1~7p) 실시간 파싱 (고2) |
+| `synergy-calculus` | 시너지 미적분 | 미적분Ⅰ | **1,568제** | 순차 번호 (`0001.png` ~ `1568.png`) | 마플 빠른정답 PDF (1~7p) 실시간 파싱 + `data/answer_corrections.json` 정정 (고2) |
 | `olympus-calculus` | 올림포스 미적분Ⅰ | 미적분Ⅰ | **513제 (6개 단원)**| 대단원-유형-문항번호 계층형 | EBS 해설 PDF 실시간 파싱 (고2) |
 | `synergy-probability-statistics` | 시너지 확률과 통계 | 확률과 통계 | **1,531제 (13단원)** | 순차 번호 (`0001.png` ~ `1531.png`) | 확인된 정답표: ① R2 `{교재}/answers.json` → ② `data/synergy_probability_statistics_answers_simple.json`(빠른정답 PDF 파싱 없음). 단원·STEP 범위는 `data/synergy_probability_statistics_answers.json` units (고2 묶음). 2026-11-27 로컬 준비, R2·배포 전 |
 
@@ -89,7 +89,7 @@
 
 ### D. 빠른 정답 페이지 (`draw_answer_page`, `create_basic_ssen_pdf`)
 - 시험지 맨 마지막 페이지에 바둑판식 테이블 또는 교재별 고화질 빠른정답 자동 배치.
-- **교재 정답 정정 문구**: `data/answer_corrections.json`(테스트지만들기와 같은 이름·모양, `{교재: {"번호": {"old", "new"}}}`)에 있는 문항이 정답표에 들어 있고 실제 찍힌 정답이 `new` 와 같을 때만, 정답표 바로 아래에 `※ 1527번: 교재 정답(3339)을 3159로 바로잡았습니다.` 를 찍는다(`create_pdf` 의 글자 정답 교재만, 내신·대수 제외). 시험: `python scripts/test_answer_corrections.py`
+- **교재 정답 정정 문구**: `data/answer_corrections.json`(테스트지만들기와 같은 이름·모양, `{교재: {"번호": {"old", "new"}}}`)에 있는 문항이 정답표에 들어 있고 실제 찍힌 정답이 `new` 와 같을 때만, 정답표 바로 아래에 `※ 1527번: 교재 정답(3339)을 3159로 바로잡았습니다.` 를 찍는다(`create_pdf` 의 글자 정답 교재만, 내신·대수 제외). 빠른정답 PDF 에서 정답을 읽을 때(`load_quick_answers`)는 읽은 값이 `old` 와 같을 때만 `new` 로 바꾸고, 다르면 그대로 두고 로그만 남긴다(시너지 미적분 657: 4→3). `answers.json` 을 쓰는 교재는 값 자체를 그 파일에서 고친다. 시험: `python scripts/test_answer_corrections.py`
 - **베이직쎈 중2-2 빠른정답 및 UI**: 10개 단원 33개 단계 전수(609제) 시각 검증 정답 DB(`api/basic_ssen_answers.json`) 기반 맞춤형 48제 그리드 정답표 렌더링. 단원 선택 패널은 상단 드롭다운과 입력창을 직접 연결하고 문항 번호 placeholder에 제공 번호 범위를 직관적으로 표시하여 화면 세로 길이를 콤팩트하게 최적화.
 
 ---
