@@ -188,6 +188,16 @@ class AnswerCorrectionTest(unittest.TestCase):
             found = [line for line in lines(make([1, *reversed(numbers)], answers, book)) if line.startswith("※")]
             self.assertEqual(found, notes)
 
+    def test_every_problem_error_is_printed(self):
+        """목록의 모든 문항이 까닭 글자 그대로 한 번씩 찍히고, 정답만 바로잡은 문항과 겹치지 않는다."""
+        errors = json.loads(self.original_errors.read_text(encoding="utf-8"))
+        corrections = json.loads(self.original.read_text(encoding="utf-8"))
+        for book, items in errors.items():
+            self.assertFalse(set(items) & set(corrections.get(book, {})), book)
+            numbers = [int(number) for number in items]
+            found = [line for line in lines(make(numbers, {n: "1" for n in numbers}, book)) if line.startswith("※")]
+            self.assertEqual(found, [f"※ 교재 {number}번: 문제에 오류가 있습니다. ({reason})" for number, reason in items.items()])
+
     def test_problem_error_with_image_answers(self):
         """대수는 정답이 그림이거나 그림을 못 받아도 안내가 찍힌다."""
         note = "※ 교재 1255번: 문제에 오류가 있습니다. (조건에 맞는 삼각형이 없습니다)"

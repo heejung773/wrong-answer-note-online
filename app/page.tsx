@@ -24,6 +24,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { PreviewPager } from '@/components/preview-pager';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -53,6 +61,14 @@ import {
   type TextbookItem,
 } from '@/lib/textbook-catalog';
 import type { PdfOptions } from '@/lib/pdf-options';
+import { parseProblemErrors, removeProblemNumbers, type ProblemError } from '@/lib/problem-errors';
+
+/** 문제 자체에 오류가 있는 문항(data/problem_errors.json, next.config.ts 가 넣음) */
+const problemErrors = parseProblemErrors(process.env.PROBLEM_ERRORS_JSON);
+/** 번호 입력이 이만큼 멈추면 다 적은 것으로 보고 문제 오류 팝업을 띄운다 */
+const PROBLEM_ERROR_DELAY_MS = 1200;
+/** 문제 오류 팝업에 답한 뒤 이어서 할 일(버튼을 눌러서 뜬 경우) */
+type ProblemErrorAction = 'preview' | 'download' | 'print';
 
 
 type OlympusItem = {
@@ -863,6 +879,32 @@ export default function Home() {
     }
     return result;
   }, [numbers]);
+
+  // 고른 번호 중 문제 자체에 오류가 있는 문항. '그대로 넣기'로 답한 문항은 번호가 남아 있는 동안 다시 묻지 않는다.
+  const selectedProblemErrors = useMemo(() => {
+    const listed = (textbook && problemErrors[textbook]) || [];
+    if (listed.length === 0) return [];
+    const selected = new Set(parsedProblemNumbers);
+    return listed.filter((item) => selected.has(item.number));
+  }, [textbook, parsedProblemNumbers]);
+  const [keptErrorNumbers, setKeptErrorNumbers] = useState<number[]>([]);
+  const [errorPromptOpen, setErrorPromptOpen] = useState(false);
+  const [errorPrompt, setErrorPrompt] = useState<{
+    items: ProblemError[];
+    action: ProblemErrorAction | null;
+  }>({ items: [], action: null });
+  const [queuedErrorAction, setQueuedErrorAction] = useState<ProblemErrorAction | null>(null);
+  const keepErrorButtonRef = useRef<HTMLButtonElement>(null);
+  // 팝업에 답하고 [바로 인쇄]를 이어 갈 때: 미리보기를 새로 만든 뒤 다시 누르라고 알린다
+  const printAgainHintRef = useRef(false);
+  const stillSelected = keptErrorNumbers.filter((n) =>
+    selectedProblemErrors.some((item) => item.number === n),
+  );
+  // 번호를 지웠으면 답한 기록도 지운다(다시 넣으면 다시 묻게)
+  if (stillSelected.length !== keptErrorNumbers.length) setKeptErrorNumbers(stillSelected);
+  const unansweredProblemErrors = selectedProblemErrors.filter(
+    (item) => !keptErrorNumbers.includes(item.number),
+  );
 
   const currentTb = textbook ? textbooks.find((t) => t.id === textbook) : null;
   const currentTbInfo = (textbook ? allTextbookInfo[textbook] : null) || {
@@ -1688,7 +1730,12 @@ export default function Home() {
       setPreviewPdfUrl(url);
       setPreviewPage(1);
       previewRecordRef.current = recordSnapshot;
-      setStatus('미리보기가 최신 상태로 갱신되었습니다.');
+      setStatus(
+        printAgainHintRef.current
+          ? '미리보기를 새로 만들었습니다. [바로 인쇄]를 다시 눌러 주세요.'
+          : '미리보기가 최신 상태로 갱신되었습니다.',
+      );
+      printAgainHintRef.current = false;
     } catch (error) {
       if (previewRequestRef.current !== controller) return;
       setStatus(
@@ -1739,6 +1786,36 @@ export default function Home() {
   const refreshPreviewFromEffect = useEffectEvent(() => {
     void handleRefreshPreview();
   });
+
+  /** 아직 답하지 않은 문제 오류 문항이 있으면 팝업을 띄우고 true. action 은 답한 뒤 이어서 한다. */
+  function askAboutProblemErrors(action: ProblemErrorAction | null): boolean {
+    if (unansweredProblemErrors.length === 0) return false;
+    setErrorPrompt({ items: unansweredProblemErrors, action });
+    setErrorPromptOpen(true);
+    return true;
+  }
+
+  function answerProblemErrors(choice: 'keep' | 'remove') {
+    const targets = errorPrompt.items.map((item) => item.number);
+    if (choice === 'keep') {
+      setKeptErrorNumbers((prev) => [...prev, ...targets]);
+    } else {
+      setNumbers(removeProblemNumbers(numbers, targets));
+    }
+    setErrorPromptOpen(false);
+    setQueuedErrorAction(errorPrompt.action);
+  }
+
+  const askAfterTyping = useEffectEvent(() => {
+    if (!errorPromptOpen) askAboutProblemErrors(null);
+  });
+
+  // 번호(또는 학생 이름) 입력이 잠깐 멈추면 묻는다
+  useEffect(() => {
+    if (!sessionToken || !textbook || !numbers) return;
+    const timer = window.setTimeout(() => askAfterTyping(), PROBLEM_ERROR_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [numbers, sessionToken, student, studentNamesText, textbook]);
 
   // '창 대형 확대'는 화면 가득 덮는 창이 되므로 Esc 로 닫는다
   useEffect(() => {
@@ -2030,6 +2107,27 @@ export default function Home() {
       await handleRefreshPreview();
     }
   }
+
+  const runQueuedErrorAction = useEffectEvent(() => {
+    const action = queuedErrorAction;
+    setQueuedErrorAction(null);
+    if (action === 'download') {
+      void handleDownloadPdf();
+    } else if (action === 'print' && studentMode === 'batch' && parsedBatchStudentNames.length > 1) {
+      void handlePrintPdf();
+    } else if (action) {
+      // 이때의 미리보기는 번호를 바꾸기 전 것이라 바로 인쇄하지 않고 새로 만든다
+      if (action === 'print') printAgainHintRef.current = true;
+      void handleRefreshPreview();
+    }
+  });
+
+  // 뺀 번호가 화면 값에 들어간 다음에 이어서 한다
+  useEffect(() => {
+    if (!queuedErrorAction) return;
+    const timer = window.setTimeout(() => runQueuedErrorAction(), 0);
+    return () => window.clearTimeout(timer);
+  }, [queuedErrorAction]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -3666,6 +3764,8 @@ export default function Home() {
                             value={numbers}
                             onChange={(e) => setNumbers(e.target.value)}
                             onBlur={() => {
+                              // 아직 물어볼 문항이 있으면 미리보기를 시작하지 않는다(버튼이 잠겨 누른 것이 사라지지 않게)
+                              if (unansweredProblemErrors.length > 0) return;
                               if (sessionToken && textbook) {
                                 void handleRefreshPreview(textbook);
                               }
@@ -3673,6 +3773,7 @@ export default function Home() {
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
+                                if (askAboutProblemErrors('preview')) return;
                                 if (sessionToken && textbook) {
                                   void handleRefreshPreview(textbook);
                                 }
@@ -3730,12 +3831,21 @@ export default function Home() {
                         {/* Selected problem numbers */}
                         {parsedProblemNumbers.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 max-h-36 overflow-y-auto px-1 py-1 text-[13px] text-[#b6c3d5]">
-                            {parsedProblemNumbers.map((num) => (
+                            {parsedProblemNumbers.map((num) => {
+                              const problemError = selectedProblemErrors.find((item) => item.number === num);
+                              return (
                               <span
                                 key={num}
                                 className="inline-flex items-center gap-1 font-medium"
+                                title={problemError && `문제 오류: ${problemError.reason}`}
                               >
                                 No. {num}
+                                {problemError && (
+                                  <>
+                                    <AlertTriangle className="size-3.5 shrink-0 text-amber-300" aria-hidden />
+                                    <span className="sr-only">문제에 오류가 있는 문항</span>
+                                  </>
+                                )}
                                 <button
                                   type="button"
                                   className="text-[#94a3b8] hover:text-[#5eead4] font-semibold cursor-pointer"
@@ -3745,7 +3855,8 @@ export default function Home() {
                                   ×
                                 </button>
                               </span>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </>
@@ -3973,7 +4084,9 @@ export default function Home() {
                 <button
                   type="button"
                   className="flex-1 min-w-[130px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-[13px] font-semibold bg-[#1e293b] hover:bg-[#193b3b] border border-[#334155] hover:border-[#408d7b] text-[#b6c3d5] hover:text-slate-100 transition-all cursor-pointer disabled:opacity-50"
-                  onClick={() => void handleRefreshPreview()}
+                  onClick={() => {
+                    if (!askAboutProblemErrors('preview')) void handleRefreshPreview();
+                  }}
                   disabled={previewLoading || busy}
                 >
                   <RefreshCw
@@ -3985,7 +4098,9 @@ export default function Home() {
                 <button
                   type="button"
                   className="flex-[2] min-w-[210px] flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-[13px] font-semibold text-white bg-[#0f766e] hover:bg-[#115e59] border border-[#0f766e] shadow-sm shadow-[#63c5ae]/20 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer disabled:opacity-50"
-                  onClick={() => void handleDownloadPdf()}
+                  onClick={() => {
+                    if (!askAboutProblemErrors('download')) void handleDownloadPdf();
+                  }}
                   disabled={busy || previewLoading}
                 >
                   <FileDown className="size-4" />
@@ -4002,7 +4117,9 @@ export default function Home() {
                 <button
                   type="button"
                   className="flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl text-[13px] font-semibold bg-[#253349] hover:bg-[#334155] border border-[#475569] text-[#b6c3d5] hover:text-[#b6c3d5] transition-all cursor-pointer disabled:opacity-50"
-                  onClick={handlePrintPdf}
+                  onClick={() => {
+                    if (!askAboutProblemErrors('print')) void handlePrintPdf();
+                  }}
                   disabled={previewLoading}
                 >
                   <Printer className="size-3.5" />
@@ -4172,7 +4289,9 @@ export default function Home() {
 
                     <button
                       type="button"
-                      onClick={() => void handleRefreshPreview()}
+                      onClick={() => {
+                        if (!askAboutProblemErrors('preview')) void handleRefreshPreview();
+                      }}
                       disabled={previewLoading || busy}
                       className="mt-4 px-5 py-2.5 bg-teal-600 hover:bg-teal-500 text-slate-100 font-semibold text-[13px] rounded-xl shadow-sm shadow-teal-500/30 transition-all cursor-pointer flex items-center gap-2"
                     >
@@ -4187,6 +4306,53 @@ export default function Home() {
             </section>
           </main>
         </div>
+
+        {/* 문제 자체에 오류가 있는 문항을 고르면 한 번 묻는다. Esc 는 '그대로 넣기' */}
+        <AlertDialog
+          open={errorPromptOpen}
+          onOpenChange={(open) => {
+            if (!open) answerProblemErrors('keep');
+          }}
+        >
+          <AlertDialogContent
+            initialFocus={keepErrorButtonRef}
+            className="w-[calc(100%-2rem)] border border-[#334155] bg-[#1e293b] text-slate-100 shadow-xl data-[size=default]:max-w-md data-[size=default]:sm:max-w-md"
+          >
+            <AlertDialogHeader className="place-items-start text-left">
+              <AlertDialogTitle className="flex items-center gap-2 text-[15px] font-semibold text-slate-100">
+                <AlertTriangle className="size-4 shrink-0 text-amber-300" aria-hidden />
+                문제에 오류가 있는 문항입니다
+              </AlertDialogTitle>
+              <AlertDialogDescription
+                render={<ul />}
+                className="mt-1 max-h-[50vh] w-full list-none space-y-1.5 overflow-y-auto p-0 text-[13px] leading-relaxed text-[#b6c3d5]"
+              >
+                {errorPrompt.items.map((item) => (
+                  <li key={item.number} className="break-keep">
+                    <strong className="font-semibold text-slate-100">{item.number}번</strong>: {item.reason}
+                  </li>
+                ))}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="border-[#334155] bg-[#111c30]">
+              <button
+                type="button"
+                className="rounded-lg border border-[#475569] bg-[#253349] px-4 py-2.5 text-[13px]! font-semibold! text-[#b6c3d5] outline-none transition-all hover:bg-[#334155] hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-[#5eead4] cursor-pointer"
+                onClick={() => answerProblemErrors('remove')}
+              >
+                이 문항 빼기
+              </button>
+              <button
+                ref={keepErrorButtonRef}
+                type="button"
+                className="rounded-lg border border-[#0f766e] bg-[#0f766e] px-4 py-2.5 text-[13px]! font-semibold! text-white outline-none transition-all hover:bg-[#115e59] focus-visible:ring-2 focus-visible:ring-[#5eead4] cursor-pointer"
+                onClick={() => answerProblemErrors('keep')}
+              >
+                그대로 넣기
+              </button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   }
