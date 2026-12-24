@@ -502,6 +502,21 @@ def load_answer_corrections(textbook: str) -> dict[int, tuple[str, str]]:
         return {}
 
 
+# 문제 자체에 오류가 있는 문항: {교재: {"번호": "까닭"}}. 정답 값은 바꾸지 않고 안내만 찍는다. 테스트지만들기와 같은 내용.
+PROBLEM_ERRORS_PATH = _PROJECT_ROOT / "data" / "problem_errors.json"
+
+
+def load_problem_errors(textbook: str) -> dict[int, str]:
+    """교재의 문제 오류 목록 {번호: 까닭}. 모양이 맞지 않는 줄은 건너뛰고, 파일이 없거나 깨졌으면 빈 목록."""
+    try:
+        entries = json.loads(PROBLEM_ERRORS_PATH.read_text(encoding="utf-8-sig")).get(textbook) or {}
+        return {int(number): reason for number, reason in entries.items()
+                if number.isdecimal() and isinstance(reason, str) and reason.strip()}
+    except Exception as error:
+        print("[-] problem errors skipped:", type(error).__name__)
+        return {}
+
+
 def apply_answer_corrections(textbook: str, answers: dict[int, str]) -> dict[int, str]:
     """빠른정답 PDF 에서 읽은 값이 정정 목록의 old 와 같을 때만 new 로 바꾼다. 다르면 그대로 두고 로그만 남긴다."""
     corrected = dict(answers)
@@ -1088,15 +1103,18 @@ CORRECTION_FONT_SIZE = 8
 CORRECTION_LINE_HEIGHT = 4.5 * mm
 
 
-def answer_correction_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
-    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다.
+def answer_page_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
+    """정답표 아래 안내를 문항 차례로: 정답 정정(실제로 바로잡은 값 new 가 찍히는 문항만)과 문제 오류.
     테스트지만들기와 같은 문구. 단 오답노트에는 시험지 순번이 없어 교재 번호만 쓴다."""
     corrections = load_answer_corrections(textbook)
+    errors = load_problem_errors(textbook)
     notes = []
     for number in sorted(set(numbers)):
         old, new = corrections.get(number, (None, None))
         if new is not None and answers.get(number) == new:
             notes.append(f"※ 교재 {number}번: 교재 정답 오류로 고쳤습니다. (교재 {old} → 바른 답 {new})")
+        if number in errors:
+            notes.append(f"※ 교재 {number}번: 문제에 오류가 있습니다. ({errors[number]})")
     return notes
 
 
@@ -1131,13 +1149,13 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
     rows = (len(numbers) + columns - 1) // columns
     area_top = top - 14 * mm
     area_bottom = 19 * mm
-    # labels(내신)일 때 numbers 는 순번이라 교재 번호와 다르다 → 정정 문구 없음
-    note_lines = [] if labels else wrap_note_lines(c, answer_correction_notes(textbook, numbers, answers), right - left)
+    # labels(내신)일 때 numbers 는 순번이라 교재 번호와 다르다 → 안내 없음
+    note_lines = [] if labels else wrap_note_lines(c, answer_page_notes(textbook, numbers, answers), right - left)
     if note_lines:
         # 정답 줄은 7mm 까지만 줄이고 문구 자리를 만든다. 그래도 넘치면 더 있다는 것만 알린다.
         room = int((area_top - area_bottom - rows * 7 * mm) / CORRECTION_LINE_HEIGHT) - 1
         if len(note_lines) > room:
-            note_lines = note_lines[:room - 1] + ["※ 이 밖에도 바로잡은 정답이 더 있습니다."]
+            note_lines = note_lines[:room - 1] + ["※ 이 밖에도 안내할 문항이 더 있습니다."]
         area_bottom += (len(note_lines) + 1) * CORRECTION_LINE_HEIGHT
     row_height = min(11 * mm, (area_top - area_bottom) / max(rows, 1))
     gap = 6 * mm

@@ -1,4 +1,4 @@
-"""교재 정답 정정 문구(data/answer_corrections.json) 시험. 저장소·인터넷을 쓰지 않는다.
+"""정답표 아래 안내(정답 정정 data/answer_corrections.json, 문제 오류 data/problem_errors.json) 시험. 저장소·인터넷을 쓰지 않는다.
 
   python scripts/test_answer_corrections.py
 """
@@ -51,10 +51,12 @@ def y_positions(page) -> list[tuple[str, float]]:
 class AnswerCorrectionTest(unittest.TestCase):
     def setUp(self):
         self.original = generate.ANSWER_CORRECTIONS_PATH
+        self.original_errors = generate.PROBLEM_ERRORS_PATH
         self.folder = tempfile.TemporaryDirectory()
 
     def tearDown(self):
         generate.ANSWER_CORRECTIONS_PATH = self.original
+        generate.PROBLEM_ERRORS_PATH = self.original_errors
         self.folder.cleanup()
 
     def use(self, text: str) -> None:
@@ -122,7 +124,7 @@ class AnswerCorrectionTest(unittest.TestCase):
         page = make(numbers, answers).pages[-1]
         spots = y_positions(page)
         source = next(y for text, y in spots if text.startswith("출처"))
-        self.assertIn("※ 이 밖에도 바로잡은 정답이 더 있습니다.", [text for text, _ in spots])
+        self.assertIn("※ 이 밖에도 안내할 문항이 더 있습니다.", [text for text, _ in spots])
         self.assertGreater(min(y for text, y in spots if text.startswith("※")), source + 8)
         self.use(json.dumps({BOOK: {"1": {"old": "7", "new": "12"}, "3": {"old": "②", "new": "③"}}}))
         text = lines(make([3, 1], {1: "12", 3: "③"}))
@@ -164,6 +166,44 @@ class AnswerCorrectionTest(unittest.TestCase):
             self.assertEqual(found, list(notes.values()))
             others = [n for n in numbers if n not in notes]
             self.assertNotIn("고쳤습니다", "\n".join(lines(make(others, answers, book))))
+
+    def test_problem_error_notes(self):
+        expected = {
+            "synergy-common-math-1": [
+                "※ 교재 1409번: 문제에 오류가 있습니다. (x²의 계수가 2(a-3)이어야 교재 정답이 나옵니다)",
+                "※ 교재 1550번: 교재 정답 오류로 고쳤습니다. (교재 2640 → 바른 답 432)",
+                "※ 교재 1695번: 문제에 오류가 있습니다. (글에는 점이 8개인데 그림에는 7개입니다)",
+                "※ 교재 1707번: 문제에 오류가 있습니다. (두 거듭제곱의 지수를 서로 다른 문자로 보아야 교재 정답이 나옵니다)",
+            ],
+            "synergy-common-math-2": [
+                "※ 교재 533번: 교재 정답 오류로 고쳤습니다. (교재 1 → 바른 답 -1)",
+                "※ 교재 617번: 문제에 오류가 있습니다. (직선이 y=2x이어야 조건이 맞습니다)",
+                "※ 교재 870번: 문제에 오류가 있습니다. (ㄴ의 B∩C가 B∪C이어야 교재 정답이 나옵니다)",
+            ],
+        }
+        for book, notes in expected.items():
+            answers = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}
+            numbers = [int(re.search(r"\d+", note).group()) for note in notes]
+            # 넣은 차례와 상관없이 문항 차례로, 정답 정정과 섞여 나온다
+            found = [line for line in lines(make([1, *reversed(numbers)], answers, book)) if line.startswith("※")]
+            self.assertEqual(found, notes)
+
+    def test_problem_error_with_image_answers(self):
+        """대수는 정답이 그림이거나 그림을 못 받아도 안내가 찍힌다."""
+        note = "※ 교재 1255번: 문제에 오류가 있습니다. (조건에 맞는 삼각형이 없습니다)"
+        for value in (PNG, None):
+            self.assertEqual(lines(make([1254, 1255], {1254: PNG, 1255: value}, "synergy-algebra")).count(note), 1)
+        self.assertNotIn("※", "\n".join(lines(make([1254, 1256], {1254: PNG, 1256: PNG}, "synergy-algebra"))))
+        self.assertNotIn("※", "\n".join(lines(make([1255], {1255: "3"}, "synergy-algebra", labels={1255: "서술형1"}))))
+
+    def test_missing_or_broken_problem_errors(self):
+        book, answers = "synergy-common-math-1", {1409: "3", 1550: "432"}
+        generate.PROBLEM_ERRORS_PATH = path = Path(self.folder.name) / "errors.json"
+        plain = contents(make([1409, 1550], answers, book))
+        self.assertIn("고쳤습니다", "\n".join(lines(make([1409, 1550], answers, book))))
+        for text in ("{깨짐", "[]", "null", json.dumps({book: [1]}), json.dumps({book: {"1409": 1}}), json.dumps({book: {"1409": " "}}), json.dumps({book: {"가": "까닭"}})):
+            path.write_text(text, encoding="utf-8")
+            self.assertEqual(contents(make([1409, 1550], answers, book)), plain, text)
 
     def test_common_math_1_copies_agree(self):
         """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 1550 이 같은 값."""
