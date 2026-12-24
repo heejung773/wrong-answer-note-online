@@ -4,5 +4,13 @@
   },
   "synergy-calculus": {
     "657": { "old": "4", "new": "3" }
+  },
+  "synergy-common-math-1": {
+    "1550": { "old": "2640", "new": "432" }
+  },
+  "synergy-common-math-2": {
+    "330": { "old": "④", "new": "⑤" },
+    "504": { "old": "-12/25", "new": "-24" },
+    "533": { "old": "1", "new": "-1" }
   }
 }

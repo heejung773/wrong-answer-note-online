@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from api import generate
 
 BOOK = "synergy-probability-statistics"
-NOTE = "※ 1527번: 교재 정답(3339)을 3159로 바로잡았습니다."
+NOTE = "※ 교재 1527번: 교재 정답 오류로 고쳤습니다. (교재 3339 → 바른 답 3159)"
 ANSWERS = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[BOOK][0].read_text(encoding="utf-8")).items()}
 _buffer = BytesIO()
 Image.new("RGB", (40, 40), "white").save(_buffer, "PNG")
@@ -91,11 +91,11 @@ class AnswerCorrectionTest(unittest.TestCase):
     def test_no_note_when_answer_is_still_old(self):
         text = "\n".join(lines(make([1527], {1527: "3339"})))
         self.assertIn("3339", text)
-        self.assertNotIn("바로잡", text)
+        self.assertNotIn("고쳤습니다", text)
 
     def test_other_book_and_labels(self):
-        self.assertNotIn("바로잡", "\n".join(lines(make([1527], {1527: "3159"}, "synergy-calculus"))))
-        self.assertNotIn("바로잡", "\n".join(lines(make([1527], {1527: "3159"}, labels={1527: "서술형1"}))))
+        self.assertNotIn("고쳤습니다", "\n".join(lines(make([1527], {1527: "3159"}, "synergy-calculus"))))
+        self.assertNotIn("고쳤습니다", "\n".join(lines(make([1527], {1527: "3159"}, labels={1527: "서술형1"}))))
 
     def test_missing_or_broken_file(self):
         generate.ANSWER_CORRECTIONS_PATH = Path(self.folder.name) / "none.json"
@@ -123,11 +123,11 @@ class AnswerCorrectionTest(unittest.TestCase):
         spots = y_positions(page)
         source = next(y for text, y in spots if text.startswith("출처"))
         self.assertIn("※ 이 밖에도 바로잡은 정답이 더 있습니다.", [text for text, _ in spots])
-        self.assertGreater(min(y for text, y in spots if "바로잡" in text), source + 8)
+        self.assertGreater(min(y for text, y in spots if text.startswith("※")), source + 8)
         self.use(json.dumps({BOOK: {"1": {"old": "7", "new": "12"}, "3": {"old": "②", "new": "③"}}}))
         text = lines(make([3, 1], {1: "12", 3: "③"}))
-        first = text.index("※ 1번: 교재 정답(7)을 12로 바로잡았습니다.")
-        self.assertEqual(text[first + 1], "※ 3번: 교재 정답(②)을 ③으로 바로잡았습니다.")
+        first = text.index("※ 교재 1번: 교재 정답 오류로 고쳤습니다. (교재 7 → 바른 답 12)")
+        self.assertEqual(text[first + 1], "※ 교재 3번: 교재 정답 오류로 고쳤습니다. (교재 ② → 바른 답 ③)")
 
     def test_pdf_answers_changed_only_when_old_matches(self):
         read = {656: "②", 657: "4", 658: "③"}
@@ -144,18 +144,37 @@ class AnswerCorrectionTest(unittest.TestCase):
         self.assertEqual(generate.apply_answer_corrections("olympus-calculus", {657: "4"}), {657: "4"})
 
     def test_calculus_657_note(self):
-        note = "※ 657번: 교재 정답(4)을 3으로 바로잡았습니다."
+        note = "※ 교재 657번: 교재 정답 오류로 고쳤습니다. (교재 4 → 바른 답 3)"
         self.assertEqual(lines(make([656, 657], {656: "②", 657: "3"}, "synergy-calculus")).count(note), 1)
-        self.assertNotIn("바로잡", "\n".join(lines(make([656, 658], {656: "②", 658: "③"}, "synergy-calculus"))))
+        self.assertNotIn("고쳤습니다", "\n".join(lines(make([656, 658], {656: "②", 658: "③"}, "synergy-calculus"))))
 
-    def test_direction_particle(self):
-        for value, particle in {"1": "로", "21": "로", "①": "로", "3": "으로", "③": "으로", "10": "으로", "6": "으로", "4": "로", "3159": "로"}.items():
-            self.assertEqual(generate._direction_particle(value), particle, value)
+    def test_common_math_notes(self):
+        expected = {
+            "synergy-common-math-1": {1550: "※ 교재 1550번: 교재 정답 오류로 고쳤습니다. (교재 2640 → 바른 답 432)"},
+            "synergy-common-math-2": {
+                330: "※ 교재 330번: 교재 정답 오류로 고쳤습니다. (교재 ④ → 바른 답 ⑤)",
+                504: "※ 교재 504번: 교재 정답 오류로 고쳤습니다. (교재 -12/25 → 바른 답 -24)",
+                533: "※ 교재 533번: 교재 정답 오류로 고쳤습니다. (교재 1 → 바른 답 -1)",
+            },
+        }
+        for book, notes in expected.items():
+            answers = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}
+            numbers = sorted({n + step for n in notes for step in (-1, 0, 1)})
+            found = [line for line in lines(make(numbers, answers, book)) if "고쳤습니다" in line]
+            self.assertEqual(found, list(notes.values()))
+            others = [n for n in numbers if n not in notes]
+            self.assertNotIn("고쳤습니다", "\n".join(lines(make(others, answers, book))))
+
+    def test_common_math_1_copies_agree(self):
+        """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 1550 이 같은 값."""
+        full = json.loads((ROOT / "data" / "synergy_common_math_1_answers.json").read_text(encoding="utf-8"))
+        problem = [item["answer"] for item in full["problems"] if item["num_str"] == "1550"]
+        self.assertEqual([full["answers"]["1550"], full["answers_padded"]["1550"], *problem], ["432"] * 3)
 
     def test_wrap_keeps_every_character(self):
         canvas = generate.canvas.Canvas(BytesIO())
         generate.pdfmetrics.registerFont(generate.UnicodeCIDFont("HYSMyeongJo-Medium"))
-        note = "※ 1번: 교재 정답(" + "가나다라" * 60 + ")을 12로 바로잡았습니다."
+        note = "※ 교재 1번: 교재 정답 오류로 고쳤습니다. (교재 " + "가나다라" * 60 + " → 바른 답 12)"
         wrapped = generate.wrap_note_lines(canvas, [note], 400)
         self.assertGreater(len(wrapped), 1)
         self.assertEqual("".join(wrapped), note)

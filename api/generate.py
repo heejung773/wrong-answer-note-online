@@ -1088,24 +1088,15 @@ CORRECTION_FONT_SIZE = 8
 CORRECTION_LINE_HEIGHT = 4.5 * mm
 
 
-def _direction_particle(value: str) -> str:
-    """'3159로', '13으로', '1로'처럼 숫자·원문자를 읽은 소리에 맞는 조사(1은 '일'이라 '로')."""
-    last = value[-1:]
-    if last in "036③⑥" and last:
-        return "으로"
-    if last in "1245789①②④⑤" and last:
-        return "로"
-    return "(으)로"
-
-
 def answer_correction_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
-    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다."""
+    """정답표에 실제로 바로잡은 값(new)이 찍히는 문항만 정정 문구를 만든다.
+    테스트지만들기와 같은 문구. 단 오답노트에는 시험지 순번이 없어 교재 번호만 쓴다."""
     corrections = load_answer_corrections(textbook)
     notes = []
     for number in sorted(set(numbers)):
         old, new = corrections.get(number, (None, None))
         if new is not None and answers.get(number) == new:
-            notes.append(f"※ {number}번: 교재 정답({old})을 {new}{_direction_particle(new)} 바로잡았습니다.")
+            notes.append(f"※ 교재 {number}번: 교재 정답 오류로 고쳤습니다. (교재 {old} → 바른 답 {new})")
     return notes
 
 
