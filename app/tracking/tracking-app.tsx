@@ -155,7 +155,7 @@ function Frame({ children, page, tools }: { children: ReactNode; page?: PageId; 
             {tools}
             {/* 적던 번호가 있으면 브라우저가 먼저 묻도록 보통 링크로 둔다 */}
             {/* oxlint-disable-next-line next/no-html-link-for-pages */}
-            <a href="/" className="generator-topbar-link">← 오답노트 만들기</a>
+            <a href="/" className="generator-topbar-link">← <span className="wide">오답노트 </span>만들기</a>
           </div>
         </header>
         {children}

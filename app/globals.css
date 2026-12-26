@@ -696,3 +696,5 @@ html:has(.selection-canvas) {
 .generator-student-field select { width: auto; }
 @media (max-width: 639px) { .generator-canvas { padding: 12px 14px 32px; } .generator-topbar { padding: 10px 12px; min-height: 52px; margin-bottom: 10px; gap: 8px; } .generator-topbar-brand { gap: 8px; } .generator-academy { display: none; } .generator-topbar h1 { font-size: 15px; } .generator-logout { padding: 7px 10px; } .generator-topbar-link { padding: 7px 10px; } .generator-topbar-tools { gap: 6px; } .generator-topbar-brand { flex-shrink: 0; } .generator-step > .p-4 { padding: 16px; } .generator-canvas .generator-step-header { padding: 16px; } .generator-preview-header { padding: 18px; } .generator-department { flex-wrap: wrap; } }
 @media (max-width: 419px) { .generator-topbar-link svg, .generator-logout svg { display: none; } .generator-topbar-link, .generator-logout { padding: 7px 9px; } }
+/* 오답추적 메뉴가 하나 늘어 좁은 화면에서는 단추를 아랫줄로 내린다(스위치를 켰을 때만 붙는 이름) */
+@media (max-width: 639px) { .tracking-menu { flex-wrap: wrap; row-gap: 10px; } }

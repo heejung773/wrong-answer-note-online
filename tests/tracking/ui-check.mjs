@@ -78,7 +78,7 @@ try {
   const both = async (name) => {
     for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) {
       await size(w, h, mobile); await js('scrollTo(0, 0)'); await wait(350);
-      const over = await js(`document.documentElement.scrollWidth - innerWidth`);
+      const over = await js(`document.documentElement.scrollWidth`) - w; // innerWidth 는 휴대폰 흉내에서 넘친 만큼 같이 늘어나 못 쓴다
       assert.ok(over <= 0, `${name} ${w}: 옆으로 ${over}px 넘침`);
       await shot(`${name}_${w}`);
     }
@@ -101,6 +101,10 @@ try {
   await tab('weak', '전체');
   await both('02_전체_연습');
   await click('대수', 'fieldset button'); await has('이번에 풀 번호');
+  // 휴대폰 폭에서 머리말 글자가 서로 겹치지 않는지
+  await size(375, 812, true); await wait(200);
+  assert.ok(await js('(() => { const a = document.querySelector("header h1").getBoundingClientRect(), b = document.querySelector(".generator-topbar-tools").getBoundingClientRect(); return a.right <= b.left || b.top >= a.bottom; })()'));
+  await size(1440, 900);
   await click('', 'details.type summary');
   await has('근거가 된 문항'); await has('연습 학생은 오답노트를 만들어도');
   await both('03_과목_연습');
@@ -176,13 +180,13 @@ try {
 
   // ── 뽑은 날짜 → 다시 푼 결과 → 빠짐 ──
   await open('/tracking#weak', '다시 풀 문제'); await has('뽑은 날');
-  await until('뽑은 날짜', async () => { const t = await text('#issued'); return /\d+\. \d+\. \d+\. 8/.test(t) && t.includes('1-3, 5, 7, 9, 12, 20'); });
+  await until('뽑은 날짜', async () => { const t = await text('#issued'); return /\d+\. \d+\. \d+\. \(8문항\)/.test(t) && t.includes('1-3, 5, 7, 9, 12, 20'); });
   await both('11_뽑은날');
   await tab('record', '번호 넣기');
   await setDate('2027-01-08'); await type('input[name=solved]', '1-3, 5, 7, 9, 12, 20, 41'); await type('input[name=wrong]', '7, 41'); await click('대수 저장'); await has('방금 저장한 기록');
   await tab('weak', '다시 풀 문제');
   assert.match(await text('#redo'), /╱ 틀림 2\s*7, 41/);
-  await until('안 뽑음', async () => /아직 안 뽑음 1\s*41/.test(await text('#issued')));
+  await until('안 뽑음', async () => /아직 안 뽑음 \(1문항\)\s*41/.test(await text('#issued')));
   assert.match(await text('#redo'), /안 뽑은 것만 만들기 1문항/);
   ok('다시 풀어 맞힌 것은 다시 풀 문제에서 빠지고, 뽑은 것과 안 뽑은 것이 나뉨');
 

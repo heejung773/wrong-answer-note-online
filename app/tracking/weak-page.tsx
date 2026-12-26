@@ -146,7 +146,7 @@ function RedoCard({ at: { catalog, events, all } }: { at: Scope }) {
           : 'error' in issued ? <p className="muted">뽑은 날을 읽지 못했습니다. {issued.error}</p>
           : 'sameName' in issued ? <p className="muted">이름이 {student!.name}인 학생이 둘이라 보이지 않습니다. 오답노트 기록에는 이름만 남아 누구 것인지 알 수 없습니다.</p>
           : byDate.size === (byDate.has('') ? 1 : 0) ? <p className="muted">아직 오답노트로 뽑은 문제가 없습니다.</p>
-          : <div className="numbers">{[...byDate].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : b.localeCompare(a))).map(([d, ps]) => <div key={d}><span className="level">{d ? shortDate(d) : '아직 안 뽑음'} {ps.length}</span>{formatNumbers(ps.map((p) => p.number))}</div>)}</div>}
+          : <div className="numbers">{[...byDate].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : b.localeCompare(a))).map(([d, ps]) => <div key={d}><span className="level">{d ? shortDate(d) : '아직 안 뽑음'} ({ps.length}문항)</span>{formatNumbers(ps.map((p) => p.number))}</div>)}</div>}
       </div>
     </div>}
   </Card>;

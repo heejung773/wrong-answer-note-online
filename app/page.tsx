@@ -2506,7 +2506,7 @@ export default function Home() {
     return (
       <div className="generator-canvas min-h-screen">
         <div className="generator-shell">
-          <header className="generator-topbar">
+          <header className={TRACKING_ON ? 'generator-topbar tracking-menu' : 'generator-topbar'}>
             <div className="generator-topbar-brand">
               <Image
                 src="/dasan-mirae-logo.png"
@@ -4401,7 +4401,7 @@ export default function Home() {
             !textbook
               ? 'selection-header login-page-header border-b border-dashed border-[#334155] bg-transparent text-[#e2e8f0]'
               : 'login-header rounded-2xl border bg-slate-800/90 shadow-sm'
-          }`}
+          }${TRACKING_ON && sessionToken ? ' tracking-menu' : ''}`}
         >
           <div className="flex items-center gap-3.5">
             <Image
