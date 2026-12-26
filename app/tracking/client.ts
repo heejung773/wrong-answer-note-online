@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
 import { openCatalog, type Catalog, type IndexFile } from '@/lib/tracking/catalog';
+import { examBase, EXAM_KINDS, kindOf, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
 import { applyOp, countsOf, type Op, type StoreView } from '@/lib/tracking/ops';
 import type { Session, Store } from '@/lib/tracking/records';
 
@@ -45,6 +46,30 @@ export async function loadBooks(): Promise<Books> {
   })));
 }
 
+/** 내신·모의고사는 쓸 때만 받는다(첫 화면은 시너지만). 한 번 받으면 창을 닫을 때까지 그대로 쓴다. */
+const asked = new Map<ExamKind, Promise<ExamSet>>();
+export type Exams = Partial<Record<ExamKind, ExamSet | { error: string }>>;
+export function loadExams(kind: ExamKind): Promise<ExamSet> {
+  const hit = asked.get(kind) ?? call<ExamsFile>(`index/exams-${kind}`).then(openExams);
+  asked.set(kind, hit);
+  hit.catch(() => asked.delete(kind)); // 실패는 기억하지 않는다
+  return hit;
+}
+export const opened = (exams: Exams): ExamSet[] => EXAM_KINDS.flatMap((k) => { const x = exams[k]; return x && !('error' in x) ? [x] : []; });
+export const examOf = (exams: Exams, textbook: string) => opened(exams).map((s) => s.exams.get(textbook)).find(Boolean);
+/** 시너지 과목마다 받아 둔 시험 문항을 보탠 것. 시험을 받지 않았으면 그대로다. */
+export const withBooks = (books: Books, exams: Exams): Books => {
+  const sets = opened(exams);
+  return sets.length ? new Map([...books].map(([t, b]) => [t, { ...b, catalog: withExams(b.catalog, sets) }])) : books;
+};
+
+/** 이 컴퓨터에서 요즘 넣은 시험(이름만). 한 반이 같은 시험을 보므로 다음 학생 때 맨 앞에 보인다. */
+const RECENT = 'tracking-recent-exams';
+export function recentExams(): string[] {
+  try { const list: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+export const usedExam = (textbook: string) => localStorage.setItem(RECENT, JSON.stringify([...new Set([examBase(textbook), ...recentExams()])].slice(0, 20)));
+
 const real: Backend = {
   read: (student) => call(`records${student ? `?student=${student}` : ''}`),
   async write(op, student) {
@@ -54,19 +79,22 @@ const real: Backend = {
   },
 };
 
-const PRACTICE = 'tracking-practice';
+const PRACTICE = 'tracking-practice-2'; // 2 = 내신·모의고사 기록이 든 판
 export const resetPractice = () => localStorage.removeItem(PRACTICE);
 function practice(books: Books): Backend {
   const read = async (): Promise<Store> => {
     try { const store = JSON.parse(localStorage.getItem(PRACTICE) ?? '') as Store; if (store.version === 1) return store; } catch { /* 처음이거나 모양이 다름 */ }
     const { makePractice } = await import('@/lib/tracking/practice');
-    return makePractice(new Map([...books].map(([id, b]) => [id, b.catalog]))).store;
+    // 시험 자료를 못 받으면 시너지 기록만으로 연습한다
+    const sets = await Promise.all(EXAM_KINDS.map((k) => loadExams(k).catch(() => null)));
+    return makePractice(new Map([...books].map(([id, b]) => [id, b.catalog])), sets.filter((s) => s !== null)).store;
   };
   const view = (store: Store, student?: string): StoreView => ({ students: store.students, counts: countsOf(store.sessions), sessions: store.sessions.filter((s) => s.studentId === student) });
   return {
     read: async (student) => view(await read(), student),
     async write(op, student) {
-      const result = applyOp(await read(), op, (textbook) => books.get(textbook)?.known);
+      const sets = op.op === 'record-add' || op.op === 'record-edit' ? await Promise.all(EXAM_KINDS.filter((k) => kindOf(op.input.textbook) === k).map(loadExams)) : [];
+      const result = applyOp(await read(), op, (textbook) => books.get(textbook)?.known ?? sets[0]?.exams.get(textbook)?.known);
       if (!result.ok) throw new Failed(409, result.error);
       localStorage.setItem(PRACTICE, JSON.stringify(result.store));
       return view(result.store, student);

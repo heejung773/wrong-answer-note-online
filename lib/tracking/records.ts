@@ -4,7 +4,7 @@
  * 학년도·학년은 학생뿐 아니라 기록마다 그때 값을 남긴다 → 학년이 올라가도 지난 학년 기록이 그대로 따로 보인다.
  */
 import { formatNumbers, parseNumbers } from './numbers.ts';
-import { numberKey, problemId } from './catalog.ts';
+import { examBase, keyOf } from './exams.ts';
 import { GRADES, FIRST_SCHOOL_YEAR, SCHOOL_YEAR_START_MONTH, type Grade } from './settings.ts';
 
 export type Student = {
@@ -44,7 +44,8 @@ export type Session = {
 export type Store = { version: 1; rev: number; students: Student[]; sessions: Session[] };
 export type Result = 'right' | 'wrong' | 'retry';
 export type InputMethod = 'typed' | 'pdf';
-export type Event = { date: string; key: string; number: number; result: Result; sessionId: string };
+/** same = 똑같은 문제가 다른 자료에도 있을 때 둘을 잇는 키(exams.ts linkSame 이 넣는다) */
+export type Event = { date: string; key: string; number: number; result: Result; sessionId: string; same?: string };
 export type Period = { schoolYear: number; grade: Grade };
 
 export const emptyStore = (): Store => ({ version: 1, rev: 0, students: [], sessions: [] });
@@ -79,8 +80,8 @@ export type EntryCheck = EntryNumbers & {
 const BOX_NAME: Record<keyof EntryText, string> = { solved: '푼 범위', wrong: '틀린 번호', retry: '세모 번호', skipped: '안 푼 번호' };
 const BOXES = Object.keys(BOX_NAME) as (keyof EntryText)[];
 
-/** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재에 있는 번호 */
-export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>): EntryCheck {
+/** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재(시험)에 있는 번호 */
+export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, where = '이 교재'): EntryCheck {
   const errors: EntryIssue[] = [];
   const notices: string[] = [];
   const last = Math.max(0, ...known);
@@ -88,7 +89,7 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>): E
   for (const box of BOXES) {
     const numbers = [...new Set(entry[box])].sort((a, b) => a - b);
     const missing = numbers.filter((n) => !known.has(n));
-    if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${formatNumbers(missing)}번은 이 교재에 없습니다(1-${last}번).` });
+    if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${formatNumbers(missing)}번은 ${where}에 없습니다(1-${last}번).` });
     out[box] = numbers.filter((n) => known.has(n));
   }
   const { solved, wrong, retry, skipped } = out;
@@ -113,12 +114,12 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>): E
 }
 
 /** 선생님이 쳐 넣은 글자 확인: 읽을 수 없는 글자까지 함께 알려 준다. */
-export function checkEntry(text: EntryText, known: ReadonlySet<number>): EntryCheck {
+export function checkEntry(text: EntryText, known: ReadonlySet<number>, where?: string): EntryCheck {
   const parsed = Object.fromEntries(BOXES.map((box) => [box, parseNumbers(text[box])])) as Record<keyof EntryText, ReturnType<typeof parseNumbers>>;
   const unreadable: EntryIssue[] = BOXES.filter((box) => parsed[box].bad.length).map((box) => ({
     box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
   }));
-  const check = checkNumbers(Object.fromEntries(BOXES.map((box) => [box, parsed[box].numbers])) as EntryNumbers, known);
+  const check = checkNumbers(Object.fromEntries(BOXES.map((box) => [box, parsed[box].numbers])) as EntryNumbers, known, where);
   const errors = [...unreadable, ...check.errors.filter((e) => !(e.message.startsWith('푼 범위를 먼저') && parsed.solved.bad.length))];
   const repeated = BOXES.filter((box) => parsed[box].repeated.length)
     .map((box) => `${BOX_NAME[box]}에 ${formatNumbers(parsed[box].repeated)}번이 두 번 적혀 있어 한 번만 셉니다.`);
@@ -186,7 +187,7 @@ export function eventsOf(sessions: Session[]): Event[] {
   return ordered.flatMap((s) => {
     const wrong = new Set(s.wrong), retry = new Set(s.retry), skipped = new Set(s.skipped);
     return s.solved.filter((n) => !skipped.has(n)).sort((a, b) => a - b).map((number): Event => ({
-      date: s.date, key: problemId(s.textbook, numberKey(number)), number, sessionId: s.id,
+      date: s.date, key: keyOf(s.textbook, number), number, sessionId: s.id,
       result: wrong.has(number) ? 'wrong' : retry.has(number) ? 'retry' : 'right',
     }));
   });
@@ -207,7 +208,7 @@ export function sameDayOverlap(store: Store, next: Pick<Session, 'studentId' | '
   const now = new Set(next.solved.filter((n) => !skipped.has(n)));
   const hit = new Set<number>();
   for (const s of store.sessions) {
-    if (s.id === editingId || s.studentId !== next.studentId || s.date !== next.date || s.textbook !== next.textbook) continue;
+    if (s.id === editingId || s.studentId !== next.studentId || s.date !== next.date || examBase(s.textbook) !== examBase(next.textbook)) continue;
     const old = new Set(s.skipped);
     for (const n of s.solved) if (now.has(n) && !old.has(n)) hit.add(n);
   }

@@ -1,6 +1,6 @@
 import { ApiError, json, route } from '../../../../lib/tracking/server/api.ts';
 import { readView, writeOp } from '../../../../lib/tracking/server/db.ts';
-import { loadIndex, type LoadedIndex } from '../../../../lib/tracking/server/index-files.ts';
+import { numbersOf } from '../../../../lib/tracking/server/index-files.ts';
 import { isId, parseOp } from '../../../../lib/tracking/server/parse-op.ts';
 
 /**
@@ -21,11 +21,11 @@ export const GET = route(async (request, ctx) => json(await readView(ctx, studen
 export const POST = route(async (request, ctx) => {
   const student = studentOf(request);
   const op = parseOp(await request.json().catch(() => null));
-  let index: LoadedIndex | null = null;
+  let known: ReadonlySet<number> | undefined;
   if (op.op === 'record-add' || op.op === 'record-edit') {
-    index = await (loadIndex(op.input.textbook) ?? Promise.resolve(null)).catch(() => { throw new ApiError(503, '문항 색인을 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 눌러 주세요.'); });
+    known = await numbersOf(op.input.textbook).catch(() => { throw new ApiError(503, '문항 색인을 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 눌러 주세요.'); });
   }
-  await writeOp(ctx, op, () => index?.numbers);
+  await writeOp(ctx, op, () => known);
   const view = await readView(ctx, student).catch(() => null);
   return json({ view });
 });

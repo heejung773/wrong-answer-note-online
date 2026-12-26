@@ -176,7 +176,12 @@
 - 뽑은 날: `wrong_answer_records`(source=fix)를 이름·교재·문항으로 읽기만. 학생 등록일 전 기록은 안 봄. 이름이 같은 학생이 둘이면 보이지 않고 까닭을 적음.
 - 넘기기: `sessionStorage` 한 번(`lib/tracking/handoff.ts`), 주소에 학생 이름 없음. 100문항이 넘으면 나눠 보냄.
 - 로컬에서 써 보기: `오답추적_로컬열기.cmd`(= `node scripts/tracking_local/start.mjs --open`) → http://127.0.0.1:4320/local-login . 4321 가짜 Supabase(`output/tracking-local/db.json`), 4322 PDF(R2 읽기만). 진짜 Supabase·노션 설정은 넘기지 않아 운영 기록·사용량에 쓰이지 않는다. 자동 로그인 주소는 `next dev` 에서만 있다. 로컬 PDF 에는 손풀이 QR 이 안 나온다(가짜 표가 비어 있음).
-- 시험: `npm run test:tracking`(47개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기, 4320 을 끄고 실행).
+- 자료 셋(12-26, 가지 `tracking-sources-1226`): 시너지 + 내신(160시험 3,566문항) + 고3 모의고사(35회 1,050문항). 표 모양은 그대로, `tracking_records.textbook` 에 시험 이름이 들어간다: `naesin/동화고2_2026_1학기중간`, `mock/고3_2026-09_모평/확통`(선택과목까지). 이름·합치기 규칙은 모두 `lib/tracking/exams.ts`.
+  - 판정은 과목마다 세 자료를 합친다. 두 과목이 섞인 시험은 한 번 넣으면 문항의 과목대로 나뉜다. 유형 자료 없는 번호(모의 미적분·기하 23~30, 내신 4문항)는 기록만 남고 세지 않는다. 시너지 기록만 있는 학생은 전과 숫자가 같다(지켜야 할 것).
+  - 같은 문제(시너지 ↔ 시험, 시험 ↔ 시험 331문항): 다른 날이면 다시 푼 것, 같은 날이면 한 번만(더 나쁜 쪽). 짝은 메타통일의 '표시' 짝과, 그림 없고 숫자까지 같은 '글' 짝만.
+  - 추천 번호와 오답노트 만들기는 시너지만. 시험 문항은 번호와 문항 보기(그림, R2 에 그림이 없는 13시험 281문항은 문제 글)만.
+  - 색인은 `exams-naesin.json`·`exams-mock.json` 따로(시험을 쓸 때만 받음, 압축 124KB·47KB). 만들기 `npm run tracking:index`(원본 `D:\약점추적`·`D:\메타통일`·`D:\변형문제` 읽기만), 올리기 `python scripts/upload_tracking_index.py --only exams`(미리보기) → `--apply`(허락 뒤). 못 받으면 시너지는 그대로 쓰고 까닭을 적는다.
+- 시험: `npm run test:tracking`(56개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 18가지, 같은 폴더의 로컬 서버를 끄고 실행). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지

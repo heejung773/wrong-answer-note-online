@@ -30,6 +30,8 @@ export type Problem = {
   selected: boolean;
   topic: string;
   answer: string;
+  /** 시험 문항이 다른 자료(시너지 먼저)의 문항과 똑같은 문제일 때 그 키 */
+  same?: string;
 };
 
 export type Catalog = {
@@ -38,7 +40,9 @@ export type Catalog = {
   builtAt: string;
   units: string[];
   types: Map<string, { code: string; name: string; unit: string; order: number; prescription?: Prescription }>;
+  /** 시너지 문항만(추천은 여기서 고른다). byType 도 같음 */
   problems: Problem[];
+  /** 판정과 근거에 쓰는 모든 문항. 내신·모의고사가 보태지면(exams.ts withExams) 여기에만 들어간다 */
   byKey: Map<string, Problem>;
   byType: Map<string, Problem[]>;
 };

@@ -155,6 +155,9 @@
   & .check input { width: 18px; height: 18px; accent-color: #14a394; }
   & .issued { margin-top: 16px; }
   & .wait { min-height: 160px; }
+  & .kinds { display: flex; gap: 12px; align-items: center; } & .kinds > .muted { flex: none; } & .kinds .chip { min-height: 38px; padding: 4px 13px; font-size: 14px; }
+  & .exam { display: grid; grid-template-columns: 190px 1fr; gap: 8px; padding: 5px 0; align-items: start; } & .exam > span { color: var(--ink2); font-size: 14px; padding-top: 7px; } & .exam > .row { gap: 6px; } & .exam small { color: var(--ink3); }
+  & .problem { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 12px 14px; max-height: 50vh; overflow: auto; } & .problem p + p { margin-top: 8px; }
 }
 
 /* 머리말이 한 줄에 다 들어가지 않는 폭: 가운데 메뉴를 아랫줄로 */
@@ -171,7 +174,7 @@
     .two, .period { grid-template-columns: 1fr; }
     .rx-two { grid-template-columns: minmax(0, 1fr); } ol.guide:has(details.rx) { padding-left: 18px; }
     .tiles { grid-template-columns: 1fr 1fr; }
-    .day { grid-template-columns: 1fr; gap: 2px; }
+    .day { grid-template-columns: 1fr; gap: 2px; } & .exam { grid-template-columns: 1fr; gap: 2px; }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
     .stack tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } .stack tr:last-child { border-bottom: 0; }
     .stack td { display: block; border: 0; padding: 2px 0; text-align: left !important; }

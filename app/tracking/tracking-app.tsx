@@ -1,20 +1,22 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS } from '@/lib/tracking/books';
+import { EXAM_KINDS, examBase, KIND_NAME, kindOf, linkSame, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
-import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Period, type Store, type Student } from '@/lib/tracking/records';
+import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
-import { backendOf, Failed, light, loadBooks, resetPractice, supabase, type Books, type Mode } from './client';
+import { backendOf, examOf, Failed, light, loadBooks, loadExams, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
 import { Chip, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
 import { StudentsPage } from './students-page';
 import { WeakPage } from './weak-page';
 
+/** textbook = 번호를 넣을 곳. 시너지 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
 export type View = { mode: Mode; year: number; grade: Grade; studentId?: string; textbook: string };
 type Screen = { view: View; store: StoreView };
 type Toast = { text: string; bad?: boolean; undo?: () => void };
@@ -28,9 +30,18 @@ function settle(want: Partial<View> & { mode: Mode }, store: StoreView): View {
   const keep = current && periodsOf(all, current).some((p) => samePeriod(p, period));
   return { mode: want.mode, year, grade, studentId: keep ? current.id : studentsIn(all, period)[0]?.id, textbook: want.textbook ?? BOOKS[0].textbook };
 }
-/** 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로 */
-function lastBook(view: View, store: StoreView): View {
-  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade }))[0];
+/** 이 학생의 모의고사 선택과목(마지막에 넣은 것). 넣은 적이 없으면 모른다 */
+export const choiceOf = (store: StoreView, studentId?: string) =>
+  studentId ? parseExam(textbooksOf(sessionsFor(store as unknown as Store, studentId)).find((t) => kindOf(t) === 'mock') ?? '')?.choice : undefined;
+
+/** 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로. 시험을 넣던 중이면 그 시험 그대로(한 반이 같은 시험을 본다), 선택과목만 그 학생 것으로 */
+function lastBook(view: View, store: StoreView, exams: Exams): View {
+  const kind = kindOf(view.textbook);
+  if (kind !== 'synergy') {
+    const base = examBase(view.textbook), choice = kind === 'mock' && parseExam(base) ? choiceOf(store, view.studentId) : undefined;
+    return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
+  }
+  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => kindOf(t) === 'synergy');
   const known = (t?: string) => BOOKS.some((b) => b.textbook === t);
   return { ...view, textbook: last && known(last) ? last : known(view.textbook) ? view.textbook : BOOKS[0].textbook };
 }
@@ -44,8 +55,20 @@ function useScreen(books: Books) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
   const [withRetry, setWithRetry] = useState(true);
+  const [exams, setExams] = useState<Exams>({});
   const turn = useRef(0);
   const entry = useEntry();
+  const full = useMemo(() => withBooks(books, exams), [books, exams]);
+  /** 똑같은 문제가 시너지와 시험에 함께 있으면 잇는다 */
+  const link = useCallback((events: Event[]) => opened(exams).reduce((list, set) => linkSame(list, set.same), events), [exams]);
+
+  /** 그 기록을 세는 데 필요한 시험 자료를 받아 둔다. 못 받으면 까닭을 적어 두고 시너지는 그대로 쓴다. */
+  const need = useCallback(async (textbooks: string[]): Promise<Exams> => {
+    const kinds = EXAM_KINDS.filter((k) => textbooks.some((t) => kindOf(t) === k));
+    const got: Exams = Object.fromEntries(await Promise.all(kinds.map(async (k) => [k, await loadExams(k).catch((e: Error) => ({ error: e.message }))])));
+    setExams((now) => (kinds.every((k) => now[k] === got[k]) ? now : { ...now, ...got }));
+    return got;
+  }, []);
 
   const show = (next: Screen) => { remember(next.view); setScreen(next); };
   /** 학생·학년·연습을 바꾼다. 새 학생의 기록이 온 뒤에 한꺼번에 바꿔 이름과 기록이 어긋나지 않게 한다. */
@@ -57,15 +80,16 @@ function useScreen(books: Books) {
       let store = await read(want.studentId?.length ? want.studentId : undefined);
       const view = settle(want, store);
       if (view.studentId !== want.studentId) store = await read(view.studentId);
+      const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
       if (mine !== turn.current) return;
-      const shown = lastBook(view, store);
+      const shown = lastBook(view, store, got);
       remember(shown);
       setScreen({ view: shown, store });
     } finally {
       if (mine === turn.current) setBusy(false);
     }
     // oxlint-disable-next-line react/react-compiler -- books 가 바뀌면 새로 만들어야 한다
-  }, [books]);
+  }, [books, need]);
 
   const say = useCallback((text: string, more: Omit<Toast, 'text'> = {}) => setToast({ text, ...more }), []);
   useEffect(() => {
@@ -90,6 +114,7 @@ function useScreen(books: Books) {
       let fresh = await put(op, want.studentId);
       const settled = settle(want, fresh);
       if (settled.studentId !== want.studentId) fresh = await read(settled.studentId);
+      await need(fresh.sessions.map((s) => s.textbook));
       if (mine === turn.current) show({ view: settled, store: fresh });
     } catch (error) {
       // 다른 창에서 먼저 바꾼 것이면 새 목록을 보여 준다
@@ -119,10 +144,20 @@ function useScreen(books: Books) {
     location.assign('/');
   });
   const ready = {
-    view, store, books, student, period, busy, entry, withRetry, setWithRetry, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
-    book: books.get(view.textbook)!,
-    subjectOf: (textbook: string) => books.get(textbook)?.subject ?? textbook,
+    view, store, books: full, exams, link, student, period, busy, entry, withRetry, setWithRetry, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
+    /** 번호를 넣을 곳이 다 골라졌는지: 시너지 책 또는 시험 */
+    book: books.get(view.textbook), exam: examOf(exams, view.textbook),
+    subjectOf: shortName,
     setBook: (textbook: string) => show({ view: { ...view, textbook }, store }),
+    /** 내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
+    openKind: (kind: ExamKind) => guard(async () => {
+      setBusy(true);
+      try {
+        const got = (await need([kind]))[kind];
+        if (got && 'error' in got) throw new Error(`${KIND_NAME[kind]} 자료를 읽지 못했습니다. ${got.error}`);
+        show({ view: { ...view, textbook: kind }, store });
+      } finally { setBusy(false); }
+    }),
     switchMode: () => guard(async () => { if (await leaveEntry()) await open({ mode: view.mode === 'practice' ? 'real' : 'practice' }); }),
     reset: () => guard(async () => {
       if (!await ask('연습 처음으로', '연습 기록을 처음 상태로 되돌립니다. 내 기록은 바뀌지 않습니다.', '되돌리기')) return;

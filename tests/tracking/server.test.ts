@@ -54,6 +54,30 @@ test('로그인하지 않으면 모든 주소가 막히고, 표는 부르지도 
   assert.ok(fake.log.every((x) => x.path === '/auth/v1/user'));
 });
 
+test('내신·모의고사: 표는 그대로, 시험 이름으로 저장하고 없는 시험·선택과목 없는 모의고사는 막는다', { skip }, async () => {
+  const { student } = await add('가상 시험');
+  const save = (textbook: string, solved: number[], wrong: number[]) => send({ op: 'record-add', id: id(), input: input(student, { textbook, solved, wrong, retry: [], skipped: [] }) }, student);
+  const good = await save('naesin/동화고2_2026_1학기중간', [1, 2, 3], [3]);
+  assert.deepEqual([good.status, good.view.sessions[0].textbook, good.view.sessions[0].wrong], [200, 'naesin/동화고2_2026_1학기중간', [3]]);
+  assert.equal((await save('mock/고3_2026-09_모평/기하', [1, 30], [30])).status, 200);
+  for (const [name, n] of [['naesin/없는고1_2026_1학기중간', 1], ['naesin/동화고2_2026_1학기중간', 99], ['mock/고3_2026-09_모평', 1], ['mock/고3_2026-09_모평/국어', 1], ['naesin', 1], ['mock', 1]] as const) assert.equal((await save(name, [n], [])).status, 409, `${name} ${n}`);
+  assert.equal((await view(student)).sessions.length, 2);
+});
+
+test('시험 색인은 문제 글과 함께 주지 않고, 시험 문항은 그림 주소나 문제 글로', { skip }, async () => {
+  for (const p of ['index/exams-naesin', 'index/exams-mock']) assert.equal((await index.GET(at(p, {}, null))).status, 401);
+  const file = await (await index.GET(at('index/exams-naesin'))).json() as { texts?: object; exams: { id: string; image: string }[] };
+  assert.equal(file.texts, undefined);
+  const get = async (textbook: string, key: string) => { const res = await image.GET(at(`image?textbook=${encodeURIComponent(textbook)}&key=${key}`)); return { status: res.status, ...(await res.json()) as { url?: string; text?: string } }; };
+  assert.match((await get('naesin/동화고2_2026_1학기중간', '0007')).url!, /\/textbook-problems\/naesin\/twin\/donghwa2-2026-1mid\/q07\.png\?/);
+  assert.match((await get('mock/고3_2026-09_모평', '0012')).url!, /\/mock\/g3_2026-09_mo\/common_12\.png\?/);
+  assert.match((await get('mock/고3_2026-09_모평', '0025')).url!, /stat_25\.png\?/);
+  const bare = file.exams.find((e) => !e.image);
+  if (bare) assert.ok((await get(`naesin/${bare.id}`, '0001')).text!.length > 10);
+  assert.equal((await get('naesin/동화고2_2026_1학기중간', '0099')).status, 404);
+  assert.equal((await get('naesin/../0001', '0001')).status, 404);
+});
+
 test('학생 → 기록 → 고치기 → 지우기, 맞음은 저장하지 않는다', { skip }, async () => {
   const { student, view: first } = await add('가상 하나');
   assert.deepEqual([first.students[0].name, first.students[0].key, first.students[0].grades], ['가상 하나', '가상하나', { 2026: '고2' }]);

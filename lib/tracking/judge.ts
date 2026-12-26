@@ -85,8 +85,8 @@ export function judge(catalog: Catalog, events: Event[], set: Settings = SETTING
     const today = new Map<string, TypeEvent[]>();
     for (const e of days.get(date)!) {
       const problem = catalog.byKey.get(e.key)!;
-      const te: TypeEvent = { ...e, problem, repeat: seen.has(e.key) };
-      seen.add(e.key);
+      const te: TypeEvent = { ...e, problem, repeat: seen.has(e.same ?? e.key) };
+      seen.add(e.same ?? e.key);
       const p = set.normalWrong[problem.difficulty];
       attempts++; expected += p;
       if (e.result === 'wrong') wrong++;

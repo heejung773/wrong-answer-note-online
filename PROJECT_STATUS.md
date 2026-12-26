@@ -1242,3 +1242,12 @@
 - 확인 못 함: `supabase/tracking.sql` 을 진짜 Postgres 에서 돌려 보지 못함(이 PC 에 없음, 가짜 응답으로만 시험). 운영 R2 색인 읽기는 색인을 올린 뒤에야 확인 가능.
 - 운영에 올리는 차례: ① `supabase/tracking.sql` 실행 ② `npm run tracking:index` → `python scripts/upload_tracking_index.py --apply` ③ Vercel `NEXT_PUBLIC_TRACKING_ENABLED=1` ④ 가지를 main 에 합쳐 push. ③ 없이 올리면 지금 화면 그대로다.
 - 후속(12-26): 오답추적 머리말이 폭 720~758 에서 단추가 테두리 밖으로 나가고 제목이 메뉴에 붙던 것 고침(900 아래는 메뉴를 아랫줄로, `tracking.css`). ui-check 에 폭 360~1440 열여섯 가지 x 세 탭 x 연습·내 기록 머리말 검사 추가, 13가지 통과.
+
+## 2026-12-26 오답추적에 내신·고3 모의고사 넣기 (가지 tracking-sources-1226, 로컬 커밋까지)
+- 요청: 선생님 "그 과목에 내신이든, 시너지이든, 모의고사든 다 넣을 수 있는거 아니야? 아니면 옵션으로 선택할수 있어도 되고." 강비 지시로 자료 고르기·합친 판정까지. push·배포·Supabase·R2 쓰기 없음, 표 모양 바꾸지 않음.
+- 자리: `tracking-1226`(2715f00)에서 새 worktree `D:\오답노트_추적출처`. 원래 폴더와 `D:\오답노트_추적연결` 은 건드리지 않음.
+- 구현: PROJECTS.md 6-4절. 새 파일 `lib/tracking/exams.ts`, `app/tracking/exam-picker.tsx`, `scripts/tracking_exams.mjs`, `tests/tracking/exams.test.ts`. `api/generate.py`·`storage_backend.py` 는 그대로라 테스트지만들기 영향 없음.
+- 검증: 시너지만 있는 연습 학생 판정이 2715f00 과 같음(유형 331, 약함 25, 번호 100, 다시 풀 599). 시험 56/56, tsc·oxlint 0, `next build`(스위치 끔·켬). 눌러 보기 18가지 통과(시험 고르기→번호→과목별로 나뉨→고치기→지우기, 자료별로 보기, 그림·글 문항, 시험 자료를 못 받을 때, 콘솔 오류 0, 폭 360~1440 넘침 0). 만들기 화면은 운영본과 HTML·PDF 요청·PDF 가 같음(켬일 때 메뉴 단추만 다름).
+- 확인 못 함: 진짜 Supabase 저장, 운영 R2 의 새 색인 읽기(올린 뒤에 가능). 실제 사이트에서 여는 시간.
+- 조사(내신·모의 문항을 오답노트 PDF 로): 그림은 이미 같은 버킷 `textbook-problems` 의 `naesin/twin/<시험>/qNN.png`(3,285/3,566)·`mock/<회차>/…png`(1,050/1,050), 정답은 색인에 모두 있음. `create_pdf` 의 labels·page_header 를 다시 쓸 수 있어 고칠 곳은 generate.py 갈래 하나, 넘기기, 만들기 화면의 교재 값, 오답 기록 표의 교재 목록·다시 받기. 단 내신 오답노트는 11-05 선생님 결정으로 트윈이 맡고 11-16 fix 에서 지운 기능이라 먼저 선생님 결정이 필요.
+- 운영에 올리는 차례(tracking-1226 이 올라간 뒤): ① `python scripts/upload_tracking_index.py --only exams --apply` ② 이 가지를 main 에 합쳐 push. SQL·환경변수 추가 없음.
