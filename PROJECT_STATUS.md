@@ -1232,3 +1232,12 @@
 - 변경: app/page.tsx의 3개 분할 valid_ranges 제한을 없애고 기존 min_num=1·max_num=724를 적용. 교재 목록·입력 안내·미리보기 지원 문항을 모두 1~724번으로 표시, 총 724문항. 361~401·406~704 등도 이제 입력 허용.
 - 기존 402~405 R2 업로드는 완료 상태이며 테스트지 실제 네 이미지 표시도 확인됨. 이번 범위 확장은 전체 업로드 완료라는 사용자 확인을 근거로 하며 R2 전체 724개를 이번 세션에서 직접 GET 검증한 것은 아님.
 - 배포 진행 중. 문서 업로드본은 기존 HEAD 문서에 이번 작업 내역만 반영하여 다른 미커밋 변경을 제외.
+
+## 2026-12-26 오답추적을 fix 사이트에 붙이기 1·2단계 (가지 tracking-1226, 로컬 커밋까지)
+- 요청: 선생님 "기존 오답노트 사이트에 오답추적을 연결, 단계적으로". 강비 지시로 붙이기(화면·저장) + 잇기(만들기 화면으로 보내기, 뽑은 날)를 이 컴퓨터에서 연습용 학생으로 써 볼 수 있는 데까지. push·배포·Supabase·R2·노션 쓰기 없음.
+- 자리: origin/main 8e2e4e6 에서 새 worktree `D:\오답노트_추적연결`. 원래 폴더의 파일·커밋 안 한 변경은 건드리지 않음.
+- 구현: 자세한 것은 PROJECTS.md 6-4절. 기존 파일은 `app/page.tsx`(메뉴 두 자리·넘겨받기·안내 한 줄), `app/admin/admin-nav.tsx`(탭), `app/globals.css`(좁은 화면 머리말 한 줄), `lib/wrong-records.ts`(가상A~E 는 기록 안 함), `next.config.ts`(개발에서만 /local-login), package.json·tsconfig·.gitignore 만 고침. `api/generate.py`·`storage_backend.py` 는 그대로라 테스트지만들기 영향 없음.
+- 검증: 판정이 약점추적 원본과 같음(연습 학생 5명: 판정 유형 331, 약함 25, 지켜보기 50, 추천번호 100, 다시 풀 599, 처방 25). 시험 47/47, tsc·oxlint 0, `next build` 통과. Edge 눌러 보기 12가지 통과(등록→기록→약한 유형→만들기→PDF→다시 푼 결과→빠짐, 콘솔 오류 0, 1440·375 가로 넘침 0).
+- 운영본(8e2e4e6)과 견줌(같은 조건의 운영 빌드): 스위치 끔 = 화면 5가지 x 폭 2가지에서 HTML·화소·PDF 요청 같음, PDF 4쪽 화소 같음, /tracking·API 404. 스위치 켬 = 메뉴 단추와 좁은 화면 머리말 줄바꿈만 다름, PDF 요청·PDF 같음, 로그인 없으면 API 401.
+- 확인 못 함: `supabase/tracking.sql` 을 진짜 Postgres 에서 돌려 보지 못함(이 PC 에 없음, 가짜 응답으로만 시험). 운영 R2 색인 읽기는 색인을 올린 뒤에야 확인 가능.
+- 운영에 올리는 차례: ① `supabase/tracking.sql` 실행 ② `npm run tracking:index` → `python scripts/upload_tracking_index.py --apply` ③ Vercel `NEXT_PUBLIC_TRACKING_ENABLED=1` ④ 가지를 main 에 합쳐 push. ③ 없이 올리면 지금 화면 그대로다.

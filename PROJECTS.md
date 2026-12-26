@@ -165,7 +165,7 @@
 - 기록에 새로 남기는 것(2026-11-05): 줄마다 `problem_order`(그 PDF 안 순서, 0부터)와 `pdf_options` jsonb(`lib/pdf-options.ts`: includeCover·includeCharacter·includeSolutionQr·coverTitle·coverAcademyName·academyName·coverSubtitle·testDate·customCharacter=직접 올린 표지 그림을 썼는지만, 그림은 저장 안 함). `coverAcademyName`은 2026-11-20 추가했으며, 이 값이 없는 이전 기록은 저장된 `academyName`을 표지 우측 상단에도 쓴다. 생성 화면이 `/api/wrong-records` 에 `pdfOptions` 로 보낸다(미리보기 때 값 = 바로 인쇄한 PDF 값). 칸 추가 SQL `supabase/wrong_answer_records_reissue.sql`(선생님이 SQL Editor 에서 실행). **실행 전에도 동작**: 넣기는 PGRST204, 읽기는 42703 이 오면 두 칸 없이 다시 하고 10분 기억. 옛 기록·실행 전 기록은 화면에 작게 '기본 설정으로' + 알림 '옛 기록이라 표지·서식은 기본 설정으로 다시 만들어요 / 문항은 번호 순'. 기본값은 `PDF_DEFAULTS`(생성 화면 초기값과 같은 상수).
 - 관리자 화면 로그인(2026-10-23 선생님: "오답노트·테스트는 나 혼자 보는 창, 로그인은 메인에서 한 번만"): 메인 머리말 오른쪽(교재 표시 · **다운목록** · 로그아웃, 교재 고르기 화면도 다운목록 · 로그아웃)에 `/admin/downloads` 버튼. `/admin/usage`·`/admin/downloads` 는 따로 관리자 로그인 창이 없고 메인과 같은 Supabase 세션(브라우저 저장소)을 그대로 쓴다. 세션이 없거나 API 가 401 이면 메인 로그인 화면(`/`)으로 보냄(app/admin/go-to-login.tsx). `/api/admin/usage`·`/api/admin/wrong-records` 는 lib/admin-auth.ts `requireAdmin` 하나로: 유효한 로그인 토큰 + 이메일 계정(익명 로그인 토큰 거부)이면 통과, `ADMIN_EMAILS` 로는 막지 않음. 단 손풀이 링크 동기화 POST(`api/sync_solution_links.py`)는 아직 `ADMIN_EMAILS` 확인 그대로.
 
-## 6-2. 오답추적 `/tracking` (2026-12-26 로컬 시범, 운영 배포 전)
+## 6-4. 오답추적 `/tracking` (2026-12-26 로컬 시범, 운영 배포 전)
 
 - 무엇: 학생이 시너지 다섯 권(8,845문항)을 푼 결과(틀림·세모·안 풂)를 번호로 넣으면 약한 유형·처방·추천 번호·다시 풀 문제를 보여 주고, [오답노트 만들기]로 만들기 화면에 학생·학년·교재·번호를 채워 연다. 원본 시범은 `D:\약점추적`(여기서 `lib/tracking` 으로 옮김, 규칙은 `records.ts` 에 구분할 말·rev 만 더함).
 - 스위치: `NEXT_PUBLIC_TRACKING_ENABLED=1` 하나. **빌드 때 박히므로** 바꾸면 다시 배포해야 한다. 없으면 메뉴·주소·API 모두 없음(404).
