@@ -35,9 +35,9 @@ export const WRONG_RECORD_TEXTBOOKS = [
 
 export type WrongRecordTextbook = (typeof WRONG_RECORD_TEXTBOOKS)[number];
 
-/** 기록하지 않는 이름: 빈칸 대체값·예시 이름(비교 키 기준). */
+/** 기록하지 않는 이름: 빈칸 대체값·예시 이름·오답추적 연습용 학생(비교 키 기준). */
 const EXCLUDED_NAME_KEYS = new Set(
-  ['학생', '홍길동', '김민준', '이서진', '박도윤', '정시우'].map(nameKey),
+  ['학생', '홍길동', '김민준', '이서진', '박도윤', '정시우', '가상A', '가상B', '가상C', '가상D', '가상E'].map(nameKey),
 );
 
 const MAX_PROBLEMS = 100;

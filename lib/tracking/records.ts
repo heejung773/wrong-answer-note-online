@@ -1,0 +1,274 @@
+/**
+ * 기록 모양과 규칙. 한 번 저장 = Session 하나(푼 범위 + 틀림 + 세모 + 안 푼 것). 맞음은 저장하지 않고 계산한다.
+ * 선생님 채점 표시: 맞음 ○ / 세모 △(애매해서 다시 풀어야 함) / 틀림 ╱
+ * 학년도·학년은 학생뿐 아니라 기록마다 그때 값을 남긴다 → 학년이 올라가도 지난 학년 기록이 그대로 따로 보인다.
+ */
+import { formatNumbers, parseNumbers } from './numbers.ts';
+import { numberKey, problemId } from './catalog.ts';
+import { GRADES, FIRST_SCHOOL_YEAR, SCHOOL_YEAR_START_MONTH, type Grade } from './settings.ts';
+
+export type Student = {
+  id: string;
+  name: string;
+  /** 같은 이름이 있을 때만 적는 구분할 말(예: 도농). 화면에는 이름(도농)으로 보인다 */
+  tag?: string;
+  /** 이름만으로 만든 키. wrong_answer_records.student_key 와 같은 규칙(구분할 말은 넣지 않음) */
+  key: string;
+  /** 학년도별 학년: { 2027: '고1', 2028: '고2' } */
+  grades: Record<string, Grade>;
+  /** 고칠 때마다 1씩 커지는 수. 두 창에서 동시에 고치는 것을 막는 데만 쓴다(연습 기록에는 없음) */
+  rev?: number;
+};
+
+export type Session = {
+  id: string;
+  /** Student.rev 와 같음 */
+  rev?: number;
+  studentId: string;
+  date: string; // YYYY-MM-DD
+  schoolYear: number;
+  grade: Grade;
+  textbook: string;
+  solved: number[]; // 푼 범위(안 푼 것 빼기 전)
+  wrong: number[];
+  retry: number[];
+  skipped: number[];
+  /** retry 가운데 △ 가 아니라 ✓(다시 볼 문제)로 채점한 것. 지금은 △ 와 똑같이 세고, 나중에 나눌 수 있게 남긴다. 없으면 칸도 없음 */
+  ticked?: number[];
+  /** 어떻게 넣었는지: typed = 선생님이 번호를 넣음, pdf = 채점한 PDF 에서 읽음 */
+  method: InputMethod;
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type Store = { version: 1; rev: number; students: Student[]; sessions: Session[] };
+export type Result = 'right' | 'wrong' | 'retry';
+export type InputMethod = 'typed' | 'pdf';
+export type Event = { date: string; key: string; number: number; result: Result; sessionId: string };
+export type Period = { schoolYear: number; grade: Grade };
+
+export const emptyStore = (): Store => ({ version: 1, rev: 0, students: [], sessions: [] });
+
+export const displayName = (raw: string) => (raw ?? '').normalize('NFC').trim().split(/\s+/).filter(Boolean).join(' ');
+export const nameKey = (raw: string) => (raw ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+
+/** 진짜 있는 날짜인지(2027-02-30 같은 것 막기) */
+export function isDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const d = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text;
+}
+
+export const schoolYearOf = (date: string) => {
+  const [y, m] = date.split('-').map(Number);
+  return m >= SCHOOL_YEAR_START_MONTH ? y : y - 1;
+};
+
+export const samePeriod = (a: Period, b: Period) => a.schoolYear === b.schoolYear && a.grade === b.grade;
+
+// ── 저장 전 확인 ─────────────────────────────────────────────
+
+export type EntryText = { solved: string; wrong: string; retry: string; skipped: string };
+export type EntryNumbers = Record<keyof EntryText, number[]>;
+export type EntryIssue = { box: keyof EntryText | 'date' | 'student'; message: string; fix?: 'extend' | 'overlap-wrong' | 'overlap-skipped' };
+export type EntryCheck = EntryNumbers & {
+  errors: EntryIssue[]; // 고치기 전에는 저장할 수 없음
+  notices: string[]; // 알려만 줌
+};
+
+const BOX_NAME: Record<keyof EntryText, string> = { solved: '푼 범위', wrong: '틀린 번호', retry: '세모 번호', skipped: '안 푼 번호' };
+const BOXES = Object.keys(BOX_NAME) as (keyof EntryText)[];
+
+/** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재에 있는 번호 */
+export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>): EntryCheck {
+  const errors: EntryIssue[] = [];
+  const notices: string[] = [];
+  const last = Math.max(0, ...known);
+  const out = {} as EntryNumbers;
+  for (const box of BOXES) {
+    const numbers = [...new Set(entry[box])].sort((a, b) => a - b);
+    const missing = numbers.filter((n) => !known.has(n));
+    if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${formatNumbers(missing)}번은 이 교재에 없습니다(1-${last}번).` });
+    out[box] = numbers.filter((n) => known.has(n));
+  }
+  const { solved, wrong, retry, skipped } = out;
+  if (!solved.length && !errors.some((e) => e.box === 'solved')) errors.push({ box: 'solved', message: '푼 범위를 먼저 적어 주세요.' });
+  const inRange = new Set(solved);
+  for (const box of ['wrong', 'retry', 'skipped'] as const) {
+    const outside = solved.length ? out[box].filter((n) => !inRange.has(n)) : [];
+    if (outside.length) errors.push({ box, message: `${BOX_NAME[box]} ${formatNumbers(outside)}번이 푼 범위 밖에 있습니다.`, fix: box === 'skipped' ? undefined : 'extend' });
+  }
+  const wrongSet = new Set(wrong), skippedSet = new Set(skipped);
+  const both = retry.filter((n) => wrongSet.has(n));
+  if (both.length) errors.push({ box: 'retry', message: `${formatNumbers(both)}번이 틀림과 세모에 모두 있습니다.`, fix: 'overlap-wrong' });
+  const clash = [...wrong, ...retry].filter((n) => skippedSet.has(n));
+  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀림·세모에도 있습니다.`, fix: 'overlap-skipped' });
+  if (!errors.length) {
+    const left = solved.length - skipped.length;
+    if (left === 0) errors.push({ box: 'skipped', message: '푼 문항이 하나도 남지 않았습니다.' });
+    else if (!wrong.length && !retry.length) notices.push(`틀린 번호와 세모가 없어 ${left}문항을 모두 맞음으로 저장합니다.`);
+    if (left > 150) notices.push(`한 번에 ${left}문항입니다. 범위가 맞는지 한 번 더 봐 주세요.`);
+  }
+  return { ...out, errors, notices };
+}
+
+/** 선생님이 쳐 넣은 글자 확인: 읽을 수 없는 글자까지 함께 알려 준다. */
+export function checkEntry(text: EntryText, known: ReadonlySet<number>): EntryCheck {
+  const parsed = Object.fromEntries(BOXES.map((box) => [box, parseNumbers(text[box])])) as Record<keyof EntryText, ReturnType<typeof parseNumbers>>;
+  const unreadable: EntryIssue[] = BOXES.filter((box) => parsed[box].bad.length).map((box) => ({
+    box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
+  }));
+  const check = checkNumbers(Object.fromEntries(BOXES.map((box) => [box, parsed[box].numbers])) as EntryNumbers, known);
+  const errors = [...unreadable, ...check.errors.filter((e) => !(e.message.startsWith('푼 범위를 먼저') && parsed.solved.bad.length))];
+  const repeated = BOXES.filter((box) => parsed[box].repeated.length)
+    .map((box) => `${BOX_NAME[box]}에 ${formatNumbers(parsed[box].repeated)}번이 두 번 적혀 있어 한 번만 셉니다.`);
+  return { ...check, errors, notices: [...repeated, ...(errors.length ? [] : check.notices)] };
+}
+
+/** 확인 칸의 단추를 누르면 글자를 고쳐 준다. */
+export function fixEntry(text: EntryText, fix: NonNullable<EntryIssue['fix']>): EntryText {
+  const n = (s: string) => parseNumbers(s).numbers;
+  const [solved, wrong, retry, skipped] = [n(text.solved), n(text.wrong), n(text.retry), n(text.skipped)];
+  if (fix === 'extend') return { ...text, solved: formatNumbers([...solved, ...wrong, ...retry]) };
+  if (fix === 'overlap-wrong') return { ...text, retry: formatNumbers(retry.filter((x) => !wrong.includes(x))) };
+  return { ...text, skipped: formatNumbers(skipped.filter((x) => !wrong.includes(x) && !retry.includes(x))) };
+}
+
+// ── 저장(화면과 상관없음) ─────────────────────────────────────
+
+/** 한 번의 기록. 화면에서 손으로 넣을 때도, 나중에 채점한 PDF 를 읽어 넣을 때도 같은 꼴이다. */
+export type RecordInput = {
+  studentId: string;
+  schoolYear: number;
+  grade: Grade;
+  date: string;
+  textbook: string;
+  solved: number[]; // 푼 번호
+  retry: number[]; // 세모
+  wrong: number[]; // 틀림
+  skipped?: number[];
+  /** retry 가운데 ✓ 였던 것 */
+  ticked?: number[];
+  method: InputMethod;
+};
+
+/** 기록 하나를 더하거나(replaceId 가 있으면) 그 기록을 고친 새 Store 를 돌려준다. 문제가 있으면 저장하지 않고 까닭을 준다. */
+export function saveRecord(
+  store: Store, input: RecordInput, known: ReadonlySet<number>,
+  { replaceId, id = crypto.randomUUID(), now = new Date().toISOString() }: { replaceId?: string; id?: string; now?: string } = {},
+): { ok: true; store: Store; session: Session } | { ok: false; errors: EntryIssue[] } {
+  const check = checkNumbers({ solved: input.solved, wrong: input.wrong, retry: input.retry, skipped: input.skipped ?? [] }, known);
+  const errors = [...check.errors];
+  if (!store.students.some((s) => s.id === input.studentId)) errors.push({ box: 'student', message: '학생을 골라 주세요.' });
+  if (!GRADES.includes(input.grade) || !Number.isInteger(input.schoolYear)) errors.push({ box: 'student', message: '학년을 골라 주세요.' });
+  if (!isDate(input.date)) errors.push({ box: 'date', message: '푼 날짜를 넣어 주세요.' });
+  const old = replaceId ? store.sessions.find((s) => s.id === replaceId) : undefined;
+  if (replaceId && !old) errors.push({ box: 'date', message: '고치려던 기록이 없어졌습니다.' });
+  if (errors.length) return { ok: false, errors };
+  const ticked = (input.ticked ?? []).filter((n) => check.retry.includes(n)).sort((a, b) => a - b);
+  const session: Session = {
+    id: old?.id ?? id, studentId: input.studentId, date: input.date, schoolYear: input.schoolYear, grade: input.grade, textbook: input.textbook,
+    solved: check.solved, wrong: check.wrong, retry: check.retry, skipped: check.skipped, ...(ticked.length ? { ticked } : {}), method: input.method,
+    createdAt: old?.createdAt ?? now, ...(old ? { updatedAt: now } : {}),
+  };
+  const sessions = old ? store.sessions.map((s) => (s.id === old.id ? session : s)) : [...store.sessions, session];
+  return { ok: true, store: { ...store, sessions }, session };
+}
+
+// ── 기록 → 문항별 결과 ───────────────────────────────────────
+
+/**
+ * 기록 → 문항별 결과(날짜 → 저장한 순서). 저장 한 번이 곧 한 번 푼 것이라, 같은 날 다시 푼 것도 새 결과로 쌓이고 처음 결과는 남는다.
+ * (잘못 적은 것은 '고치기'로 그 기록 자체를 바꾼다.)
+ */
+export function eventsOf(sessions: Session[]): Event[] {
+  const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  return ordered.flatMap((s) => {
+    const wrong = new Set(s.wrong), retry = new Set(s.retry), skipped = new Set(s.skipped);
+    return s.solved.filter((n) => !skipped.has(n)).sort((a, b) => a - b).map((number): Event => ({
+      date: s.date, key: problemId(s.textbook, numberKey(number)), number, sessionId: s.id,
+      result: wrong.has(number) ? 'wrong' : retry.has(number) ? 'retry' : 'right',
+    }));
+  });
+}
+
+/** 그 학생이 푼 교재들, 마지막에 저장한 것부터 */
+export function textbooksOf(sessions: Session[]): string[] {
+  const latest = [...sessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return [...new Set(latest.map((s) => s.textbook))];
+}
+
+export const sessionsFor = (store: Store, studentId: string, period?: Period) =>
+  store.sessions.filter((s) => s.studentId === studentId && (!period || samePeriod(s, period)));
+
+/** 새로 저장하려는 것과 같은 날 겹치는 번호(저장하면 다시 푼 것으로 새로 쌓임) */
+export function sameDayOverlap(store: Store, next: Pick<Session, 'studentId' | 'date' | 'textbook' | 'solved' | 'skipped'>, editingId?: string): number[] {
+  const skipped = new Set(next.skipped);
+  const now = new Set(next.solved.filter((n) => !skipped.has(n)));
+  const hit = new Set<number>();
+  for (const s of store.sessions) {
+    if (s.id === editingId || s.studentId !== next.studentId || s.date !== next.date || s.textbook !== next.textbook) continue;
+    const old = new Set(s.skipped);
+    for (const n of s.solved) if (now.has(n) && !old.has(n)) hit.add(n);
+  }
+  return [...hit].sort((a, b) => a - b);
+}
+
+// ── 학생과 학년 ──────────────────────────────────────────────
+
+export const studentsIn = (store: Store, p: Period) =>
+  store.students.filter((s) => s.grades[p.schoolYear] === p.grade).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+/** 그 학생의 학년 기간들(등록된 것 + 기록이 있는 것), 옛것부터 */
+export function periodsOf(store: Store, student: Student): Period[] {
+  const found = new Map<string, Period>();
+  for (const [y, grade] of Object.entries(student.grades)) found.set(`${y}|${grade}`, { schoolYear: Number(y), grade });
+  for (const s of sessionsFor(store, student.id)) found.set(`${s.schoolYear}|${s.grade}`, { schoolYear: s.schoolYear, grade: s.grade });
+  return [...found.values()].sort((a, b) => a.schoolYear - b.schoolYear || a.grade.localeCompare(b.grade));
+}
+
+export function schoolYears(store: Store, today: string): number[] {
+  const years = new Set([FIRST_SCHOOL_YEAR, Math.max(FIRST_SCHOOL_YEAR, schoolYearOf(today))]);
+  for (const s of store.students) for (const y of Object.keys(s.grades)) years.add(Number(y));
+  for (const s of store.sessions) years.add(s.schoolYear);
+  return [...years].sort((a, b) => a - b);
+}
+
+/** 화면에 보이는 이름: 김민정, 같은 이름이 있으면 김민정(도농) */
+export const fullName = (s: Pick<Student, 'name' | 'tag'>) => (s.tag ? `${s.name}(${s.tag})` : s.name);
+
+/** 이름이 비었거나 이미 있으면 까닭을 돌려준다. 같은 이름은 구분할 말(tag)로 가른다. */
+export function nameProblem(store: Store, name: string, exceptId?: string, tag = ''): string | null {
+  const key = nameKey(name);
+  if (!key) return '이름을 적어 주세요.';
+  if (key.length > 40) return '이름이 너무 깁니다.';
+  if (nameKey(tag).length > 20) return '구분할 말이 너무 깁니다.';
+  if (store.students.some((s) => s.key === key && nameKey(s.tag ?? '') === nameKey(tag) && s.id !== exceptId)) {
+    return `'${fullName({ name: displayName(name), tag: displayName(tag) })}' 학생이 이미 있습니다. 다른 학생이면 구분할 말을 ${tag ? '다르게 ' : ''}적어 주세요. 예) 도농`;
+  }
+  return null;
+}
+
+/** 다음 학년도 학년을 채운다. 고3은 졸업이라 올리지 않고, 이미 정해진 학생은 건드리지 않는다. 지난 학년은 그대로. */
+export function promote(store: Store, fromYear: number): { store: Store; moved: Student[]; graduated: Student[] } {
+  const moved: Student[] = [], graduated: Student[] = [];
+  const students = store.students.map((s) => {
+    const now = s.grades[fromYear];
+    if (!now || s.grades[fromYear + 1]) return s;
+    const next = GRADES[GRADES.indexOf(now) + 1];
+    if (!next) { graduated.push(s); return s; }
+    const up = { ...s, grades: { ...s.grades, [fromYear + 1]: next } };
+    moved.push(up);
+    return up;
+  });
+  return { store: { ...store, students }, moved, graduated };
+}
+
+/** 학년을 잘못 넣은 것 고치기: 그 학년도의 학생 학년과 그 학년도 기록의 학년을 함께 바꾼다. */
+export function changeGrade(store: Store, studentId: string, year: number, grade: Grade): Store {
+  return {
+    ...store,
+    students: store.students.map((s) => (s.id === studentId ? { ...s, grades: { ...s.grades, [year]: grade } } : s)),
+    sessions: store.sessions.map((s) => (s.studentId === studentId && s.schoolYear === year ? { ...s, grade } : s)),
+  };
+}

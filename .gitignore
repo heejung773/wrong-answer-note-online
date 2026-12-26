@@ -47,3 +47,6 @@ __pycache__/
 AGENTS.md
 CLAUDE.md
 GEMINI.md
+
+# 오답추적 문항 색인(정답 포함). 저장소가 공개라 넣지 않고 비공개 R2 에서 읽는다
+/data/tracking/

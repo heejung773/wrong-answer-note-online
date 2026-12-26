@@ -10,7 +10,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "oxlint app",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "tracking:index": "node scripts/tracking_index.mjs",
+    "test:tracking": "node --test \"tests/tracking/*.test.ts\""
   },
   "dependencies": {
     "next": "16.3.4",

@@ -23,6 +23,8 @@ const nextConfig: NextConfig = pythonDevApi
       async rewrites() {
         return [
           { source: '/api/generate', destination: `${pythonDevApi}/api/generate` },
+          // 오답추적 로컬 실행(scripts/tracking_local/start.mjs)에서만: 로그인된 채로 여는 쪽
+          ...(process.env.TRACKING_LOCAL_LOGIN_URL ? [{ source: '/local-login', destination: process.env.TRACKING_LOCAL_LOGIN_URL }] : []),
         ];
       },
     }

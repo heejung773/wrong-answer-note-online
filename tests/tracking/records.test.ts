@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
+import { judge } from '../../lib/tracking/judge.ts';
+import { formatNumbers, parseNumbers } from '../../lib/tracking/numbers.ts';
+import {
+  changeGrade, checkEntry, emptyStore, eventsOf, fixEntry, isDate, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
+  sessionsFor, studentsIn, textbooksOf, type EntryText, type RecordInput, type Session, type Store,
+} from '../../lib/tracking/records.ts';
+
+const known = new Set(Array.from({ length: 1968 }, (_, i) => i + 1));
+const entry = (t: Partial<EntryText>): EntryText => ({ solved: '', wrong: '', retry: '', skipped: '', ...t });
+
+test('번호 읽기: 쉼표·띄어쓰기·범위·물결·전각', () => {
+  assert.deepEqual(parseNumbers('3, 7, 12-15').numbers, [3, 7, 12, 13, 14, 15]);
+  assert.deepEqual(parseNumbers('3 7\n12 ~ 14').numbers, [3, 7, 12, 13, 14]);
+  assert.deepEqual(parseNumbers('３，７，１２～１３').numbers, [3, 7, 12, 13]);
+  assert.deepEqual(parseNumbers('15-12').numbers, [12, 13, 14, 15]);
+  assert.deepEqual(parseNumbers('3번, 7번 9번').numbers, [3, 7, 9]);
+  assert.deepEqual(parseNumbers('3, 3, 1-4').repeated, [3]);
+  assert.deepEqual(parseNumbers('3, 7a, 1-, -5, 1.5, 1-99999').bad, ['7a', '1-', '-5', '1.5', '1~99999']);
+  assert.deepEqual(parseNumbers('').numbers, []);
+});
+
+test('번호 줄여 쓰기는 다시 읽어도 같다', () => {
+  assert.equal(formatNumbers([15, 3, 7, 12, 13, 14]), '3, 7, 12-15');
+  assert.equal(formatNumbers([1, 2, 5]), '1, 2, 5');
+  assert.deepEqual(parseNumbers(formatNumbers([1, 2, 5, 6, 7, 900])).numbers, [1, 2, 5, 6, 7, 900]);
+});
+
+test('범위 밖·겹침·없는 번호는 저장 전에 막고, 고치기 단추로 풀린다', () => {
+  const boxes = (t: EntryText) => checkEntry(t, known).errors.map((e) => e.fix ?? e.box);
+  assert.deepEqual(boxes(entry({ solved: '1-30', wrong: '3, 7', retry: '12' })), []);
+  assert.deepEqual(boxes(entry({ wrong: '3' })), ['solved']);
+  const outside = entry({ solved: '1-30', wrong: '3, 31' });
+  assert.deepEqual(boxes(outside), ['extend']);
+  assert.deepEqual(boxes(fixEntry(outside, 'extend')), []);
+  const both = entry({ solved: '1-30', wrong: '3, 7', retry: '7, 9' });
+  assert.deepEqual(boxes(both), ['overlap-wrong']);
+  assert.equal(fixEntry(both, 'overlap-wrong').retry, '9');
+  assert.deepEqual(boxes(entry({ solved: '1-30', wrong: '3', skipped: '3' })), ['overlap-skipped']);
+  assert.deepEqual(boxes(entry({ solved: '1960-1970' })), ['solved']);
+  assert.deepEqual(boxes(entry({ solved: '1-3', skipped: '1-3' })), ['skipped']);
+  assert.match(checkEntry(entry({ solved: '1-10' }), known).notices[0], /10문항을 모두 맞음/);
+  assert.deepEqual(boxes(entry({ solved: '1-1o' })), ['solved'], '읽을 수 없는 글자는 한 번만 알림');
+});
+
+const session = (over: Partial<Session>): Session => ({
+  id: 's1', studentId: 'a', date: '2027-03-02', schoolYear: 2027, grade: '고1', textbook: 'synergy-algebra',
+  solved: [1, 2, 3, 4], wrong: [2], retry: [3], skipped: [4], method: 'typed', createdAt: '2027-03-02T01:00:00Z', ...over,
+});
+
+test('맞음은 계산으로, 안 푼 것은 빠지고, 문항 키는 기존 표 규칙', () => {
+  assert.deepEqual(eventsOf([session({})]).map((e) => [e.key, e.result]), [
+    ['synergy-algebra/0001', 'right'], ['synergy-algebra/0002', 'wrong'], ['synergy-algebra/0003', 'retry'],
+  ]);
+});
+
+test('다시 풀면 같은 날이라도 새 기록으로 쌓이고 처음 기록이 남는다', () => {
+  const again = session({ id: 's2', date: '2027-03-09', wrong: [], retry: [] });
+  assert.equal(eventsOf([session({}), again]).length, 6);
+  const same = session({ id: 's3', wrong: [1], retry: [], createdAt: '2027-03-02T05:00:00Z' });
+  assert.deepEqual(eventsOf([same, session({})]).filter((e) => e.number === 1).map((e) => e.result), ['right', 'wrong'], '저장한 순서대로');
+  const store: Store = { ...emptyStore(), sessions: [session({})] };
+  assert.deepEqual(sameDayOverlap(store, session({ solved: [3, 4, 5] })), [3]);
+  assert.deepEqual(sameDayOverlap(store, session({ solved: [3, 4, 5] }), 's1'), []);
+});
+
+test('저장 함수: 화면 없이 번호만 받아 확인하고 저장한다', () => {
+  const store: Store = { ...emptyStore(), students: [{ id: 'a', name: '가상가', key: '가상가', grades: { 2027: '고1' } }] };
+  const input: RecordInput = { studentId: 'a', schoolYear: 2027, grade: '고1', date: '2027-03-02', textbook: 'synergy-algebra', solved: [3, 1, 2], retry: [2], wrong: [3], method: 'pdf' };
+  const saved = saveRecord(store, input, known, { id: 'x', now: 't1' });
+  assert.ok(saved.ok);
+  assert.deepEqual([saved.session.solved, saved.session.method, store.sessions.length, saved.store.sessions.length], [[1, 2, 3], 'pdf', 0, 1]);
+  const fixed = saveRecord(saved.store, { ...input, wrong: [], method: 'typed' }, known, { replaceId: 'x', now: 't2' });
+  assert.ok(fixed.ok);
+  assert.deepEqual([fixed.store.sessions.length, fixed.session.createdAt, fixed.session.updatedAt, fixed.session.wrong], [1, 't1', 't2', []]);
+  for (const bad of [{ wrong: [9] }, { retry: [3] }, { date: '2027-13-01' }, { studentId: 'zz' }, { solved: [] }, { solved: [1, 99999] }]) {
+    assert.equal(saveRecord(store, { ...input, ...bad }, known).ok, false, JSON.stringify(bad));
+  }
+});
+
+test('학년이 올라가도 지난 학년 기록은 그대로 따로 보인다', () => {
+  let store: Store = {
+    ...emptyStore(),
+    students: [
+      { id: 'a', name: '가상가', key: '가상가', grades: { 2027: '고1' } },
+      { id: 'b', name: '가상나', key: '가상나', grades: { 2027: '고3' } },
+    ],
+    sessions: [session({})],
+  };
+  const up = promote(store, 2027);
+  assert.deepEqual([up.moved.length, up.graduated.length], [1, 1]);
+  store = { ...up.store, sessions: [...up.store.sessions, session({ id: 's9', date: '2028-02-01', schoolYear: 2028, grade: '고2' })] };
+  assert.deepEqual(periodsOf(store, store.students[0]), [{ schoolYear: 2027, grade: '고1' }, { schoolYear: 2028, grade: '고2' }]);
+  assert.deepEqual(sessionsFor(store, 'a', { schoolYear: 2027, grade: '고1' }).map((s) => s.id), ['s1']);
+  assert.deepEqual(sessionsFor(store, 'a', { schoolYear: 2028, grade: '고2' }).map((s) => s.id), ['s9']);
+  assert.deepEqual(studentsIn(store, { schoolYear: 2027, grade: '고1' }).map((s) => s.id), ['a']);
+  assert.equal(promote(store, 2027).moved.length, 0, '두 번 눌러도 다시 올라가지 않음');
+  const fixed = changeGrade(store, 'a', 2028, '고3');
+  assert.deepEqual(fixed.sessions.map((s) => s.grade), ['고1', '고3'], '고친 학년도 기록만 바뀜');
+});
+
+test('이름 키와 같은 이름', () => {
+  assert.equal(nameKey('김 영후 （ 평내 ）'), '김영후(평내)');
+  const store: Store = { ...emptyStore(), students: [{ id: 'a', name: '가상A', key: nameKey('가상A'), grades: {} }] };
+  assert.match(nameProblem(store, ' 가상 a ')!, /이미 있습니다/);
+  assert.equal(nameProblem(store, '가상A(도농)'), null);
+  assert.equal(nameProblem(store, '가상A', 'a'), null);
+});
+
+test('날짜 확인', () => {
+  assert.equal(isDate('2027-02-28'), true);
+  assert.equal(isDate('2027-02-30'), false);
+  assert.equal(isDate('27-1-1'), false);
+});
+
+test('과목이 늘어도 먼저 넣은 대수 기록은 그대로 이어지고, 다른 과목은 대수 판정을 바꾸지 않는다', () => {
+  const index = (textbook: string): IndexFile => ({
+    version: 1, subject: textbook, builtAt: '', units: ['단원'], types: [['가-01', '유형', 0]],
+    sources: [{ textbook, name: '책', kind: '교재', imageBase: '' }],
+    problems: Array.from({ length: 20 }, (_, i) => [0, String(i + 1).padStart(4, '0'), i + 1, 0, 0, 1, 1, '', '', '']),
+  });
+  const algebra = openCatalog(index('synergy-algebra'), 'synergy-algebra');
+  const before = [session({ solved: [1, 2, 3, 4, 5, 6], wrong: [1, 2, 3], retry: [], skipped: [] })];
+  const after = [...before, session({ id: 's9', textbook: 'synergy-calculus', solved: [1, 2, 3, 7], wrong: [1, 2, 3, 7], retry: [], skipped: [], createdAt: '2027-03-02T09:00:00Z' })];
+  const alone = judge(algebra, eventsOf(before));
+  assert.equal(alone.attempts, 6);
+  assert.deepEqual(judge(algebra, eventsOf(after)), alone);
+  assert.deepEqual(textbooksOf(after), ['synergy-calculus', 'synergy-algebra']);
+  const store: Store = { ...emptyStore(), sessions: before };
+  assert.deepEqual(sameDayOverlap(store, session({ textbook: 'synergy-calculus' })), [], '같은 번호라도 다른 책은 겹친 것이 아님');
+});

@@ -1,0 +1,241 @@
+/**
+ * 오답추적 화면을 처음부터 끝까지 실제로 눌러 본다(Edge, 창 안 뜸): node tests/tracking/ui-check.mjs
+ * 따로 띄운 서버(4390~4392)와 임시 기록 파일만 쓰고, 끝나면 띄운 것을 모두 끈다. 4320 을 켜 둔 채로는 돌지 않는다(next dev 는 폴더마다 하나).
+ * PDF 는 R2 의 문제 그림을 읽기만 한다. 사진은 output/tracking-shots/.
+ */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.join(import.meta.dirname, '..', '..'), SHOTS = path.join(ROOT, 'output', 'tracking-shots'), PORT = 4390, SITE = `http://127.0.0.1:${PORT}`;
+const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+const tmp = mkdtempSync(path.join(os.tmpdir(), 'tracking-ui-')), DB = path.join(tmp, 'db.json'), DOWN = path.join(tmp, 'down');
+mkdirSync(SHOTS, { recursive: true }); mkdirSync(DOWN);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, fn, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(80)) { try { const v = await fn(); if (v) return v; } catch { /* 아직 */ } }
+  throw new Error(`기다렸지만 안 됨: ${what}`);
+}
+const db = () => JSON.parse(readFileSync(DB, 'utf8'));
+
+const site = spawn(process.execPath, [path.join(ROOT, 'scripts', 'tracking_local', 'start.mjs')], { cwd: ROOT, env: { ...process.env, TRACKING_LOCAL_PORT: String(PORT), TRACKING_LOCAL_DB: DB }, stdio: ['pipe', 'pipe', 'inherit'] });
+let said = '';
+site.stdout.on('data', (d) => { said += d; });
+let edge, ws, count = 0;
+const errors = [];
+const ok = (name) => { count++; console.log(`  통과 ${name}`); };
+try {
+  await until('서버', () => said.includes('열 주소'), 90000);
+  edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--remote-debugging-port=0', `--user-data-dir=${path.join(tmp, 'edge')}`, 'about:blank'], { stdio: 'ignore' });
+  const port = await until('브라우저', () => readFileSync(path.join(tmp, 'edge', 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+  const target = await until('탭', async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'));
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  let id = 0;
+  const waiting = new Map(), hosts = new Set();
+  ws.addEventListener('message', ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w.no(new Error(m.error.message)); else w.yes(m.result); }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.description ?? a.value).join(' '));
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !m.params.entry.url?.endsWith('/favicon.ico')) errors.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
+    if (m.method === 'Network.requestWillBeSent') { const h = m.params.request.url.match(/^https?:\/\/([^/]+)/)?.[1]; if (h) hosts.add(h); }
+    if (m.method === 'Page.javascriptDialogOpening') void cdp('Page.handleJavaScriptDialog', { accept: true });
+  });
+  const cdp = (method, params = {}) => new Promise((yes, no) => { waiting.set(++id, { yes, no }); ws.send(JSON.stringify({ id, method, params })); });
+  const js = async (code) => {
+    const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description);
+    return r.result.value;
+  };
+  for (const d of ['DOM', 'Runtime', 'Page', 'Log', 'Network']) await cdp(`${d}.enable`);
+  await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWN }).catch(() => cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWN }));
+  const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  const text = (sel = 'main') => js(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+  const has = (words, sel) => until(`'${words}' 보이기`, async () => (await text(sel)).includes(words));
+  /** 진짜 마우스 누르기: 가려져 있거나 화면 밖이면 실패한다 */
+  const click = async (words, sel = 'button, a, summary, label, input') => {
+    const p = await until(`누를 것 ${sel} ${words}`, () => js(`(() => {
+      const root = document.querySelector('dialog[open]') ?? document;
+      const all = [...root.querySelectorAll(${JSON.stringify(sel)})].filter((e) => e.checkVisibility() && !e.disabled), w = ${JSON.stringify(words)};
+      const el = w === '' ? all[0] : all.find((e) => e.innerText.trim() === w) ?? all.find((e) => e.innerText.includes(w));
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + Math.min(r.height / 2, 24);
+      const top = document.elementFromPoint(x, y);
+      return top && (el === top || el.contains(top)) ? { x, y } : null; })()`));
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
+    await wait(150);
+  };
+  const type = async (sel, value) => { await click('', sel); await js(`document.querySelector(${JSON.stringify(sel)}).select()`); await cdp(value ? 'Input.insertText' : 'Input.dispatchKeyEvent', value ? { text: value } : { type: 'keyDown', key: 'Delete', windowsVirtualKeyCode: 46 }); await wait(80); };
+  const setDate = async (d) => { await js(`(() => { const e = document.getElementById('date'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '${d}'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await wait(80); };
+  const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: await js('({x:0,y:0,width:innerWidth,height:Math.min(document.documentElement.scrollHeight,4200),scale:1})') }); writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64')); };
+  const tab = async (hash, words) => { await click({ record: '기록 넣기', weak: '학생 약점', students: '학생 목록' }[hash], 'header nav a'); await has(words); };
+  const open = async (url, words, sel = 'main') => { await cdp('Page.navigate', { url: `${SITE}${url}` }); if (words) await has(words, sel); };
+  /** 폭 1440·375 에서 옆으로 넘치는지 보고 사진을 남긴다 */
+  const both = async (name) => {
+    for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) {
+      await size(w, h, mobile); await js('scrollTo(0, 0)'); await wait(350);
+      const over = await js(`document.documentElement.scrollWidth - innerWidth`);
+      assert.ok(over <= 0, `${name} ${w}: 옆으로 ${over}px 넘침`);
+      await shot(`${name}_${w}`);
+    }
+    await size(1440, 900);
+  };
+  await size(1440, 900);
+
+  // ── 로그인 없이 ──
+  for (const p of ['records', 'index/algebra', 'image?textbook=synergy-algebra&key=0001', 'issued']) assert.equal((await fetch(`${SITE}/api/tracking/${p}`)).status, 401, p);
+  await open('/tracking');
+  await until('로그인 화면으로', async () => (await js('location.pathname')) === '/' && (await text('body')).includes('로그인'));
+  ok('로그인하지 않으면 API 넷이 401, /tracking 은 로그인 화면으로');
+
+  // ── 연습 ──
+  await open('/local-login');
+  await has('가상C');
+  assert.match(await text('.banner'), /연습 중/);
+  await click('고2', '.seg button'); await has('가상A');
+  await both('01_기록넣기_연습');
+  await tab('weak', '전체');
+  await both('02_전체_연습');
+  await click('대수', 'fieldset button'); await has('이번에 풀 번호');
+  await click('', 'details.type summary');
+  await has('근거가 된 문항'); await has('연습 학생은 오답노트를 만들어도');
+  await both('03_과목_연습');
+  await click('', '.item');
+  await until('문제 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()'));
+  await shot('04_문제그림');
+  await click('닫기');
+  await tab('students', '가상A'); await both('05_학생목록_연습');
+  assert.ok(!existsSync(DB) || db().tracking_students.length === 0);
+  ok('연습: 가짜 학생으로 세 화면을 보고, 표에는 한 줄도 쓰지 않음, 비공개 문제 그림이 열림');
+
+  // ── 내 기록: 학생 ──
+  await click('내 기록으로'); await has('아직 학생이 없습니다');
+  assert.equal(await js('!!document.querySelector(".banner")'), false);
+  await click('고2', '.seg button'); await has('2027학년도 고2 학생');
+  await type('input[aria-label="새 학생 이름"]', '가상 하나'); await click('고2에 넣기');
+  await has('가상 하나', 'main table');
+  await type('input[aria-label="새 학생 이름"]', '가상하나'); await has('같은 이름의 학생이 이미');
+  await click('고2에 넣기'); await has('구분할 말을 적어 주세요. 예) 도농');
+  await type('input[aria-label="구분할 말"]', '도농'); await click('고2에 넣기'); await has('가상하나(도농)', 'main table');
+  await click('빼기', 'tr:last-child button'); await click('빼기'); await until('빠짐', async () => !(await text('main table')).includes('도농'));
+  ok('학생 등록: 이름만, 같은 이름이면 구분할 말을 물음, 빼기');
+
+  // ── 내 기록: 번호 ──
+  await tab('record', '가상 하나');
+  await click('대수', 'fieldset button');
+  await setDate('2027-01-05');
+  await type('input[name=solved]', '1-40'); await type('input[name=wrong]', '3, 7, 12, 50'); await has('푼 범위 밖');
+  assert.equal(await js('document.getElementById("save").disabled'), true);
+  await type('input[name=wrong]', '1, 2, 3, 7, 12'); await type('input[name=retry]', '5, 9');
+  await click('', '.cell[aria-label^="20번"]');
+  assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-3, 7, 12, 20');
+  await both('06_번호넣기');
+  await cdp('Network.setBlockedURLs', { urls: ['*/api/tracking/records*'] });
+  await click('대수 저장'); await has('저장하지 못했습니다');
+  assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-3, 7, 12, 20');
+  assert.equal(db().tracking_records.length, 0);
+  await shot('07_저장실패');
+  await cdp('Network.setBlockedURLs', { urls: [] });
+  errors.length = 0; // 일부러 끊은 것
+  await click('대수 저장'); await has('방금 저장한 기록');
+  assert.deepEqual([db().tracking_records.length, db().tracking_records[0].wrong, db().tracking_records[0].method], [1, [1, 2, 3, 7, 12, 20], 'typed']);
+  ok('저장이 안 되면 실패라고 말하고 번호가 남으며, 다시 누르면 한 번만 저장됨');
+  await both('08_저장뒤');
+
+  // ── 학생 약점 → 오답노트 만들기 ──
+  await tab('weak', '다시 풀 문제'); await has('아직 오답노트로 뽑은 문제가 없습니다');
+  await both('09_약점_내기록');
+  await click('', '#redo .check input');
+  await has('6문항', '#redo');
+  await click('', '#redo .check input'); await has('8문항', '#redo');
+  await click('오답노트 만들기', '#redo button');
+  await has('오답추적에서 가져온 번호입니다', 'body');
+  const filled = () => js('({ numbers: document.getElementById("hs-problem-numbers").value, left: sessionStorage.length, url: location.href, body: document.body.innerText })');
+  const a = await filled();
+  assert.equal(a.numbers, '1-3, 5, 7, 9, 12, 20'); assert.equal(a.left, 0); assert.equal(a.url, `${SITE}/`);
+  assert.match(a.body, /가상 하나 · 2학년/);
+  assert.ok(await js('[...document.querySelectorAll("input")].some((e) => e.value === "가상 하나")'));
+  await until('미리보기', async () => (await text('body')).includes('최신 상태로 갱신되었습니다') || js('!!document.querySelector("iframe[src^=blob], object, canvas")'), 60000);
+  await wait(1500);
+  assert.equal(db().wrong_answer_records.length, 0);
+  await both('10_만들기화면');
+  ok('만들기 화면에 학생·학년·교재·번호가 채워지고, 주소와 저장소에 이름이 남지 않으며, PDF 를 받기 전에는 기록하지 않음');
+  await click('다운로드', 'button');
+  const pdf = await until('PDF 받기', () => readdirSync(DOWN).find((f) => f.endsWith('.pdf')), 90000);
+  await wait(800);
+  assert.ok(readFileSync(path.join(DOWN, pdf)).subarray(0, 5).toString() === '%PDF-');
+  writeFileSync(path.join(SHOTS, '받은_오답노트.pdf'), readFileSync(path.join(DOWN, pdf)));
+  await until('오답 기록', () => db().wrong_answer_records.length === 8);
+  await cdp('Page.reload'); await has('고등부', 'body');
+  assert.ok(!(await text('body')).includes('오답추적에서 가져온'));
+  ok('PDF 가 받아지고(로컬 기록 8줄), 새로 고치면 가져온 것이 남지 않음');
+
+  // ── 뽑은 날짜 → 다시 푼 결과 → 빠짐 ──
+  await open('/tracking#weak', '다시 풀 문제'); await has('뽑은 날');
+  await until('뽑은 날짜', async () => { const t = await text('#issued'); return /\d+\. \d+\. \d+\. 8/.test(t) && t.includes('1-3, 5, 7, 9, 12, 20'); });
+  await both('11_뽑은날');
+  await tab('record', '번호 넣기');
+  await setDate('2027-01-08'); await type('input[name=solved]', '1-3, 5, 7, 9, 12, 20, 41'); await type('input[name=wrong]', '7, 41'); await click('대수 저장'); await has('방금 저장한 기록');
+  await tab('weak', '다시 풀 문제');
+  assert.match(await text('#redo'), /╱ 틀림 2\s*7, 41/);
+  await until('안 뽑음', async () => /아직 안 뽑음 1\s*41/.test(await text('#issued')));
+  assert.match(await text('#redo'), /안 뽑은 것만 만들기 1문항/);
+  ok('다시 풀어 맞힌 것은 다시 풀 문제에서 빠지고, 뽑은 것과 안 뽑은 것이 나뉨');
+
+  // ── 고치기·지우기·되돌리기, 같은 이름 ──
+  await tab('record', '지난 기록');
+  await click('고치기', 'tbody tr button'); await has('기록 고치기');
+  await type('input[name=retry]', '1'); await type('input[name=wrong]', '7, 41'); await click('고친 대로 저장'); await has('방금 저장한 기록');
+  assert.deepEqual(db().tracking_records.find((r) => r.solved_on === '2027-01-08').retry, [1]);
+  await click('지우기', 'tbody tr button'); await click('지우기'); await until('지워짐', () => db().tracking_records.length === 1);
+  await click('되돌리기'); await until('되돌림', () => db().tracking_records.length === 2);
+  await tab('students', '가상 하나');
+  await type('input[aria-label="새 학생 이름"]', '가상하나'); await type('input[aria-label="구분할 말"]', '도농'); await click('고2에 넣기'); await has('가상하나(도농)', 'main table');
+  await both('12_학생목록');
+  await tab('record', '지난 기록'); await click('가상 하나', 'fieldset .chip'); await has('지난 기록'); await tab('weak', '다시 풀 문제');
+  await has('인 학생이 둘이라 보이지 않습니다');
+  await shot('13_같은이름');
+  ok('고치기·지우기·되돌리기, 이름이 같은 학생이 둘이면 뽑은 날을 숨기고 까닭을 적음');
+
+  // ── 100문항 나누기, 적던 번호 지키기 ──
+  await tab('record', '번호 넣기'); await click('가상하나(도농)', 'fieldset .chip'); await has('가상하나(도농) ·');
+  await setDate('2027-02-01'); await type('input[name=solved]', '1-150'); await type('input[name=wrong]', '1-130');
+  await click('가상 하나', 'fieldset .chip'); await has('적던 번호가 있습니다', 'dialog'); await click('그만두기');
+  assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-130');
+  await click('저장', '#save'); await has('방금 저장한 기록');
+  assert.match(await text('main'), /오답노트 만들기 1\/2 100문항[\s\S]*오답노트 만들기 2\/2 30문항/);
+  await click('오답노트 만들기 2/2'); await has('오답추적에서 가져온 번호입니다', 'body');
+  assert.equal((await filled()).numbers, '101-130');
+  assert.match((await filled()).body, /오답추적에서 가져온 번호입니다\(가상하나 · 2학년\)/);
+  ok('100문항이 넘으면 나누어 보내고, 만들기 화면에는 구분할 말 없이 이름만 감');
+
+  // ── 사이트 메뉴 ──
+  await wait(1500);
+  await open('/', '오답추적', 'body'); await both('14_첫화면메뉴');
+  await open('/admin/downloads', '오답추적', 'nav'); await size(1440, 900); await shot('15_관리자메뉴');
+  await click('오답추적', 'nav a'); await has('기록 넣기', 'header');
+  ok('첫 화면·만들기 화면·관리자 화면 메뉴에서 오답추적으로');
+
+  assert.deepEqual(errors, []);
+  ok('콘솔 오류 0');
+  const outside = [...hosts].filter((h) => !h.startsWith('127.0.0.1'));
+  assert.ok(outside.every((h) => h.endsWith('.r2.cloudflarestorage.com')), outside.join());
+  ok(`브라우저가 간 바깥 주소는 R2 그림 읽기뿐(${outside.length}곳)`);
+  console.log(`\n${count}가지 모두 통과. 사진: ${SHOTS}`);
+} catch (error) {
+  console.error(error, errors);
+  if (ws) await new Promise((r) => { ws.send(JSON.stringify({ id: 1e6, method: 'Page.captureScreenshot', params: {} })); ws.addEventListener('message', ({ data }) => { const m = JSON.parse(data); if (m.id === 1e6) { if (m.result) writeFileSync(path.join(SHOTS, '실패.png'), Buffer.from(m.result.data, 'base64')); r(); } }); setTimeout(r, 4000); });
+  process.exitCode = 1;
+} finally {
+  if (ws) { ws.send(JSON.stringify({ id: 1e6 + 1, method: 'Browser.close' })); await Promise.race([new Promise((r) => edge.once('exit', r)), wait(5000)]); }
+  if (edge && edge.exitCode === null) spawnSync('taskkill', ['/pid', String(edge.pid), '/t', '/f'], { stdio: 'ignore' });
+  site.stdin.write('stop\n');
+  await Promise.race([new Promise((r) => site.once('exit', r)), wait(8000)]);
+  await wait(500);
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { console.log(`임시 폴더가 남음: ${tmp}`); }
+}
+process.exit();

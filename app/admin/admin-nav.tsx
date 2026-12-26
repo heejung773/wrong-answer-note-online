@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { TRACKING_ON } from '@/lib/tracking/enabled';
 
 const TABS = [
   { href: '/admin/usage', label: '사용량' },
   { href: '/admin/downloads', label: '다운목록' },
+  ...(TRACKING_ON ? ([{ href: '/tracking', label: '오답추적' }] as const) : []),
 ] as const;
 
 /** 관리자 화면 위쪽 탭(사용량 · 다운목록). current 는 지금 화면의 href. */

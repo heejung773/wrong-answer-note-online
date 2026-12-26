@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowDownAZ,
   BookOpen,
+  ChartLine,
   CheckCircle2,
   ExternalLink,
   FileDown,
@@ -62,6 +63,8 @@ import {
 } from '@/lib/textbook-catalog';
 import type { PdfOptions } from '@/lib/pdf-options';
 import { parseProblemErrors, removeProblemNumbers, type ProblemError } from '@/lib/problem-errors';
+import { TRACKING_ON } from '@/lib/tracking/enabled';
+import { takeHandoff, type Handoff } from '@/lib/tracking/handoff';
 
 /** 문제 자체에 오류가 있는 문항(data/problem_errors.json, next.config.ts 가 넣음) */
 const problemErrors = parseProblemErrors(process.env.PROBLEM_ERRORS_JSON);
@@ -829,6 +832,8 @@ export default function Home() {
   // 오답 기록(Supabase): 예전에 기록한 학생 이름(자동완성)과 마지막 기록 결과 한 줄
   const [studentSuggestions, setStudentSuggestions] = useState<string[]>([]);
   const [recordNote, setRecordNote] = useState('');
+  // 오답추적에서 넘겨받은 것(교재나 번호를 바꾸면 안내 줄은 사라짐)
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
   // 지금 미리보기 PDF를 만든 입력(바로 인쇄는 이 PDF를 그대로 인쇄하므로 기록도 이 입력으로)
   const previewRecordRef = useRef<WrongRecordRequest | null>(null);
   const [checkingSession, setCheckingSession] = useState(configured);
@@ -1787,6 +1792,23 @@ export default function Home() {
     void handleRefreshPreview();
   });
 
+  // 오답추적에서 [오답노트 만들기]로 넘어왔으면 학생·학년·교재·번호를 채운다(한 번 읽으면 지워짐)
+  const fillFromTracking = useEffectEvent(() => {
+    const next = takeHandoff(window.sessionStorage);
+    if (!next) return;
+    selectTextbook(next.textbook as TextbookId);
+    setStudentMode('single');
+    setStudent(next.student);
+    setGrade(next.grade);
+    setNumbers(next.numbers);
+    setHandoff(next);
+  });
+  useEffect(() => {
+    if (!TRACKING_ON) return;
+    const timer = window.setTimeout(() => fillFromTracking(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   /** 아직 답하지 않은 문제 오류 문항이 있으면 팝업을 띄우고 true. action 은 답한 뒤 이어서 한다. */
   function askAboutProblemErrors(action: ProblemErrorAction | null): boolean {
     if (unansweredProblemErrors.length === 0) return false;
@@ -2502,6 +2524,11 @@ export default function Home() {
               <Link href="/admin/downloads" className="generator-topbar-link" title="다운로드·인쇄한 오답노트 기록">
                 <ListChecks className="size-3.5" /> 다운목록
               </Link>
+              {TRACKING_ON && (
+                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 약한 유형">
+                  <ChartLine className="size-3.5" /> 오답추적
+                </Link>
+              )}
               <button type="button" onClick={logout} disabled={busy} className="generator-logout">
                 <LogOut className="size-3.5" /> 로그아웃
               </button>
@@ -3780,6 +3807,11 @@ export default function Home() {
                               }
                             }}
                           />
+                          {handoff && handoff.textbook === textbook && handoff.numbers === numbers && (
+                            <p className="mt-2 rounded-lg border border-[#1f5f5b] bg-[#10302f] px-3 py-2 text-[13px] text-teal-200" id="from-tracking">
+                              오답추적에서 가져온 번호입니다({handoff.student} · {handoff.grade}). 미리보기를 확인한 뒤 다운로드하거나 인쇄해 주세요.
+                            </p>
+                          )}
                           {invalidProblemNumbers.length > 0 && (
                             <div className="mt-2 p-2.5 rounded-lg bg-red-950 border border-red-500/40 text-[13px] text-red-300 flex items-start gap-2 shadow-sm">
                               <AlertTriangle className="size-4 text-red-300 shrink-0 mt-0.5" />
@@ -4398,6 +4430,11 @@ export default function Home() {
               <Link href="/admin/downloads" className="generator-topbar-link" title="다운로드·인쇄한 오답노트 기록">
                 <ListChecks className="size-3.5" /> 다운목록
               </Link>
+              {TRACKING_ON && (
+                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 약한 유형">
+                  <ChartLine className="size-3.5" /> 오답추적
+                </Link>
+              )}
               <Button
                 type="button"
                 variant="outline"
