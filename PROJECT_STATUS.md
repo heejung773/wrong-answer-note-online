@@ -1251,3 +1251,9 @@
 - 확인 못 함: 진짜 Supabase 저장, 운영 R2 의 새 색인 읽기(올린 뒤에 가능). 실제 사이트에서 여는 시간.
 - 조사(내신·모의 문항을 오답노트 PDF 로): 그림은 이미 같은 버킷 `textbook-problems` 의 `naesin/twin/<시험>/qNN.png`(3,285/3,566)·`mock/<회차>/…png`(1,050/1,050), 정답은 색인에 모두 있음. `create_pdf` 의 labels·page_header 를 다시 쓸 수 있어 고칠 곳은 generate.py 갈래 하나, 넘기기, 만들기 화면의 교재 값, 오답 기록 표의 교재 목록·다시 받기. 단 내신 오답노트는 11-05 선생님 결정으로 트윈이 맡고 11-16 fix 에서 지운 기능이라 먼저 선생님 결정이 필요.
 - 운영에 올리는 차례(tracking-1226 이 올라간 뒤): ① `python scripts/upload_tracking_index.py --only exams --apply` ② 이 가지를 main 에 합쳐 push. SQL·환경변수 추가 없음.
+
+## 2026-12-26 시너지 공통수학1 0248번 원본 오류 고침 (선생님 허락, 가지 fix/synergy-cm1-0248, push 전)
+- 나누는 식 x²+x-2 는 오타(맞는 f 없음) → x²-x-2, 답 6 → 1(교재 해설도 1).
+- R2 두 키만 바꿈: `synergy-common-math-1/0248.png`, `solutions/synergy-common-math-1/0248.png`(크기 같음, 다시 받아 바이트 확인). 로컬 원본 두 장도 바꿈. 옛 그림은 `D:\공퉁수학1_시너지\다시자르기_1128\고침안_0248_1226\` 의 원본_·R2원본_ 네 파일.
+- 정답: `data/answer_corrections.json` 248 (6→1)과 data json 사본. R2 `answers.json` 은 허락 범위 밖이라 6 그대로 두고, 읽을 때 정정 목록으로 바로잡게 함(`api/generate.py`). 오답노트·테스트지만들기 같은 내용.
+- 확인: 시험 통과, R2 를 읽어 247·248·249 PDF 를 만들어 문제 x²-x-2, 정답 1, 249 는 54 그대로 봄.

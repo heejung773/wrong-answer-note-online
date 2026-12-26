@@ -518,7 +518,7 @@ def load_problem_errors(textbook: str) -> dict[int, str]:
 
 
 def apply_answer_corrections(textbook: str, answers: dict[int, str]) -> dict[int, str]:
-    """빠른정답 PDF 에서 읽은 값이 정정 목록의 old 와 같을 때만 new 로 바꾼다. 다르면 그대로 두고 로그만 남긴다."""
+    """정답표(answers.json·빠른정답 PDF)에서 읽은 값이 정정 목록의 old 와 같을 때만 new 로 바꾼다. 다르면 그대로 두고 로그만 남긴다."""
     corrected = dict(answers)
     for number, (old, new) in load_answer_corrections(textbook).items():
         current = answers.get(number)
@@ -539,6 +539,8 @@ def load_quick_answers(supabase_url: str, secret_key: str, bucket: str, textbook
         # ① 저장소의 확인된 정답표(answers.json). 실패하면 로그만 남기고 ② 로 넘어간다.
         try:
             answers = parse_answer_json(fetch_storage_answer_json(supabase_url, secret_key, bucket, textbook), textbook)
+            # 저장소 정답표에 교재의 옛 정답이 남아 있어도 정정 목록대로 찍는다(이미 바른 값이면 그대로).
+            answers = apply_answer_corrections(textbook, answers)
             with ANSWER_CACHE_LOCK:
                 ANSWER_CACHE[cache_key] = answers
             return dict(answers)
@@ -549,7 +551,7 @@ def load_quick_answers(supabase_url: str, secret_key: str, bucket: str, textbook
         for cand in VERIFIED_ANSWER_FILES[textbook]:
             if cand.is_file():
                 try:
-                    answers = parse_answer_json(cand.read_bytes(), textbook)
+                    answers = apply_answer_corrections(textbook, parse_answer_json(cand.read_bytes(), textbook))
                     with ANSWER_CACHE_LOCK:
                         ANSWER_CACHE[cache_key] = answers
                     return dict(answers)

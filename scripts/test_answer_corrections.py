@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from PIL import Image
 from pypdf import PdfReader
@@ -152,7 +153,10 @@ class AnswerCorrectionTest(unittest.TestCase):
 
     def test_common_math_notes(self):
         expected = {
-            "synergy-common-math-1": {1550: "※ 교재 1550번: 교재 정답 오류로 고쳤습니다. (교재 2640 → 바른 답 432)"},
+            "synergy-common-math-1": {
+                248: "※ 교재 248번: 교재 정답 오류로 고쳤습니다. (교재 6 → 바른 답 1)",
+                1550: "※ 교재 1550번: 교재 정답 오류로 고쳤습니다. (교재 2640 → 바른 답 432)",
+            },
             "synergy-common-math-2": {
                 330: "※ 교재 330번: 교재 정답 오류로 고쳤습니다. (교재 ④ → 바른 답 ⑤)",
                 504: "※ 교재 504번: 교재 정답 오류로 고쳤습니다. (교재 -12/25 → 바른 답 -24)",
@@ -216,10 +220,23 @@ class AnswerCorrectionTest(unittest.TestCase):
             self.assertEqual(contents(make([1409, 1550], answers, book)), plain, text)
 
     def test_common_math_1_copies_agree(self):
-        """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 1550 이 같은 값."""
+        """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 바로잡은 문항이 같은 값."""
         full = json.loads((ROOT / "data" / "synergy_common_math_1_answers.json").read_text(encoding="utf-8"))
-        problem = [item["answer"] for item in full["problems"] if item["num_str"] == "1550"]
-        self.assertEqual([full["answers"]["1550"], full["answers_padded"]["1550"], *problem], ["432"] * 3)
+        for number, new in (("248", "1"), ("1550", "432")):
+            padded = number.zfill(4)
+            problem = [item["answer"] for item in full["problems"] if item["num_str"] == padded]
+            self.assertEqual([full["answers"][number], full["answers_padded"][padded], *problem], [new] * 3)
+
+    def test_storage_table_with_old_answer(self):
+        """저장소 answers.json 에 옛 정답(공수1 248: 6)이 남아 있어도 바른 답으로, 다른 문항은 그대로."""
+        book = "synergy-common-math-1"
+        table = json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8"))
+        for value in ("6", "1"):
+            generate.clear_caches()
+            data = json.dumps({**table, "248": value}, ensure_ascii=False).encode("utf-8")
+            with mock.patch.object(generate, "fetch_storage_answer_json", return_value=data):
+                self.assertEqual(generate.load_quick_answers("", "", "", book), {int(k): v for k, v in table.items()})
+        generate.clear_caches()
 
     def test_wrap_keeps_every_character(self):
         canvas = generate.canvas.Canvas(BytesIO())
