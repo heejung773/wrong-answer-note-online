@@ -1241,3 +1241,4 @@
 - 운영본(8e2e4e6)과 견줌(같은 조건의 운영 빌드): 스위치 끔 = 화면 5가지 x 폭 2가지에서 HTML·화소·PDF 요청 같음, PDF 4쪽 화소 같음, /tracking·API 404. 스위치 켬 = 메뉴 단추와 좁은 화면 머리말 줄바꿈만 다름, PDF 요청·PDF 같음, 로그인 없으면 API 401.
 - 확인 못 함: `supabase/tracking.sql` 을 진짜 Postgres 에서 돌려 보지 못함(이 PC 에 없음, 가짜 응답으로만 시험). 운영 R2 색인 읽기는 색인을 올린 뒤에야 확인 가능.
 - 운영에 올리는 차례: ① `supabase/tracking.sql` 실행 ② `npm run tracking:index` → `python scripts/upload_tracking_index.py --apply` ③ Vercel `NEXT_PUBLIC_TRACKING_ENABLED=1` ④ 가지를 main 에 합쳐 push. ③ 없이 올리면 지금 화면 그대로다.
+- 후속(12-26): 오답추적 머리말이 폭 720~758 에서 단추가 테두리 밖으로 나가고 제목이 메뉴에 붙던 것 고침(900 아래는 메뉴를 아랫줄로, `tracking.css`). ui-check 에 폭 360~1440 열여섯 가지 x 세 탭 x 연습·내 기록 머리말 검사 추가, 13가지 통과.

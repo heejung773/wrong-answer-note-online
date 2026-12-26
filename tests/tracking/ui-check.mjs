@@ -74,6 +74,32 @@ try {
   const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: await js('({x:0,y:0,width:innerWidth,height:Math.min(document.documentElement.scrollHeight,4200),scale:1})') }); writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64')); };
   const tab = async (hash, words) => { await click({ record: '기록 넣기', weak: '학생 약점', students: '학생 목록' }[hash], 'header nav a'); await has(words); };
   const open = async (url, words, sel = 'main') => { await cdp('Page.navigate', { url: `${SITE}${url}` }); if (words) await has(words, sel); };
+  /** 머리말: 어느 폭에서나 글자와 단추가 테두리 안에 있고, 제목·메뉴·단추 묶음 사이가 8px 넘게 떨어지는지(세 탭 모두) */
+  const header = async (mode) => {
+    for (const w of [360, 375, 430, 480, 600, 700, 719, 720, 758, 820, 899, 900, 960, 1024, 1100, 1440]) {
+      await size(w, 900, w < 640);
+      for (const hash of ['record', 'weak', 'students']) {
+        await js(`location.hash = '${hash}'`);
+        await until(`${hash} 탭`, () => js(`document.querySelector('header nav a[aria-current]')?.hash === '#${hash}'`));
+        await wait(60);
+        const bad = await js(`(() => {
+          const head = document.querySelector('header.generator-topbar'), box = head.getBoundingClientRect(), out = [];
+          const items = [...head.querySelectorAll('img, h1, a, button')].map((e) => {
+            const range = document.createRange(); range.selectNodeContents(e);
+            const a = e.getBoundingClientRect(), b = e.matches('img') ? a : range.getBoundingClientRect(); // 글자가 제 칸을 넘친 것까지
+            return { name: e.innerText || '로고', group: e.closest('nav, .generator-topbar-brand, .generator-topbar-tools'), l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), t: a.top, b: a.bottom };
+          });
+          for (const i of items) if (i.l < box.left + 6 || i.r > box.right - 6 || i.t < box.top + 4 || i.b > box.bottom - 4) out.push(i.name + ' 테두리 밖');
+          items.forEach((i, n) => items.slice(n + 1).forEach((j) => {
+            const space = i.group === j.group ? 2 : 8;
+            if (i.l < j.r + space && j.l < i.r + space && i.t < j.b && j.t < i.b) out.push(i.name + ' / ' + j.name + ' 붙음');
+          }));
+          return out; })()`);
+        assert.deepEqual(bad, [], `머리말 ${mode} ${hash} 폭 ${w}`);
+      }
+    }
+    await size(1440, 900); await js(`location.hash = 'record'`);
+  };
   /** 폭 1440·375 에서 옆으로 넘치는지 보고 사진을 남긴다 */
   const both = async (name) => {
     for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) {
@@ -97,6 +123,7 @@ try {
   await has('가상C');
   assert.match(await text('.banner'), /연습 중/);
   await click('고2', '.seg button'); await has('가상A');
+  await header('연습');
   await both('01_기록넣기_연습');
   await tab('weak', '전체');
   await both('02_전체_연습');
@@ -114,6 +141,7 @@ try {
   await click('닫기');
   await tab('students', '가상A'); await both('05_학생목록_연습');
   assert.ok(!existsSync(DB) || db().tracking_students.length === 0);
+  ok('머리말: 폭 360~1440 열여섯 가지, 세 탭에서 넘치거나 붙지 않음(내 기록 상태는 아래에서 한 번 더)');
   ok('연습: 가짜 학생으로 세 화면을 보고, 표에는 한 줄도 쓰지 않음, 비공개 문제 그림이 열림');
 
   // ── 내 기록: 학생 ──
@@ -129,6 +157,7 @@ try {
   ok('학생 등록: 이름만, 같은 이름이면 구분할 말을 물음, 빼기');
 
   // ── 내 기록: 번호 ──
+  await header('내 기록');
   await tab('record', '가상 하나');
   await click('대수', 'fieldset button');
   await setDate('2027-01-05');

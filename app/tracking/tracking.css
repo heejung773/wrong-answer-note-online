@@ -157,9 +157,16 @@
   & .wait { min-height: 160px; }
 }
 
+/* 머리말이 한 줄에 다 들어가지 않는 폭: 가운데 메뉴를 아랫줄로 */
+@media (max-width: 899px) {
+  .tracking {
+    & .generator-topbar { flex-wrap: wrap; } & .generator-topbar-brand { flex: 1; } & .generator-topbar nav { order: 3; flex: 1 0 100%; } & .generator-topbar nav a { flex: 1; text-align: center; padding: 8px 4px; }
+  }
+}
+
 @media (max-width: 719px) {
   .tracking {
-    & .generator-topbar { flex-wrap: wrap; } & .wide { display: none; } & .generator-topbar-brand { flex: 1; } & .generator-topbar nav { order: 3; flex: 1 0 100%; } & .generator-topbar nav a { flex: 1; text-align: center; padding: 8px 4px; }
+    & .wide { display: none; }
     .card > header { padding: 10px 14px; } .card > header .right { margin-left: 0; flex-basis: 100%; } .card > .body { padding: 14px; }
     .two, .period { grid-template-columns: 1fr; }
     .rx-two { grid-template-columns: minmax(0, 1fr); } ol.guide:has(details.rx) { padding-left: 18px; }
