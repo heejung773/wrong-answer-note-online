@@ -165,6 +165,20 @@
 - 기록에 새로 남기는 것(2026-11-05): 줄마다 `problem_order`(그 PDF 안 순서, 0부터)와 `pdf_options` jsonb(`lib/pdf-options.ts`: includeCover·includeCharacter·includeSolutionQr·coverTitle·coverAcademyName·academyName·coverSubtitle·testDate·customCharacter=직접 올린 표지 그림을 썼는지만, 그림은 저장 안 함). `coverAcademyName`은 2026-11-20 추가했으며, 이 값이 없는 이전 기록은 저장된 `academyName`을 표지 우측 상단에도 쓴다. 생성 화면이 `/api/wrong-records` 에 `pdfOptions` 로 보낸다(미리보기 때 값 = 바로 인쇄한 PDF 값). 칸 추가 SQL `supabase/wrong_answer_records_reissue.sql`(선생님이 SQL Editor 에서 실행). **실행 전에도 동작**: 넣기는 PGRST204, 읽기는 42703 이 오면 두 칸 없이 다시 하고 10분 기억. 옛 기록·실행 전 기록은 화면에 작게 '기본 설정으로' + 알림 '옛 기록이라 표지·서식은 기본 설정으로 다시 만들어요 / 문항은 번호 순'. 기본값은 `PDF_DEFAULTS`(생성 화면 초기값과 같은 상수).
 - 관리자 화면 로그인(2026-10-23 선생님: "오답노트·테스트는 나 혼자 보는 창, 로그인은 메인에서 한 번만"): 메인 머리말 오른쪽(교재 표시 · **다운목록** · 로그아웃, 교재 고르기 화면도 다운목록 · 로그아웃)에 `/admin/downloads` 버튼. `/admin/usage`·`/admin/downloads` 는 따로 관리자 로그인 창이 없고 메인과 같은 Supabase 세션(브라우저 저장소)을 그대로 쓴다. 세션이 없거나 API 가 401 이면 메인 로그인 화면(`/`)으로 보냄(app/admin/go-to-login.tsx). `/api/admin/usage`·`/api/admin/wrong-records` 는 lib/admin-auth.ts `requireAdmin` 하나로: 유효한 로그인 토큰 + 이메일 계정(익명 로그인 토큰 거부)이면 통과, `ADMIN_EMAILS` 로는 막지 않음. 단 손풀이 링크 동기화 POST(`api/sync_solution_links.py`)는 아직 `ADMIN_EMAILS` 확인 그대로.
 
+## 6-2. 오답추적 `/tracking` (2026-12-26 로컬 시범, 운영 배포 전)
+
+- 무엇: 학생이 시너지 다섯 권(8,845문항)을 푼 결과(틀림·세모·안 풂)를 번호로 넣으면 약한 유형·처방·추천 번호·다시 풀 문제를 보여 주고, [오답노트 만들기]로 만들기 화면에 학생·학년·교재·번호를 채워 연다. 원본 시범은 `D:\약점추적`(여기서 `lib/tracking` 으로 옮김, 규칙은 `records.ts` 에 구분할 말·rev 만 더함).
+- 스위치: `NEXT_PUBLIC_TRACKING_ENABLED=1` 하나. **빌드 때 박히므로** 바꾸면 다시 배포해야 한다. 없으면 메뉴·주소·API 모두 없음(404).
+- 저장: 표 `tracking_students`·`tracking_grades`·`tracking_records`(`supabase/tracking.sql`, 선생님이 SQL Editor 에서 실행). 같은 기록은 (학생, 내용 해시) 고유 색인으로 한 번만, 두 창에서 동시에 고치면 `rev` 로 막는다. 맞음은 저장하지 않고 계산. 표가 없으면 화면에 'supabase/tracking.sql 을 실행해 주세요'.
+- API `/api/tracking/{records,index/<과목>,image,issued}`: 모두 `requireAdmin` 과 같은 로그인 확인(없으면 401).
+- 문항 색인(정답·처방 포함): 저장소가 공개로 보여 **git 에 넣지 않는다**(`/data/tracking/` 은 gitignore). 서버가 비공개 R2 `tracking/index/<과목>.json` 을 읽음(10분 캐시). 메타가 바뀌면 `npm run tracking:index` → `python scripts/upload_tracking_index.py`(미리보기) → `--apply`(허락 뒤).
+- 문제 그림: 색인에 있는 문항만 비공개 R2 짧은 서명 주소로.
+- 뽑은 날: `wrong_answer_records`(source=fix)를 이름·교재·문항으로 읽기만. 학생 등록일 전 기록은 안 봄. 이름이 같은 학생이 둘이면 보이지 않고 까닭을 적음.
+- 넘기기: `sessionStorage` 한 번(`lib/tracking/handoff.ts`), 주소에 학생 이름 없음. 100문항이 넘으면 나눠 보냄.
+- 로컬에서 써 보기: `오답추적_로컬열기.cmd`(= `node scripts/tracking_local/start.mjs --open`) → http://127.0.0.1:4320/local-login . 4321 가짜 Supabase(`output/tracking-local/db.json`), 4322 PDF(R2 읽기만). 진짜 Supabase·노션 설정은 넘기지 않아 운영 기록·사용량에 쓰이지 않는다. 자동 로그인 주소는 `next dev` 에서만 있다. 로컬 PDF 에는 손풀이 QR 이 안 나온다(가짜 표가 비어 있음).
+- 시험: `npm run test:tracking`(47개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기, 4320 을 끄고 실행).
+- 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
+
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지
 
 - **2026-11-16 삭제(선생님 11-05 결정: 내신기출 오답노트·변형은 트윈 twin.kangmath.com 이 맡음)**: 첫 화면 '내신 기출' 카드, `/naesin` 화면(`app/naesin/`), `api/naesin_list.py`, `api/generate.py` 의 내신 부분(GET `?list=naesin`·`?naesinProblem`·`?naesinOriginals`, POST `textbook:'naesin'` → 이제 400 '지원하지 않는 교재'), `scripts/make_naesin_note.py`, 내신 전용 CSS(`editorial-choice-naesin`·`naesin-note-grid`), next.config 개발용 `/api/naesin_list` 넘김. 교재 오답노트 동작은 그대로(같은 요청의 PDF 크기·글자 삭제 전과 같음 확인).
