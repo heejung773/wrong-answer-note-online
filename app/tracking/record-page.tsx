@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
-import { examBase, KIND_NAME, kindOf, type Kind } from '@/lib/tracking/exams';
+import { examBase, isExam, KIND_NAME, kindOf, type Kind } from '@/lib/tracking/exams';
 import { formatNumbers, parseNumbers } from '@/lib/tracking/numbers';
 import { checkEntry, eventsOf, fixEntry, fullName, isDate, sameDayOverlap, schoolYearOf, type EntryIssue, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
 import { redoList } from '@/lib/tracking/recommend';
-import { examOf, usedExam } from './client';
+import { bookOf, examOf, moreIn, usedExam } from './client';
 import { ExamPicker } from './exam-picker';
 import { Card, Chip, MARK, shortDate, today } from './parts';
 import { Chooser, NoteButtons, RetryToggle, useTracking } from './tracking-app';
@@ -38,8 +38,9 @@ const FIX = { extend: '푼 범위에 넣기', 'overlap-wrong': '틀림으로 하
 const ORDER = ['wrong', 'retry', 'skipped'] as const;
 
 export function RecordPage() {
-  const { student, view, store, setBook, openKind, book, exam, entry } = useTracking(), kind = kindOf(view.textbook);
-  const synergy = () => setBook(store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).find((s) => kindOf(s.textbook) === 'synergy')?.textbook ?? BOOKS[0].textbook);
+  const { student, view, store, books, setBook, openKind, book, exam, entry } = useTracking(), kind = kindOf(view.textbook), more = moreIn(books);
+  const openBooks = (k: Kind, first: string) => setBook(store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).find((s) => kindOf(s.textbook) === k && bookOf(books, s.textbook))?.textbook ?? first);
+  const choose = (k: Kind) => (isExam(k) ? openKind(k) : openBooks(k, k === 'synergy' ? BOOKS[0].textbook : more[0].textbook));
   /** 다른 시험을 고르면 푼 범위는 그 시험 번호로 새로 채운다(틀린 번호는 그대로) */
   const pickExam = (textbook: string) => {
     if (examBase(textbook) !== examBase(view.textbook) && !entry.now.editing) entry.set({ ...entry.now, own: false, text: { ...entry.now.text, solved: '' } });
@@ -49,11 +50,12 @@ export function RecordPage() {
     <Card num={1} title="학년, 학생, 푼 것">
       <Chooser />
       {student && <div><p className="muted under">무엇을 풀었나요</p>
-        <fieldset className="row" aria-label="자료">{KINDS.map((k) => <Chip key={k} on={k === kind} onClick={() => (k === 'synergy' ? synergy() : openKind(k))}>{KIND_NAME[k]}</Chip>)}</fieldset></div>}
-      {student && (kind === 'synergy' ? <div><p className="muted under">과목 (학년과 상관없이 고를 수 있습니다)</p>
+        <fieldset className="row" aria-label="자료">{KINDS.filter((k) => k !== 'gojaengi' || more.length > 0).map((k) => <Chip key={k} on={k === kind} onClick={() => choose(k)}>{KIND_NAME[k]}</Chip>)}</fieldset></div>}
+      {student && (isExam(kind) ? <ExamPicker key={kind} kind={kind} onPick={pickExam} /> : <div><p className="muted under">과목 (학년과 상관없이 고를 수 있습니다)</p>
         {/* 적던 번호는 그대로 두고 새로 고른 책 기준으로 다시 확인한다 */}
-        <fieldset className="row" aria-label="과목">{BOOKS.map((b) => <Chip key={b.textbook} on={b.textbook === view.textbook} onClick={() => setBook(b.textbook)}>{b.subject}</Chip>)}</fieldset></div>
-        : <ExamPicker key={kind} kind={kind} onPick={pickExam} />)}
+        <fieldset className="row" aria-label="과목">{kind === 'synergy'
+          ? BOOKS.map((b) => <Chip key={b.textbook} on={b.textbook === view.textbook} onClick={() => setBook(b.textbook)}>{b.subject}</Chip>)
+          : more.map((b) => <Chip key={b.textbook} on={b.textbook === view.textbook} onClick={() => setBook(b.textbook)}>{b.subject}</Chip>)}</fieldset></div>)}
     </Card>
     {student && (book || exam ? <EntryCards /> : <PastSessions />)}
   </>;
@@ -76,8 +78,9 @@ function EntryCards() {
   const before = exam && !editing && all.sessions.find((x) => examBase(x.textbook) === examBase(exam.textbook) && x.date !== entry.date);
   if (again.length) notes.push(`같은 날 ${subject} ${formatNumbers(again)}번 기록이 이미 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다. 잘못 적은 것이면 아래 지난 기록에서 고치기를 눌러 주세요.`);
   else if (before) notes.push(`이 시험은 ${shortDate(before.date)}에 넣은 기록이 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다.`);
-  const untyped = exam?.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n)) ?? [];
-  if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 기록만 남고, 약점 계산에는 들어가지 않습니다.`);
+  const untyped = (exam ?? book)!.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n));
+  if (untyped.length && book) notes.push(`유형 정보가 없는 ${untyped.length}문항(${formatNumbers(untyped)}번)은 기록과 다시 풀 문제에는 남고, 약점 계산에는 들어가지 않습니다.`);
+  else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 기록만 남고, 약점 계산에는 들어가지 않습니다.`);
   const blocked = !active || dateBad || check.errors.length > 0;
   const redo = book ? redoList(book.catalog, link(eventsOf(all.sessions.filter((x) => x.schoolYear === period.schoolYear && x.grade === period.grade))), link(eventsOf(all.sessions))).filter((r) => r.problem.textbook === book.textbook).length : 0;
 
@@ -121,7 +124,7 @@ function EntryCards() {
     {saved && saved.studentId === student!.id && <SavedCard session={saved} />}
     <Card num={2} id="entry" title={`${fullName(student!)} · ${subject} ${editing ? '기록 고치기' : '번호 넣기'}`} right={exam
       ? `${known.size}문항 · ${exam.subjects.map((s) => `${subjectOf(s.textbook)} ${s.count}`).join(', ')}`
-      : `${book!.name} · 1-${book!.catalog.problems.length}번`}>
+      : `${book!.name} · 1-${known.size}번`}>
       <label className="field"><span>푼 날짜</span><input type="date" id="date" value={entry.date} onChange={(e) => change({ date: e.target.value })} /></label>
       <div className="two">{BOXES.map(([b, label, hint]) => (
         <label className="field" key={b}><span>{label}</span><input type="text" name={b} value={text[b]} placeholder={hint} autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === b)} onChange={(e) => change(b === 'solved' ? { own: true, text: { ...text, solved: e.target.value } } : { text: { ...entry.text, [b]: e.target.value } })} /></label>
@@ -153,7 +156,7 @@ const Issue = ({ issue, onFix }: { issue: EntryIssue; onFix: (fix: NonNullable<E
 
 /** 방금 넣은 기록에서 바로 오답노트로 */
 function SavedCard({ session: s }: { session: Session }) {
-  const { subjectOf, withRetry } = useTracking(), fromExam = kindOf(s.textbook) !== 'synergy', numbers = [...s.wrong, ...(withRetry ? s.retry : [])];
+  const { subjectOf, withRetry } = useTracking(), fromExam = isExam(kindOf(s.textbook)), numbers = [...s.wrong, ...(withRetry ? s.retry : [])];
   return <Card title="방금 저장한 기록" right={`${subjectOf(s.textbook)} · ${shortDate(s.date)}`}>
     {!s.wrong.length && !s.retry.length ? <p className="muted">{fromExam ? '틀림과 세모가 없습니다.' : '틀림과 세모가 없어 오답노트로 만들 번호가 없습니다.'}</p> : <>
       <div className="numbers">{s.wrong.length > 0 && <div><span className="level">╱ 틀림 {s.wrong.length}</span>{formatNumbers(s.wrong)}</div>}{s.retry.length > 0 && <div className={withRetry ? '' : 'off'}><span className="level">△ 세모 {s.retry.length}</span>{formatNumbers(s.retry)}</div>}</div>
@@ -168,7 +171,7 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
   const { store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, subjectOf } = useTracking();
   const list = store.sessions.filter((s) => s.schoolYear === period.schoolYear && s.grade === period.grade).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const edit = (x: Session) => guard(async () => {
-    if (!books.has(x.textbook) && !examOf(exams, x.textbook)) throw new Error('이 기록의 교재나 시험 자료를 찾을 수 없습니다.');
+    if (!bookOf(books, x.textbook) && !examOf(exams, x.textbook)) throw new Error('이 기록의 교재나 시험 자료를 찾을 수 없습니다.');
     if (!await leaveEntry()) return;
     setBook(x.textbook);
     onEdit?.();
@@ -184,7 +187,7 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
     say('기록을 지웠습니다.', { undo: () => guard(() => write({ op: 'record-add', id, input, createdAt })) });
   });
   return <Card title="지난 기록" right={`${view.year}학년도 ${view.grade} · ${list.length}번`}>
-    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack"><thead><tr><th>날짜</th><th>{list.some((x) => kindOf(x.textbook) !== 'synergy') ? '과목·시험' : '과목'}</th><th>푼 범위</th><th className="n">푼 문항</th><th className="n">╱ 틀림</th><th className="n">△ 세모</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
+    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack"><thead><tr><th>날짜</th><th>{list.some((x) => isExam(kindOf(x.textbook))) ? '과목·시험' : '과목'}</th><th>푼 범위</th><th className="n">푼 문항</th><th className="n">╱ 틀림</th><th className="n">△ 세모</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
       {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{subjectOf(x.textbook)}</td><td>{spanText(x.solved)}</td><td className="n half" data-name="푼 문항">{x.solved.length - x.skipped.length}</td><td className="n half" data-name="╱">{x.wrong.length}</td><td className="n half" data-name="△">{x.retry.length}</td>
         <td className="n"><button type="button" className="btn plain small" onClick={() => edit(x)}>고치기</button> <button type="button" className="btn danger small" onClick={() => remove(x)}>지우기</button></td></tr>)}</tbody></table>}
   </Card>;

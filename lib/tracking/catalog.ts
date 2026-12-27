@@ -1,4 +1,5 @@
 /** 색인(data/index/<과목>.json)을 화면·판정이 쓰는 모양으로 편다. */
+import type { MoreCatalog } from './more-books.ts';
 import type { Prescription } from './prescription.ts';
 import { DIFFICULTIES, type Difficulty } from './settings.ts';
 
@@ -42,9 +43,13 @@ export type Catalog = {
   types: Map<string, { code: string; name: string; unit: string; order: number; prescription?: Prescription }>;
   /** 시너지 문항만(추천은 여기서 고른다). byType 도 같음 */
   problems: Problem[];
-  /** 판정과 근거에 쓰는 모든 문항. 내신·모의고사가 보태지면(exams.ts withExams) 여기에만 들어간다 */
+  /** 판정과 근거에 쓰는 모든 문항. 고쟁이(more-books.ts)와 내신·모의고사(exams.ts withExams)는 여기에만 보태진다 */
   byKey: Map<string, Problem>;
   byType: Map<string, Problem[]>;
+  /** 이 과목에 합쳐 보는 다른 교재(고쟁이). 유형 있는 문항은 byKey 에도 들어 있다 */
+  more?: MoreCatalog[];
+  /** 그 교재에서 유형 정보가 없는 번호: 판정에는 없고 다시 풀 문제에만 나온다 */
+  loose?: ReadonlyMap<string, Problem>;
 };
 
 export const problemId = (textbook: string, problemKey: string) => `${textbook}/${problemKey}`;

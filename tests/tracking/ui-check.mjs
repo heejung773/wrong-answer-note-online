@@ -324,6 +324,31 @@ try {
   await click('내신', '.chip'); await has('요즘 넣은 시험');
   ok('시험 자료를 못 받아도 시너지 기록·약점은 그대로 쓰고, 까닭을 적음');
 
+  // ── 고쟁이 ──
+  await tab('students', '가상 하나'); await type('input[aria-label="새 학생 이름"]', '가상 둘'); await click('고2에 넣기'); await has('가상 둘', 'main table');
+  await tab('record', '무엇을 풀었나요'); await click('가상 둘', 'fieldset .chip'); await has('아직 저장한 기록이 없습니다');
+  await click('시너지', '[aria-label="자료"] .chip'); await click('공통수학1', '[aria-label="과목"] .chip');
+  await setDate('2027-05-23'); await type('input[name=solved]', '1-20'); await type('input[name=wrong]', '3'); await click('공통수학1 저장'); await has('방금 저장한 기록');
+  await click('고쟁이', '[aria-label="자료"] .chip'); await has('고쟁이 공통수학1 번호 넣기'); await has('1-895번');
+  await setDate('2027-05-24'); await type('input[name=solved]', '50-60, 78-80, 896'); await has('896번은 이 교재에 없습니다(1-895번)');
+  await type('input[name=solved]', '50-60, 78-80, 519'); await type('input[name=wrong]', '53, 55, 79, 519'); await has('유형 정보가 없는 4문항(78-80, 519번)은');
+  await both('23_고쟁이번호'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록'); await has('53, 55, 79, 519');
+  assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], ['gojaengi-common-math-1', [53, 55, 79, 519]]);
+  await tab('weak', '자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); await has('53, 55, 79, 519', '#redo');
+  await until('고쟁이 뽑은 날', async () => (await text('#redo')).includes('아직 오답노트로 뽑은 문제가 없습니다'));
+  await click('고쟁이', '[aria-label="볼 자료"] .chip'); await has('· 고쟁이 ·'); assert.equal(await attempts(), 11); // 15번 가운데 유형 있는 것
+  await both('24_고쟁이약점');
+  await click('전체', '[aria-label="볼 자료"] .chip'); await click('오답노트 만들기 4문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
+  assert.deepEqual([(await filled()).numbers, (await filled()).left], ['53, 55, 79, 519', 0]); await has('고쟁이 공통수학1', 'body');
+  await until('고쟁이 미리보기', async () => (await text('body')).includes('최신 상태로 갱신되었습니다') || js('!!document.querySelector("iframe[src^=blob], object, canvas")'), 60000); await wait(1500);
+  await shot('25_고쟁이만들기'); for (const f of readdirSync(DOWN)) rmSync(path.join(DOWN, f));
+  await click('다운로드', 'button'); const goPdf = await until('고쟁이 PDF', () => readdirSync(DOWN).find((f) => f.endsWith('.pdf')), 90000); await wait(800);
+  writeFileSync(path.join(SHOTS, '받은_고쟁이.pdf'), readFileSync(path.join(DOWN, goPdf)));
+  await until('고쟁이 오답 기록', () => db().wrong_answer_records.filter((r) => r.textbook === 'gojaengi-common-math-1').length === 4);
+  await open('/tracking#weak', '자료'); await until('고쟁이 뽑은 날짜', async () => /\(4문항\)/.test(await text('#redo')));
+  await tab('record', '무엇을 풀었나요'); await click('시너지', '[aria-label="자료"] .chip'); await has('시너지 공통수학1');
+  ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 약점에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
+
   // ── 사이트 메뉴 ──
   await wait(1500);
   await open('/', '오답추적', 'body'); await both('14_첫화면메뉴');

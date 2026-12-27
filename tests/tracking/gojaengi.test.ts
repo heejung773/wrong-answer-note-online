@@ -1,0 +1,72 @@
+/** 고쟁이 공통수학1: 시너지 공통수학1 과 한 과목으로 판정한다. 시너지 기록만 있는 학생은 전과 똑같아야 한다. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { BOOKS, isBook, MORE_BOOKS } from '../../lib/tracking/books.ts';
+import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
+import { isExam, keyName, kindOf } from '../../lib/tracking/exams.ts';
+import { putHandoff, takeHandoff } from '../../lib/tracking/handoff.ts';
+import { judge } from '../../lib/tracking/judge.ts';
+import { openSubject } from '../../lib/tracking/more-books.ts';
+import { makePractice } from '../../lib/tracking/practice.ts';
+import { pickSet, practiceFor, redoList } from '../../lib/tracking/recommend.ts';
+import { eventsOf, type Session } from '../../lib/tracking/records.ts';
+
+const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), META = `${process.env.META_UNIFIED ?? 'D:/메타통일/통합본'}/공통수학1/고쟁이`;
+const read = (file: string) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+const skip = existsSync(path.join(DATA, 'common-math-1.json')) ? false : 'data/tracking 이 없음(npm run tracking:index)', [book] = MORE_BOOKS, GO = book.textbook, CM1 = BOOKS[0].textbook;
+const index: IndexFile = skip ? null : read(path.join(DATA, 'common-math-1.json')), old = skip ? null! : openCatalog(index, CM1), now = skip ? null! : openSubject(index, CM1), go = now?.more?.[0];
+
+let made = 0;
+const session = (textbook: string, date: string, solved: number[], wrong: number[] = [], retry: number[] = []): Session =>
+  ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2026, grade: '고1', textbook, solved, wrong, retry, skipped: [], method: 'typed', createdAt: `${date}T00:00:${String(made).padStart(2, '0')}Z` });
+const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+test('이름과 자료: 고쟁이는 시험이 아니라 번호 교재', () => {
+  assert.equal(kindOf(`${GO}/0053`), 'gojaengi'); assert.equal(isExam(kindOf(GO)), false); assert.equal(isExam(kindOf('naesin/x')), true);
+  assert.equal(keyName(`${GO}/0053`), '고쟁이 공통수학1 53번');
+  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  putHandoff(box, { student: '가상 하나', grade: '고1', textbook: GO, numbers: [53, 54, 1] });
+  assert.deepEqual(takeHandoff(box), { student: '가상 하나', grade: '1학년', textbook: GO, numbers: '1, 53, 54' });
+  assert.equal(isBook('gojaengi-common-math-2'), false); // 유형 정보가 아직 없다
+});
+
+test('색인: 594문항이 메타와 같고, 유형 정보 없는 번호는 303개(STEP 1 등 301 + 519·520)', { skip: skip || (existsSync(META) ? false : '메타가 없음') }, () => {
+  const metas = readdirSync(META).filter((f) => f.endsWith('.json') && !f.startsWith('_')).map((f) => read(path.join(META, f)) as { 번호: number; 유형코드: string; 난이도: string });
+  assert.deepEqual([metas.length, go!.problems.length, go!.known.size, go!.untyped.length], [594, 594, 895, 303]);
+  const by = new Map(go!.problems.map((p) => [p.number, p]));
+  for (const m of metas) assert.deepEqual([by.get(m.번호)!.typeCode, by.get(m.번호)!.difficulty], [m.유형코드 ?? '', m.난이도], String(m.번호));
+  assert.deepEqual([519, 520].map((n) => go!.untyped.includes(n)), [true, true]);
+});
+
+test('시너지 기록만 있으면 판정·다시 풀 문제·추천이 전과 똑같다', { skip }, () => {
+  assert.deepEqual([now.problems, [...now.byType]], [old.problems, [...old.byType]]);
+  for (let seed = 1; seed <= 20; seed++) {
+    const sessions = range(1, 5).map((d) => { const from = 1 + ((seed * 197 + d * 311) % 1700), solved = range(from, from + 60); return session(CM1, `2026-0${d + 2}-1${seed % 10}`, solved, solved.filter((n) => (n * 7 + seed) % 5 === 0), solved.filter((n) => (n * 7 + seed) % 5 === 1 && n % 3 === 0)); });
+    const events = eventsOf(sessions), a = judge(old, events), b = judge(now, events), codes = a.types.filter((t) => t.state === 'weak').map((t) => t.code);
+    assert.deepEqual(b, a); assert.deepEqual(redoList(now, events), redoList(old, events)); assert.deepEqual(pickSet(now, events, codes, 4), pickSet(old, events, codes, 4));
+  }
+});
+
+test('고쟁이에서 틀린 것이 같은 유형으로 합쳐지고, 유형 없는 번호는 다시 풀 문제에만 나온다', { skip }, () => {
+  const code = [...go!.byType].find(([c, ps]) => ps.length >= 4 && (old.byType.get(c)?.length ?? 0) >= 6)![0], ps = go!.byType.get(code)!.slice(0, 3).map((p) => p.number), sy = old.byType.get(code)!.slice(0, 2).map((p) => p.number);
+  const events = eventsOf([session(CM1, '2026-05-01', sy, sy), session(GO, '2026-05-08', [1, 2, ...ps, 519], [1, ...ps, 519])]), result = judge(now, events), t = result.types.find((x) => x.code === code)!;
+  assert.deepEqual([t.attempts, t.wrong, t.state], [5, 5, 'weak']);
+  assert.deepEqual([result.attempts, result.wrong, result.untyped], [5, 5, 0]); // 1·2·519번은 계산에 들어가지 않는다
+  assert.deepEqual(redoList(now, events).filter((r) => r.problem.textbook === GO).map((r) => r.problem.number), [1, ...ps, 519].sort((a, b) => a - b));
+  const mine = practiceFor(go!, events, code), base = practiceFor(now, events, code);
+  assert.deepEqual(mine.redo.map((r) => r.problem.number).sort((a, b) => a - b), ps); assert.ok(mine.fresh.every((p) => p.textbook === GO && !ps.includes(p.number)));
+  assert.deepEqual([base.exams, base.fresh.every((p) => p.textbook === CM1)], [[], true]);
+  assert.deepEqual(redoList(now, eventsOf([session(GO, '2026-05-08', [1], [1]), session(GO, '2026-05-15', [1])])), []);
+});
+
+test('색인에 고쟁이가 아직 없으면 시너지만 연다(사이트를 먼저 올려도 됨)', { skip }, () => {
+  const s = index.sources.map((x) => x.textbook), before: IndexFile = { ...index, problems: index.problems.filter((p) => s[p[0]] === CM1) }, only = openSubject(before, CM1);
+  assert.equal(only.more, undefined); assert.deepEqual(only.units, old.units); assert.equal(only.byKey.size, old.problems.length);
+});
+
+test('연습: 가상C 에만 고쟁이 기록이 있다', { skip }, () => {
+  const books = new Map(BOOKS.map((b) => [b.textbook, openSubject(read(path.join(DATA, `${b.file}.json`)), b.textbook)])), { store } = makePractice(books), mine = store.sessions.filter((x) => x.textbook === GO);
+  assert.deepEqual(mine.map((x) => x.studentId), ['practice-가상C']); assert.ok(mine[0].wrong.length > 5 && mine[0].wrong.some((n) => go!.untyped.includes(n)) && mine[0].wrong.some((n) => !go!.untyped.includes(n)));
+});

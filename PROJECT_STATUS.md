@@ -1281,3 +1281,13 @@
 - 바꾼 것: 정답 원본(교재변형 `answers.json`)의 355 한 줄(고치기 전 `확인\answers_355바꾸기전.json`), 저장소 사본(`--sync-answers`), `data/answer_corrections.json`(정답표 아래 정정 문구). 다른 894개는 바이트까지 같음.
 - 확인: R2 정답이 ③ 이어도 아직 ⑤ 여도 인쇄 정답은 ③ 이고 "교재 정답 오류로 고쳤습니다. (교재 ⑤ → 바른 답 ③)" 이 찍힘. 고쟁이 시험 10개, 정정 시험 19개, 문제 오류 시험 4개, tsc, `next build --webpack` 통과. R2 미리보기에서 달라질 번호는 355 하나.
 - 남은 일: R2 정답표 바꾸기(`--answers-only --go`), push. 해설 그림 `solutions/gojaengi-common-math-1/0355.png` 은 교재 그대로 "답 ⑤"(오답노트 PDF 에는 찍히지 않음).
+
+## 2026-12-28 운영 오답추적(/tracking)에 고쟁이 공통수학1 넣기 준비 (가지 tracking-gojaengi-1228, 로컬 커밋까지)
+
+- 요청: 강비 지시("/tracking 에도 고쟁이 594문항을 넣는 준비"). push·R2 쓰기는 선생님 허락 뒤. 시험판(/track) 코드는 섞지 않음. 자리: main 8e0965f 에서 새 worktree `D:\오답노트_추적고쟁이`.
+- 구현: PROJECTS.md 6-4절. 새 파일 `lib/tracking/more-books.ts`, `scripts/tracking_add_books.mjs`, `tests/tracking/gojaengi.test.ts`. 올리기 도구에 `--only <과목>`, `--live <폴더>`(읽기만, 되돌리기 사본) 추가.
+- R2 미리보기(문항마다 견줌): 바뀔 키는 `tracking/index/common-math-1.json` 하나, 1,883 → 2,477문항, 있던 문항 내용 바뀜 0, 없어짐 0, 처방 같음. 나머지 여섯 키는 바이트까지 같음. 되돌리기 사본 `output/tracking-r2-1228`.
+- 새로 만든 색인을 통째로 올리면 그 사이 메타통일에서 고친 시너지 난이도 190문항(공수1 2, 공수2 3, 대수 65, 미적분Ⅰ 57, 확통 63)과 대수 유형 이름 12문항도 바뀐다 → 판정이 조금 달라질 수 있어 이번에는 뺌. 올릴지는 선생님 결정.
+- 검증: 시험 63/63(시너지만 있는 가짜 학생 20명 판정·다시 풀 문제·추천이 전과 같음), 지금 운영 코드로 새 색인을 읽어도 같음, tsc·oxlint 0, `next build`, 눌러 보기 19가지(고쟁이 PDF 3쪽 포함), 콘솔 오류 0.
+- 운영에 올리는 차례: ① `python scripts/upload_tracking_index.py --only common-math-1 --apply` ② 이 가지를 main 에 합쳐 push. SQL·환경변수 추가 없음. `storage_backend.py`·`api/generate.py` 는 그대로라 테스트지만들기 영향 없음.
+- 확인 못 함: 운영 사이트에서 실제로 저장하고 읽는 것(올린 뒤에 가능).

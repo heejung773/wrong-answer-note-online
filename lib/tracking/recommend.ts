@@ -1,6 +1,6 @@
 /** 약한 유형에서 다시 풀 문항 고르기. */
 import type { Catalog, Problem } from './catalog.ts';
-import { kindOf } from './exams.ts';
+import { isExam, kindOf } from './exams.ts';
 import type { Event, Result } from './records.ts';
 import { DIFFICULTIES } from './settings.ts';
 
@@ -25,21 +25,21 @@ export function lastEvents(events: Event[]): Map<string, Event> {
  * events = 보고 있는 학년의 기록. all = 모든 학년 기록(다음 학년에 다시 풀어 맞힌 것도 빼기 위해).
  */
 export function redoList(catalog: Catalog, events: Event[], all: Event[] = events): { problem: Problem; result: Result }[] {
-  const now = lastEvents(all);
+  const now = lastEvents(all), find = (key: string) => catalog.byKey.get(key) ?? catalog.loose?.get(key);
   return [...lastEvents(events)]
-    .filter(([key, e]) => e.result !== 'right' && now.get(key)?.result !== 'right' && catalog.byKey.has(e.key))
-    .map(([, e]) => ({ problem: catalog.byKey.get(e.key)!, result: e.result }))
+    .filter(([key, e]) => e.result !== 'right' && now.get(key)?.result !== 'right' && find(e.key))
+    .map(([, e]) => ({ problem: find(e.key)!, result: e.result }))
     .sort((a, b) => a.problem.number - b.problem.number);
 }
 
-/** events 는 그 학생의 모든 학년 기록(지난 학년에 푼 문항도 '푼 것'). */
+/** events 는 그 학생의 모든 학년 기록(지난 학년에 푼 문항도 '푼 것'). 고쟁이에서 고를 때는 catalog.more 의 카탈로그를 넣는다. */
 export function practiceFor(catalog: Catalog, events: Event[], typeCode: string): Practice {
   const last = lastEvents(events);
   const all = catalog.byType.get(typeCode) ?? [];
   const easyFirst = (a: Problem, b: Problem) => level(a) - level(b) || a.number - b.number;
   return {
     redo: all.filter((p) => { const e = last.get(p.key); return e && e.result !== 'right' && e.key === p.key; }).sort(easyFirst).map((problem) => ({ problem, result: last.get(problem.key)!.result })),
-    exams: [...last.values()].filter((e) => e.result !== 'right' && kindOf(e.key) !== 'synergy' && catalog.byKey.get(e.key)?.typeCode === typeCode).map((e) => ({ problem: catalog.byKey.get(e.key)!, result: e.result })),
+    exams: [...last.values()].filter((e) => e.result !== 'right' && isExam(kindOf(e.key)) && catalog.byKey.get(e.key)?.typeCode === typeCode).map((e) => ({ problem: catalog.byKey.get(e.key)!, result: e.result })),
     fresh: all.filter((p) => !last.has(p.key)).sort(easyFirst),
   };
 }

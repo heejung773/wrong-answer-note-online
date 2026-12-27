@@ -214,6 +214,19 @@ test('색인은 과목별로, 바뀌지 않았으면 304', { skip }, async () =>
   assert.equal((await index.GET(at('index/..%2Fpackage'))).status, 404);
 });
 
+test('고쟁이: 책 번호 1~895 를 저장하고, 그림과 뽑은 날도 읽는다. 없는 번호와 다른 고쟁이 책은 막는다', { skip }, async () => {
+  const { student } = await add('가상 고쟁이'), GO = 'gojaengi-common-math-1';
+  const save = (textbook: string, solved: number[], wrong: number[]) => send({ op: 'record-add', id: id(), input: input(student, { textbook, solved, wrong, retry: [], skipped: [] }) }, student);
+  const good = await save(GO, [1, 53, 895], [1, 53]);
+  assert.deepEqual([good.status, good.view.sessions[0].textbook, good.view.sessions[0].wrong], [200, GO, [1, 53]]);
+  for (const [name, n] of [[GO, 896], ['gojaengi-common-math-2', 1]] as const) assert.equal((await save(name, [n], [])).status, 409, `${name} ${n}`);
+  const { url } = (await (await image.GET(at(`image?textbook=${GO}&key=0053`))).json()) as { url: string };
+  assert.equal(new URL(url).pathname, `/textbook-problems/${GO}/0053.png`);
+  assert.equal((await image.GET(at(`image?textbook=${GO}&key=0896`))).status, 404);
+  assert.deepEqual(await (await issued.GET(at(`issued?student=${student}&textbook=${GO}`))).json(), { dates: {} });
+  assert.equal((await issued.GET(at(`issued?student=${student}&textbook=gojaengi-common-math-2`))).status, 400);
+});
+
 test('그림 주소는 색인에 있는 시너지 문항만', { skip }, async () => {
   const get = (q: string) => image.GET(at(`image?${q}`));
   const { url } = (await (await get('textbook=synergy-algebra&key=0040')).json()) as { url: string };

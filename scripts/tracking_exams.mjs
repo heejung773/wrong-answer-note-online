@@ -51,7 +51,7 @@ function sameProblems(books, indexes, keyOf) {
     const digits = (text) => String(text).replace(/\[\$?[\d.]+\$?\s*점\]/g, '').match(/\d/g)?.sort().join('') ?? '';
     for (const row of csvRows(file)) {
       const pair = [row['문항ID'], row['짝']];
-      if (!pair[1] || pair.some((id) => id.startsWith('자이')) || pair.every((id) => id.startsWith('시너지'))) continue;
+      if (!pair[1] || pair.some((id) => /^(자이|고쟁이)/.test(id)) || pair.every((id) => id.startsWith('시너지'))) continue;
       if (row['찾은 까닭'] !== '표시') {
         const [a, b] = pair.map(metaOf);
         if (a['그림설명'] || b['그림설명'] || digits(a['문제설명']) !== digits(b['문제설명'])) { skipped++; continue; }

@@ -1,5 +1,5 @@
 /** 오답추적 → 만들기 화면으로 번호를 넘긴다. 이 창의 sessionStorage 만 쓰고(주소에 학생 이름이 남지 않게) 한 번 읽으면 지운다. */
-import { BOOKS } from './books.ts';
+import { isBook } from './books.ts';
 import { formatNumbers } from './numbers.ts';
 import { GRADES, type Grade } from './settings.ts';
 
@@ -35,7 +35,7 @@ export function takeHandoff(box: Box): Handoff | null {
     const v = JSON.parse(raw) as Record<string, unknown> | null;
     if (!v || [v.student, v.grade, v.textbook, v.numbers].some((x) => typeof x !== 'string' || !x)) return null;
     const { student, grade, textbook, numbers } = v as Handoff;
-    if (!GRADES.some((g) => noteGrade(g) === grade) || !BOOKS.some((b) => b.textbook === textbook) || !/^[\d, -]+$/.test(numbers)) return null;
+    if (!GRADES.some((g) => noteGrade(g) === grade) || !isBook(textbook) || !/^[\d, -]+$/.test(numbers)) return null;
     return { student, grade, textbook, numbers };
   } catch {
     return null; // 저장소를 못 쓰는 브라우저

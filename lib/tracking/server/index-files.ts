@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { BOOKS } from '../books.ts';
+import { BOOKS, lastNumbers, MORE_BOOKS, type MoreBook } from '../books.ts';
 import { numberKey, type IndexFile } from '../catalog.ts';
 import { CHOICES, examBase, parseExam, type ExamKind, type ExamsFile } from '../exams.ts';
 import { signedGet } from './r2.ts';
@@ -50,11 +50,20 @@ async function open(file: string, textbook: string): Promise<LoadedIndex> {
   };
 }
 
+/** 고쟁이: 유형 정보가 없는 번호까지 책에 있는 번호를 모두 받는다. 색인에 아직 이 교재가 없으면 번호도 없다(화면에도 나오지 않음). */
+async function openMore(book: MoreBook): Promise<LoadedIndex> {
+  const index = await open(book.file, book.textbook);
+  if (!index.numbers.size) return index;
+  const numbers = lastNumbers(book);
+  return { ...index, numbers, keys: new Set([...numbers].map(numberKey)) };
+}
+
 /** 오답추적에서 쓰지 않는 교재면 null, 읽지 못하면 오류 */
 export function loadIndex(textbook: string): Promise<LoadedIndex> | null {
   const book = BOOKS.find((b) => b.textbook === textbook);
-  if (!book) return null;
-  return remember(book.file, () => open(book.file, textbook));
+  if (book) return remember(book.file, () => open(book.file, textbook));
+  const more = MORE_BOOKS.find((b) => b.textbook === textbook);
+  return more ? remember(textbook, () => openMore(more)) : null;
 }
 
 function remember<T extends Loaded>(file: string, load: () => Promise<T>): Promise<T> {
@@ -77,7 +86,7 @@ export const loadExams = (kind: ExamKind): Promise<LoadedExams> => remember(`exa
 /** 그 교재나 시험에 있는 번호. 오답추적에서 쓰지 않는 이름이면 undefined */
 export async function numbersOf(textbook: string): Promise<ReadonlySet<number> | undefined> {
   const exam = parseExam(textbook);
-  if (!exam) return (await loadIndex(textbook))?.numbers;
+  if (!exam) { const numbers = (await loadIndex(textbook))?.numbers; return numbers?.size ? numbers : undefined; }
   if (exam.kind === 'mock' && !CHOICES.some((c) => c === exam.choice)) return undefined; // 선택과목까지 정해야 저장한다
   const keys = (await loadExams(exam.kind)).images.get(examBase(textbook))?.keys();
   return keys && new Set([...keys].map(Number));

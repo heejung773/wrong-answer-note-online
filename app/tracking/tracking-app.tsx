@@ -4,19 +4,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS } from '@/lib/tracking/books';
-import { EXAM_KINDS, examBase, KIND_NAME, kindOf, linkSame, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
+import { EXAM_KINDS, examBase, isExam, KIND_NAME, kindOf, linkSame, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
 import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
-import { backendOf, examOf, Failed, light, loadBooks, loadExams, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
+import { backendOf, bookOf, examOf, Failed, light, loadBooks, loadExams, moreIn, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
 import { Chip, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
 import { StudentsPage } from './students-page';
 import { WeakPage } from './weak-page';
 
-/** textbook = 번호를 넣을 곳. 시너지 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
+/** textbook = 번호를 넣을 곳. 시너지·고쟁이 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
 export type View = { mode: Mode; year: number; grade: Grade; studentId?: string; textbook: string };
 type Screen = { view: View; store: StoreView };
 type Toast = { text: string; bad?: boolean; undo?: () => void };
@@ -35,14 +35,14 @@ export const choiceOf = (store: StoreView, studentId?: string) =>
   studentId ? parseExam(textbooksOf(sessionsFor(store as unknown as Store, studentId)).find((t) => kindOf(t) === 'mock') ?? '')?.choice : undefined;
 
 /** 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로. 시험을 넣던 중이면 그 시험 그대로(한 반이 같은 시험을 본다), 선택과목만 그 학생 것으로 */
-function lastBook(view: View, store: StoreView, exams: Exams): View {
+function lastBook(view: View, store: StoreView, exams: Exams, books: Books): View {
   const kind = kindOf(view.textbook);
-  if (kind !== 'synergy') {
+  if (isExam(kind)) {
     const base = examBase(view.textbook), choice = kind === 'mock' && parseExam(base) ? choiceOf(store, view.studentId) : undefined;
     return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
   }
-  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => kindOf(t) === 'synergy');
-  const known = (t?: string) => BOOKS.some((b) => b.textbook === t);
+  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => !isExam(kindOf(t)));
+  const known = (t: string) => !!bookOf(books, t);
   return { ...view, textbook: last && known(last) ? last : known(view.textbook) ? view.textbook : BOOKS[0].textbook };
 }
 
@@ -82,7 +82,7 @@ function useScreen(books: Books) {
       if (view.studentId !== want.studentId) store = await read(view.studentId);
       const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
       if (mine !== turn.current) return;
-      const shown = lastBook(view, store, got);
+      const shown = lastBook(view, store, got, books);
       remember(shown);
       setScreen({ view: shown, store });
     } finally {
@@ -145,8 +145,8 @@ function useScreen(books: Books) {
   });
   const ready = {
     view, store, books: full, exams, link, student, period, busy, entry, withRetry, setWithRetry, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
-    /** 번호를 넣을 곳이 다 골라졌는지: 시너지 책 또는 시험 */
-    book: books.get(view.textbook), exam: examOf(exams, view.textbook),
+    /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
+    book: bookOf(books, view.textbook), exam: examOf(exams, view.textbook),
     subjectOf: shortName,
     setBook: (textbook: string) => show({ view: { ...view, textbook }, store }),
     /** 내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
@@ -237,7 +237,7 @@ function Loaded({ books }: { books: Books }) {
           t.style.left = `${Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8))}px`;
           t.style.top = `${Math.max(8, e.clientY - 40)}px`;
         }}><Page /></main>
-        <footer>시너지 다섯 권 {total((b) => b.catalog.problems.length).toLocaleString()}문항 · 유형 {total((b) => b.catalog.byType.size)}개 · 문항 색인 만든 때 {new Date(all[0].catalog.builtAt).toLocaleString('ko-KR')}</footer>
+        <footer>시너지 다섯 권 {total((b) => b.catalog.problems.length).toLocaleString()}문항 · 유형 {total((b) => b.catalog.byType.size)}개{moreIn(books).map((m) => ` · ${m.name} ${m.known.size}문항`)} · 문항 색인 만든 때 {new Date(all[0].catalog.builtAt).toLocaleString('ko-KR')}</footer>
         <div className={`toast ${toast?.bad ? 'bad' : ''}`} aria-live="polite" hidden={!toast}>{toast?.text}{toast?.undo && <button type="button" onClick={() => { setToast(null); toast.undo!(); }}>되돌리기</button>}</div>
         <div className="tip" ref={tip} hidden />
         {/* Esc 로 닫으면 '그만두기'를 누른 것과 같다 */}

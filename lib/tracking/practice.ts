@@ -44,6 +44,9 @@ const EXAMS: { name: string; textbook: string; date: string; year: number; grade
   { name: '가상C', textbook: 'naesin/진선여고1_2024_2학기기말', date: '2027-12-06', year: 2027, grade: '고1', seed: 45 },
 ];
 
+/** 고쟁이 기록 한 번(유형 정보가 없는 번호도 섞임). 색인에 고쟁이가 없으면 빠진다. */
+const MORE = { name: '가상C', textbook: 'gojaengi-common-math-1', date: '2027-11-15', year: 2027, grade: '고1' as Grade, solved: [29, 100], seed: 51 };
+
 export function makePractice(books: ReadonlyMap<string, Catalog>, sets: ExamSet[] = []) {
   const store: Store = { version: 1, rev: 1, students: [], sessions: [] };
   const truth: { name: string; about: string; year: number; textbook: string; made: Made }[] = [];
@@ -74,6 +77,15 @@ export function makePractice(books: ReadonlyMap<string, Catalog>, sets: ExamSet[
     store.sessions.push({
       id: `practice-exam-${e.seed}`, studentId: who.id, date: e.date, schoolYear: e.year, grade: e.grade, textbook: e.textbook,
       solved: numbers, wrong, retry, skipped: [], method: 'typed', createdAt: `${e.date}T13:00:00.000Z`,
+    });
+  }
+  const extra = books.get(CM1)?.more?.find((m) => m.textbook === MORE.textbook), who = store.students.find((s) => s.name === MORE.name);
+  if (extra && who) {
+    const r = rng(MORE.seed), solved = [...extra.known].filter((n) => n >= MORE.solved[0] && n <= MORE.solved[1]), wrong: number[] = [], retry: number[] = [];
+    for (const n of solved) { const roll = r.next(); if (roll < 0.16) wrong.push(n); else if (roll < 0.22) retry.push(n); }
+    store.sessions.push({
+      id: `practice-more-${MORE.seed}`, studentId: who.id, date: MORE.date, schoolYear: MORE.year, grade: MORE.grade, textbook: MORE.textbook,
+      solved, wrong, retry, skipped: [], method: 'typed', createdAt: `${MORE.date}T13:00:00.000Z`,
     });
   }
   return { store, truth };

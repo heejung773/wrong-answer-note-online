@@ -4,15 +4,17 @@
  * 판정은 과목마다 한 번이다: 시험 문항을 과목으로 나눠 그 과목 카탈로그에 보탠다. 추천(더 풀 번호)은 시너지에서만 고른다.
  */
 import { numberKey, problemId, type Catalog, type Problem } from './catalog.ts';
-import { BOOKS } from './books.ts';
+import { BOOKS, MORE_BOOKS } from './books.ts';
 import type { Event } from './records.ts';
 import { DIFFICULTIES } from './settings.ts';
 
 export type ExamKind = 'naesin' | 'mock';
-export type Kind = 'synergy' | ExamKind;
-export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', naesin: '내신', mock: '고3 모의고사' };
+export type Kind = 'synergy' | 'gojaengi' | ExamKind;
+export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '고3 모의고사' };
 export const EXAM_KINDS: ExamKind[] = ['naesin', 'mock'];
-export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? 'synergy';
+export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? (textbook.startsWith('gojaengi-') ? 'gojaengi' : 'synergy');
+/** 시험(내신·모의고사)인지. 아니면 오답노트로 뽑을 수 있는 번호 교재다 */
+export const isExam = (kind: Kind): kind is ExamKind => kind === 'naesin' || kind === 'mock';
 
 /** 모의고사 23~30번. 유형 자료는 확통에만 있어, 미적분·기하는 기록만 남고 계산에서는 빠진다. */
 export const CHOICES = ['확통', '미적분', '기하'] as const;
@@ -160,8 +162,8 @@ export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Ev
   return out;
 }
 
-const SUBJECT = new Map(BOOKS.map((b) => [b.textbook, b.subject]));
-/** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 동화고2 2026 1중간 / 2026 9월 모평 */
+const SUBJECT = new Map([...BOOKS.map((b) => [b.textbook, b.subject] as const), ...MORE_BOOKS.map((b) => [b.textbook, b.name] as const)]);
+/** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 고쟁이 공통수학1 / 동화고2 2026 1중간 / 2026 9월 모평 */
 export const shortName = (textbook: string) => SUBJECT.get(textbook) ?? examName(textbook)?.short ?? textbook;
 /** 어느 자료의 몇 번인지: 대수 328번 / 2026 9월 모평 12번 */
 export const problemName = (p: Pick<Problem, 'textbook' | 'number'>) => `${shortName(p.textbook)} ${p.number}번`;

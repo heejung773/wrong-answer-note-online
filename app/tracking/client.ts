@@ -1,8 +1,9 @@
 /** 화면이 기록을 읽고 바꾸는 길. 내 기록은 서버(/api/tracking), 연습 기록은 이 브라우저 안에만 있다. */
 import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
-import { openCatalog, type Catalog, type IndexFile } from '@/lib/tracking/catalog';
+import type { Catalog, IndexFile } from '@/lib/tracking/catalog';
 import { examBase, EXAM_KINDS, kindOf, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
+import { openSubject } from '@/lib/tracking/more-books';
 import { applyOp, countsOf, type Op, type StoreView } from '@/lib/tracking/ops';
 import type { Session, Store } from '@/lib/tracking/records';
 
@@ -41,10 +42,20 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export async function loadBooks(): Promise<Books> {
   return new Map(await Promise.all(BOOKS.map(async (b): Promise<[string, OpenBook]> => {
-    const catalog = openCatalog(await call<IndexFile>(`index/${b.file}`), b.textbook);
+    const catalog = openSubject(await call<IndexFile>(`index/${b.file}`), b.textbook);
     return [b.textbook, { ...b, catalog, known: new Set(catalog.problems.map((p) => p.number)) }];
   })));
 }
+
+/** 번호를 넣을 교재: 시너지 또는 그 과목에 합쳐 보는 고쟁이. catalog 는 언제나 과목 것(다시 풀 문제를 함께 보려고) */
+export type EntryBook = { textbook: string; name: string; catalog: Catalog; known: ReadonlySet<number>; untyped: number[] };
+export function bookOf(books: Books, textbook: string): EntryBook | undefined {
+  const book = books.get(textbook);
+  if (book) return { ...book, untyped: [] };
+  for (const b of books.values()) for (const m of b.catalog.more ?? []) if (m.textbook === textbook) return { textbook, name: m.name, catalog: b.catalog, known: m.known, untyped: m.untyped };
+}
+/** 색인에 들어 있는 고쟁이 교재들 */
+export const moreIn = (books: Books) => [...books.values()].flatMap((b) => b.catalog.more ?? []);
 
 /** 내신·모의고사는 쓸 때만 받는다(첫 화면은 시너지만). 한 번 받으면 창을 닫을 때까지 그대로 쓴다. */
 const asked = new Map<ExamKind, Promise<ExamSet>>();
@@ -79,7 +90,7 @@ const real: Backend = {
   },
 };
 
-const PRACTICE = 'tracking-practice-2'; // 2 = 내신·모의고사 기록이 든 판
+const PRACTICE = 'tracking-practice-3'; // 3 = 고쟁이 기록이 든 판
 export const resetPractice = () => localStorage.removeItem(PRACTICE);
 function practice(books: Books): Backend {
   const read = async (): Promise<Store> => {
@@ -94,7 +105,7 @@ function practice(books: Books): Backend {
     read: async (student) => view(await read(), student),
     async write(op, student) {
       const sets = op.op === 'record-add' || op.op === 'record-edit' ? await Promise.all(EXAM_KINDS.filter((k) => kindOf(op.input.textbook) === k).map(loadExams)) : [];
-      const result = applyOp(await read(), op, (textbook) => books.get(textbook)?.known ?? sets[0]?.exams.get(textbook)?.known);
+      const result = applyOp(await read(), op, (textbook) => bookOf(books, textbook)?.known ?? sets[0]?.exams.get(textbook)?.known);
       if (!result.ok) throw new Failed(409, result.error);
       localStorage.setItem(PRACTICE, JSON.stringify(result.store));
       return view(result.store, student);

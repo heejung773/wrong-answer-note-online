@@ -8,3 +8,14 @@ export const BOOKS: Book[] = [
   { textbook: 'synergy-calculus', subject: '미적분Ⅰ', name: '시너지 미적분Ⅰ', file: 'calculus-1' },
   { textbook: 'synergy-probability-statistics', subject: '확률과 통계', name: '시너지 확률과 통계', file: 'probability-statistics' },
 ];
+
+/** 시너지 과목에 합쳐 보는 번호 교재. last = 책의 마지막 번호. 유형 정보(색인)가 없는 번호도 기록할 수 있다 → more-books.ts */
+export type MoreBook = Book & { last: number };
+export const MORE_BOOKS: MoreBook[] = [
+  { textbook: 'gojaengi-common-math-1', subject: '공통수학1', name: '고쟁이 공통수학1', file: 'common-math-1', last: 895 },
+];
+/** 오답노트로 뽑을 수 있는 교재 모두 */
+export const isBook = (textbook: unknown) => [...BOOKS, ...MORE_BOOKS].some((b) => b.textbook === textbook);
+/** 그 과목 색인 파일에 드는 교재 */
+export const booksIn = (file: string) => [...BOOKS, ...MORE_BOOKS].filter((b) => b.file === file).map((b) => b.textbook);
+export const lastNumbers = (book: MoreBook): ReadonlySet<number> => new Set(Array.from({ length: book.last }, (_, i) => i + 1));
