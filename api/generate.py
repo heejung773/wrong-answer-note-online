@@ -112,6 +112,7 @@ TEXTBOOKS = {
     "gojaengi-common-math-1": {
         "title": "고쟁이 공통수학1",
         "minimum_answers": 895,
+        "whole_long_answers": True,  # 식이 긴 서술형 답이 많아, 답이 잘리거나 식 중간에서 끊기면 정답표를 2칸으로 넓힌다
         "answer_source": "출처: 유형내신 고쟁이 공통수학1 정답과 풀이",
     },
     "gojaengi-common-math-2": {
@@ -1160,6 +1161,46 @@ def split_long_answer(text: str, fits: Callable[[str], bool]) -> list[str]:
     return lines
 
 
+def lay_out_answer(c: canvas.Canvas, text: str, room: float) -> tuple[float, list[str], bool]:
+    """정답 한 칸의 (글자 크기, 줄, 온전한가). 온전하지 않음 = 식 중간에서 끊겼거나 끝이 … 로 잘림."""
+    font = "HYSMyeongJo-Medium"
+    size = 12.0
+    while size > 8.5 and c.stringWidth(text, font, size) > room:
+        size -= 0.5
+    if c.stringWidth(text, font, size) <= room:
+        return size, [text], True
+    # 서술형처럼 긴 정답: 7pt 로 칸 안에서 두 줄까지, 넘치면 5.5pt 까지 줄이고 그래도 넘치면 끝을 … 로
+    size = 7.0
+    lines = split_long_answer(text, lambda part: c.stringWidth(part, font, size) <= room)
+    while len(lines) > 2 and size > 5.5:
+        size -= 0.5
+        lines = split_long_answer(text, lambda part: c.stringWidth(part, font, size) <= room)
+    if len(lines) > 2:
+        lines = lines[:2]
+        while c.stringWidth(lines[1] + "…", font, size) > room:
+            lines[1] = lines[1][:-1]
+        lines[1] += "…"
+    return size, [line.strip() for line in lines], " ".join(lines) == text
+
+
+def draw_answer_text(c: canvas.Canvas, x_right: float, y: float, text: str, size: float) -> None:
+    """정답 한 줄을 오른쪽 맞춤으로. ⁴ 는 글꼴에 없어 빈칸으로 나오는 보기 프로그램이 있어 작은 4 를 올려 찍는다."""
+    font = "HYSMyeongJo-Medium"  # 부르는 쪽이 이미 이 글꼴·size 로 맞춰 둠
+    if "⁴" not in text:
+        c.drawRightString(x_right, y, text)
+        return
+    step = c.stringWidth("³", font, size)  # ³ 과 같은 폭(⁴ 는 폭 정보도 없어 한 글자 폭으로 잡힌다)
+    x = x_right - c.stringWidth(text.replace("⁴", "³"), font, size)
+    for index, part in enumerate(text.split("⁴")):
+        if index:
+            c.setFont(font, size * 0.6)
+            c.drawString(x + size * 0.08, y + size * 0.36, "4")
+            c.setFont(font, size)
+            x += step
+        c.drawString(x, y, part)
+        x += c.stringWidth(part, font, size)
+
+
 def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, Any], page_number: int, page_width: float, page_height: float, textbook: str, academy_name: str = "다산미래학원", labels: dict[int, str] | None = None, answer_source: str | None = None) -> None:
     left = PRINT_SIDE_MARGIN
     right = page_width - PRINT_SIDE_MARGIN
@@ -1174,7 +1215,12 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
     c.setLineWidth(1.2)
     c.line(left, top - 4 * mm, right, top - 4 * mm)
 
+    gap = 6 * mm
     columns = 2 if len(numbers) <= 24 else 3 if len(numbers) <= 48 else 4
+    if columns > 2 and TEXTBOOKS.get(textbook, {}).get("whole_long_answers"):
+        room = (right - left - gap * (columns - 1)) / columns - 9 * mm - c.stringWidth("0000", "HYSMyeongJo-Medium", 12)
+        if not all(lay_out_answer(c, answers[number], room)[2] for number in numbers if isinstance(answers.get(number), str)):
+            columns = 2
     rows = (len(numbers) + columns - 1) // columns
     area_top = top - 14 * mm
     area_bottom = 19 * mm
@@ -1187,7 +1233,6 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
             note_lines = note_lines[:room - 1] + ["※ 이 밖에도 안내할 문항이 더 있습니다."]
         area_bottom += (len(note_lines) + 1) * CORRECTION_LINE_HEIGHT
     row_height = min(11 * mm, (area_top - area_bottom) / max(rows, 1))
-    gap = 6 * mm
     column_width = (right - left - gap * (columns - 1)) / columns
     for index, number in enumerate(numbers):
         column = index // rows
@@ -1204,30 +1249,15 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
         ans_val = answers.get(number)
         if isinstance(ans_val, str):
             # 긴 정답(내신·고쟁이, 시너지 공수1 270번 등)은 번호 글자와 겹치지 않게 줄인다. 들어가면 12pt 그대로
-            font = "HYSMyeongJo-Medium"
-            room = column_width - 9 * mm - c.stringWidth(number_text, font, 12)
-            size = 12.0
-            while size > 8.5 and c.stringWidth(ans_val, font, size) > room:
-                size -= 0.5
-            if c.stringWidth(ans_val, font, size) <= room:
-                c.setFont(font, size)
-                c.drawRightString(x + column_width - 3 * mm, y + (row_height - size) / 2 + 1, ans_val)
+            room = column_width - 9 * mm - c.stringWidth(number_text, "HYSMyeongJo-Medium", 12)
+            size, lines, _ = lay_out_answer(c, ans_val, room)
+            c.setFont("HYSMyeongJo-Medium", size)
+            if size >= 8.5:
+                draw_answer_text(c, x + column_width - 3 * mm, y + (row_height - size) / 2 + 1, lines[0], size)
             else:
-                # 서술형처럼 긴 정답: 7pt 로 칸 안에서 두 줄까지, 넘치면 5.5pt 까지 줄이고 그래도 넘치면 끝을 … 로
-                size = 7.0
-                lines = split_long_answer(ans_val, lambda text: c.stringWidth(text, font, size) <= room)
-                while len(lines) > 2 and size > 5.5:
-                    size -= 0.5
-                    lines = split_long_answer(ans_val, lambda text: c.stringWidth(text, font, size) <= room)
-                if len(lines) > 2:
-                    lines = lines[:2]
-                    while c.stringWidth(lines[1] + "…", font, size) > room:
-                        lines[1] = lines[1][:-1]
-                    lines[1] += "…"
-                c.setFont(font, size)
                 top = y + row_height / 2 + (len(lines) - 1) * size * 0.6 - size * 0.35
                 for line_index, line in enumerate(lines):
-                    c.drawRightString(x + column_width - 3 * mm, top - line_index * size * 1.2, line.strip())
+                    draw_answer_text(c, x + column_width - 3 * mm, top - line_index * size * 1.2, line, size)
         elif ans_val:
             reader = ImageReader(BytesIO(ans_val))
             iw, ih = reader.getSize()

@@ -125,7 +125,7 @@
 2. **Cloudflare R2 비공개 저장소 (`textbook-problems` 버킷, 기존 객체 경로 유지)**:
    - 시너지 / 고쟁이 / 쎈 공통수학1: `<교재id>/<num:04d>.png` (예: `synergy-algebra/0001.png`, `ssen-common-math-1/0040.png`)
    - 고쟁이 공통수학1(2026-12-27 준비): 자료 `D:\교재변형\작업\고쟁이공통수학1`(읽기만). `python scripts/upload_gojaengi_common_math_1.py` 하나로 미리보기 → `--go`(문제·해설 `solutions/`·정답 1,791개, 이미 있는 키가 있으면 멈춤, 올린 뒤 크기·MD5 대조) → `--rollback`. 정답만 바뀌면 `--sync-answers`(사본 맞춤, 커밋) → `--answers-only` → `--answers-only --go`.
-   - 정답표의 긴 글자: 칸을 넘칠 때만 12pt→8.5pt→7pt 두 줄→5.5pt 로 줄인다(전 교재, `split_long_answer`).
+   - 정답표의 긴 글자: 칸을 넘칠 때만 12pt→8.5pt→7pt 두 줄→5.5pt 로 줄인다(전 교재, `split_long_answer`). 고쟁이 공통수학1 은 3·4칸 표에서 답이 잘리거나 식 중간에서 끊기면 그 정답표만 2칸으로 넓힌다(`whole_long_answers`). ⁴ 는 글꼴에 없어 작은 4 를 올려 찍는다.
    - 시너지 확률과 통계(2026-11-27 준비): 원본 `D:\시너지_확률과통계\문제모음`(읽기만) → `python scripts/prepare_synergy_probability_statistics.py` 가 올릴 사본(바깥 여백·꼬리말 4개 정리, 폭 997px 이하 36개는 오른쪽 종이색 여백으로 폭 1084px — 좁은 그림이 PDF 에서 크게 찍히지 않게)과 manifest 를 `tmp/` 에 만들고, `python scripts/upload_textbook_images_to_r2.py --manifest tmp/synergy-probability-statistics-upload-manifest.json` 이 R2 로 올린다(기본 미리보기, `--check-remote` 읽기만, `--apply` 올리고 다시 받아 SHA256 비교, 있는 키는 `--overwrite` 없이는 안 덮음).
    - 올림포스 미적분: `olympus-calculus/unit-<단원번호>/<유형id>/<num:04d>.png` (예: `unit-5/standard/0001.png`)
    - 중등부 교재: 기존 영문 ASCII 슬러그 매핑 유지 (`ch01/sub01/concept/0001.png`).

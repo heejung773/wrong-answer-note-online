@@ -85,7 +85,8 @@ class AnswerTest(unittest.TestCase):
                 text = answer_text(numbers)
                 self.assertNotIn("…", text)
                 for number in numbers:
-                    self.assertIn("".join(ANSWERS[number].split()), text, f"{size}문항 표의 {number}번")
+                    # ⁴ 는 글꼴에 없어 작은 4 로 찍는다
+                    self.assertIn("".join(ANSWERS[number].split()).replace("⁴", "4"), text, f"{size}문항 표의 {number}번")
 
     def test_long_answer_breaks_between_pairs(self):
         fits = lambda text: len(text) <= 31
@@ -93,6 +94,32 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(generate.split_long_answer(ANSWERS[239], fits), ["⑴ a=0, b≠0 ⑵ a=b=0", "⑶ a≠0, b=0"])
         self.assertEqual(generate.split_long_answer(ANSWERS[768], fits), ["1행 (0, 4, 12), 2행 (4, 0, 3),", "3행 (12, 3, 0)"])
         self.assertEqual(generate.split_long_answer("가" * 70, fits), ["가" * 31, "가" * 31, "가" * 8])
+
+    def test_long_answers_never_break_inside_an_expression(self):
+        # 긴 식이 끼면 2칸으로 넓혀 소문항·"또는"·쉼표에서만 줄을 바꾼다. 없으면 3·4칸 그대로
+        widths = []
+        real = generate.lay_out_answer
+        def spy(c, text, room):
+            result = real(c, text, room)
+            widths.append((round(room), result))
+            return result
+        short = [n for n in ANSWERS if len(ANSWERS[n]) <= 4]
+        for numbers in ([5, 162, 167, 171, 173, 176, 179, 239, 340, 482, 532, 768] + short[:48], LONG[:48], LONG[-48:]):
+            widths.clear()
+            with mock.patch.object(generate, "lay_out_answer", spy):
+                answer_text(numbers)
+            for _, (size, lines, whole) in widths[-len(numbers):]:
+                self.assertTrue(whole, lines)
+                self.assertGreaterEqual(size, 7)
+        rooms = {}
+        for book in (BOOK, "gojaengi-common-math-2"):
+            for numbers in (short[:60], short[:59] + [5]):
+                widths.clear()
+                with mock.patch.object(generate, "lay_out_answer", spy):
+                    generate.create_pdf("견본", "1학년", [(n, PNG) for n in numbers], {n: ANSWERS[n] for n in numbers}, book)
+                rooms[book, 5 in numbers] = widths[-1][0]
+        self.assertGreater(rooms[BOOK, True], 2 * rooms[BOOK, False])
+        self.assertEqual(rooms["gojaengi-common-math-2", True], rooms[BOOK, False])  # 다른 교재는 칸 수 그대로
 
     def test_no_solution_links(self):
         self.assertNotIn(BOOK, generate.SOLUTION_SOURCES)
@@ -155,7 +182,7 @@ class UploadTest(unittest.TestCase):
     def test_changed_answers(self):
         r2 = FakeR2()
         up.upload(r2, "b", self.items, go=True, resume=False)
-        table = json.loads(up.ANSWERS.read_text(encoding="utf-8")) | {"31": "42"}
+        table = json.loads(up.ANSWERS.read_text(encoding="utf-8")) | {"31": "43"}
         (self.base / "answers.json").write_bytes(up.dump(table))
         with self.assertRaises(SystemExit):  # 원본이 바뀌었는데 사본이 옛것이면 올리지 않는다
             up.plan_files(self.base, up.ANSWERS)
@@ -166,7 +193,7 @@ class UploadTest(unittest.TestCase):
         up.replace_answers(r2, "b", item, go=False)
         self.assertEqual(r2.writes, writes)
         up.replace_answers(r2, "b", item, go=True)
-        self.assertEqual((r2.writes, json.loads(r2.store[up.ANSWER_KEY])["31"]), (writes + 1, "42"))
+        self.assertEqual((r2.writes, json.loads(r2.store[up.ANSWER_KEY])["31"]), (writes + 1, "43"))
         self.assertEqual(len(list((self.base / "reports").glob("*_before_*.json"))), 1)
         up.rollback(r2, "b", go=True)
         self.assertEqual(r2.store, {})

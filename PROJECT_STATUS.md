@@ -1267,3 +1267,10 @@
 - 올리기 도구 `scripts/upload_gojaengi_common_math_1.py`(미리보기·--go·--resume·--answers-only·--sync-answers·--rollback). 가짜 저장소 시험 통과, 진짜 R2 는 읽기만: 올릴 것 1,791개 250,323,330 바이트, 이미 있는 키 0개.
 - 확인: `scripts/test_gojaengi_common_math_1.py` 9개, 정답 정정 19개, 손풀이 7개, 전 교재 표본 PDF, 오답추적 시험, tsc·lint·`next build --webpack` 통과. 기존 교재 정답표 484장을 고치기 전과 화소로 견주어 위 세 문항과 고쟁이 공수2 긴 답의 줄 나누는 자리만 바뀜. 가짜 DB 로컬 화면에서 교재 고르기~미리보기 확인.
 - 남은 일: R2 올리기, push, 운영에서 PDF 한 번 확인. "풀이 참조" 36개를 값으로 바꿀지는 선생님 결정.
+
+## 2026-12-27 고쟁이 공통수학1 "풀이 참조" 34개를 실제 답으로 (선생님 결정, 가지 feat/gojaengi-cm1-1227, 로컬 커밋까지)
+
+- `--sync-answers` 로 저장소 사본을 원본에 맞춤. 바뀐 것은 정확히 34개(모두 "풀이 참조" → 값), 증명 문항 718·730 은 그대로, 211 은 ⑴만 풀이 참조. `--answers-only` 미리보기에서도 R2 와 다른 번호가 같은 34개.
+- 새 답이 길어 3·4칸 정답표(25문항부터)에서 5·162·167·171·173·176·482 가 "…"로 잘리거나 식 중간에서 끊김 → 이 교재만 그런 답이 끼면 2칸으로 넓힘(`whole_long_answers`). ⁴ 가 보기 프로그램에 따라 빈칸 → 작은 4 를 올려 찍음.
+- 확인: 고쟁이 공수2·시너지 공수1·공수2·확통 정답표 1,024장과 긴 답을 넣어 본 다른 교재·내신 꼴 468장의 그리기 명령이 고치기 전과 모두 같음. `scripts/test_gojaengi_common_math_1.py` 10개 통과. 12·48·60문항 정답표를 PyMuPDF 와 Windows 기본 PDF 보기로 눈으로 봄.
+- 남은 일: R2 정답표 바꾸기(`--answers-only --go`), push. 정답만 되돌리기는 `--rollback`(교재 전체 삭제)이 아니라, 남겨진 `reports/gojaengi_common_math_1_answers_before_*.json` 을 빈 폴더에 answers.json 으로 복사해 `--source <폴더> --sync-answers` → `--source <폴더> --answers-only --go`.
