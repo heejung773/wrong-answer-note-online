@@ -162,6 +162,9 @@ class AnswerCorrectionTest(unittest.TestCase):
                 504: "※ 교재 504번: 교재 정답 오류로 고쳤습니다. (교재 -12/25 → 바른 답 -24)",
                 533: "※ 교재 533번: 교재 정답 오류로 고쳤습니다. (교재 1 → 바른 답 -1)",
             },
+            "gojaengi-common-math-1": {
+                355: "※ 교재 355번: 교재 정답 오류로 고쳤습니다. (교재 ⑤ → 바른 답 ③)",
+            },
         }
         for book, notes in expected.items():
             answers = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}

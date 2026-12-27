@@ -1274,3 +1274,10 @@
 - 새 답이 길어 3·4칸 정답표(25문항부터)에서 5·162·167·171·173·176·482 가 "…"로 잘리거나 식 중간에서 끊김 → 이 교재만 그런 답이 끼면 2칸으로 넓힘(`whole_long_answers`). ⁴ 가 보기 프로그램에 따라 빈칸 → 작은 4 를 올려 찍음.
 - 확인: 고쟁이 공수2·시너지 공수1·공수2·확통 정답표 1,024장과 긴 답을 넣어 본 다른 교재·내신 꼴 468장의 그리기 명령이 고치기 전과 모두 같음. `scripts/test_gojaengi_common_math_1.py` 10개 통과. 12·48·60문항 정답표를 PyMuPDF 와 Windows 기본 PDF 보기로 눈으로 봄.
 - 남은 일: R2 정답표 바꾸기(`--answers-only --go`), push. 정답만 되돌리기는 `--rollback`(교재 전체 삭제)이 아니라, 남겨진 `reports/gojaengi_common_math_1_answers_before_*.json` 을 빈 폴더에 answers.json 으로 복사해 `--source <폴더> --sync-answers` → `--source <폴더> --answers-only --go`.
+
+## 2026-12-28 고쟁이 공통수학1 355번 정답 ⑤ → ③ (선생님 허락 "고쳐줘", 가지 feat/gojaengi-cm1-1227, 로컬 커밋까지)
+
+- 까닭: 교재 해설이 k²+4k<0 을 k<-1/4 또는 k>0 으로 잘못 풂. 바르게는 -4<k<0 이라 실수부분(-k/2)은 0 과 2 사이이고 ㄷ 이 거짓 → ㄱ, ㄴ.
+- 바꾼 것: 정답 원본(교재변형 `answers.json`)의 355 한 줄(고치기 전 `확인\answers_355바꾸기전.json`), 저장소 사본(`--sync-answers`), `data/answer_corrections.json`(정답표 아래 정정 문구). 다른 894개는 바이트까지 같음.
+- 확인: R2 정답이 ③ 이어도 아직 ⑤ 여도 인쇄 정답은 ③ 이고 "교재 정답 오류로 고쳤습니다. (교재 ⑤ → 바른 답 ③)" 이 찍힘. 고쟁이 시험 10개, 정정 시험 19개, 문제 오류 시험 4개, tsc, `next build --webpack` 통과. R2 미리보기에서 달라질 번호는 355 하나.
+- 남은 일: R2 정답표 바꾸기(`--answers-only --go`), push. 해설 그림 `solutions/gojaengi-common-math-1/0355.png` 은 교재 그대로 "답 ⑤"(오답노트 PDF 에는 찍히지 않음).
