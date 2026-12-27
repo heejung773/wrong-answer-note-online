@@ -209,6 +209,8 @@ export default function AdminUsagePage() {
         'synergy-common-math-2': '시너지 공통수학2',
         'synergy-algebra': '시너지 대수',
         'synergy-common-math-1': '시너지 공통수학1',
+        'synergy-probability-statistics': '시너지 확률과 통계',
+        'olympus-calculus': '올림포스 미적분',
       };
       setSyncMessage(
         Object.entries(result.result)
