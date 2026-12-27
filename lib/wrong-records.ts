@@ -22,6 +22,7 @@ export const WRONG_RECORD_TEXTBOOKS = [
   'synergy-common-math-2',
   'synergy-probability-statistics',
   'olympus-calculus',
+  'gojaengi-common-math-1',
   'gojaengi-common-math-2',
   'ssen-common-math-1',
   'ssen-middle-2-2',
@@ -240,14 +241,30 @@ const SYNERGY_PS_UNITS: [number, number, string][] = [
   [1464, 1531, '13 모비율의 추정'],
 ];
 
-/** 번호 교재의 단원. 시너지 공통수학1·확률과 통계만 범위표가 있다(나머지는 null, 나중에 채움). */
+/** 고쟁이 공통수학1 단원 범위 (교재 차례, 2026-12-27). 중단원 번호가 대단원마다 01부터라 대단원을 앞에 붙인다. */
+const GOJAENGI_CM1_UNITS: [number, number, string][] = [
+  [1, 77, '다항식 > 01 다항식의 연산'],
+  [78, 161, '다항식 > 02 항등식과 나머지정리'],
+  [162, 228, '다항식 > 03 인수분해'],
+  [229, 373, '방정식과 부등식 > 01 복소수와 이차방정식'],
+  [374, 462, '방정식과 부등식 > 02 이차방정식과 이차함수'],
+  [463, 538, '방정식과 부등식 > 03 여러 가지 방정식'],
+  [539, 614, '방정식과 부등식 > 04 여러 가지 부등식'],
+  [615, 683, '경우의 수 > 01 경우의 수'],
+  [684, 766, '경우의 수 > 02 순열과 조합'],
+  [767, 895, '행렬 > 01 행렬의 뜻과 연산'],
+];
+
+/** 번호 교재의 단원. 시너지 공통수학1·확률과 통계, 고쟁이 공통수학1만 범위표가 있다(나머지는 null, 나중에 채움). */
 function numberedUnit(textbook: string, num: number): string | null {
   const table =
     textbook === 'synergy-common-math-1'
       ? SYNERGY_CM1_UNITS
       : textbook === 'synergy-probability-statistics'
         ? SYNERGY_PS_UNITS
-        : null;
+        : textbook === 'gojaengi-common-math-1'
+          ? GOJAENGI_CM1_UNITS
+          : null;
   if (!table) return null;
   const hit = table.find(([s, e]) => num >= s && num <= e);
   return hit ? hit[2] : null;

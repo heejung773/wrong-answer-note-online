@@ -11,6 +11,7 @@ export type TextbookId =
   | 'synergy-common-math-2'
   | 'synergy-probability-statistics'
   | 'olympus-calculus'
+  | 'gojaengi-common-math-1'
   | 'gojaengi-common-math-2'
   | 'ssen-common-math-1'
   | 'ssen-middle-2-2'
@@ -43,6 +44,13 @@ export const textbooks: TextbookItem[] = [
   {
     id: 'ssen-common-math-1',
     title: '쎈 공통수학1',
+    subject: '공통수학1',
+    available: true,
+    department: 'high',
+  },
+  {
+    id: 'gojaengi-common-math-1',
+    title: '고쟁이 공통수학1',
     subject: '공통수학1',
     available: true,
     department: 'high',

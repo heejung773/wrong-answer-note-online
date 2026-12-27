@@ -605,6 +605,13 @@ const allTextbookInfo: Record<string, TextbookInfoDetail> = {
     range_text: '6개 대단원 · 소단원별 문항 선택',
     problem_count: 513,
   },
+  'gojaengi-common-math-1': {
+    name: '고쟁이 공통수학1',
+    min_num: 1,
+    max_num: 895,
+    range_text: '1 ~ 895번',
+    note: '1~895번 전체 수록 (총 895문항)',
+  },
   'gojaengi-common-math-2': {
     name: '고쟁이 공통수학2',
     min_num: 1,

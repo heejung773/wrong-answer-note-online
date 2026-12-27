@@ -16,6 +16,7 @@ COMMON = Path(r"D:\시너지_공통수학2")
 ALGEBRA = Path(r"D:\시너지_대수")
 OLYMPUS = Path(r"D:\올림푸스_미적분")
 GOJAENGI = Path(r"D:\공수2_고쟁이")
+GOJAENGI_CM1 = Path(r"D:\교재변형\작업\고쟁이공통수학1")
 SSEN_COMMON_1 = Path(r"D:\공통수학1_쎈")
 SSEN = Path(r"D:\중등부교재작업\중2학년2학기\쎈수학")
 BLACKLABEL = Path(r"D:\중등부교재작업\중2학년2학기\블랙라벨")
@@ -146,6 +147,14 @@ def main() -> None:
         ps_numbers = [1, 943, 1531]
         ps_images = [(number, read(PROB_STAT / "문제모음" / f"{number:04d}.png")) for number in ps_numbers]
         assert_pdf("synergy-probability-statistics", generate.create_pdf("테스트", "2학년", ps_images, {n: ps_answers[n] for n in ps_numbers}, "synergy-probability-statistics"), 3)
+
+        # 14. 고쟁이 공통수학1 (고등부): R2 answers.json 이 없는 것으로 흉내(data json 사본). 손풀이 QR 없음.
+        gj1_answers = generate.load_quick_answers("https://local", "secret", "bucket", "gojaengi-common-math-1")
+        if len(gj1_answers) != 895:
+            raise AssertionError(f"gojaengi-common-math-1: expected 895 answers, got {len(gj1_answers)}")
+        gj1_numbers = [1, 295, 895]
+        gj1_images = [(number, read(GOJAENGI_CM1 / "문제" / f"{number:04d}.png")) for number in gj1_numbers]
+        assert_pdf("gojaengi-common-math-1", generate.create_pdf("테스트", "1학년", gj1_images, {n: gj1_answers[n] for n in gj1_numbers}, "gojaengi-common-math-1"), 3)
 
     finally:
         generate.request_bytes = original_request

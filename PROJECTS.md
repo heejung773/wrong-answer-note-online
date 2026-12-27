@@ -20,9 +20,9 @@
 
 ---
 
-## 2. 지원 교재 구성 및 문항 현황 (총 15종: 고등부 8종 + 중등부 7종, 확률과 통계는 2026-11-27 로컬 준비·R2 올리기 전)
+## 2. 지원 교재 구성 및 문항 현황 (총 16종: 고등부 9종 + 중등부 7종, 확률과 통계는 2026-11-27 로컬 준비·R2 올리기 전)
 
-### A. 고등부 교재 (8종)
+### A. 고등부 교재 (9종)
 
 | 교재 ID | 교재명 | 과목 | 총 문항 수 | 문항 번호 체계 | 정답 소스 및 처리 방식 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -30,6 +30,7 @@
 | `ssen-common-math-1` | 쎈 공통수학1 | 공통수학1 | **927제** | 순차 번호 (`0040.png` ~ `1316.png`) | 순차 번호 직접 입력 (A단계 제외 B·C단계), 문제 시험지만 생성 (고1) |
 | `synergy-common-math-2`| 시너지 공통수학2 | 공통수학2 | **1,895제** | 순차 번호 (`0001.png` ~ `1895.png`) | 확인된 정답표: ① R2 `{교재}/answers.json`(테스트지만들기와 공유, 원본) → ② `data/synergy_common_math_{1,2}_answers_simple.json`(비상용 사본) → 빠른정답 PDF(1~8p) 파싱 (고1) |
 | `gojaengi-common-math-2`| 고쟁이 공통수학2 | 공통수학2 | **724제** | 순차 번호 (`1~724번` 전체) | 문제 시험지만 생성 (고1). 2026-12-10 전체 업로드 완료 사용자 확인에 따라 전체 번호 입력 허용 |
+| `gojaengi-common-math-1`| 고쟁이 공통수학1 | 공통수학1 | **895제** | 순차 번호 (`0001.png` ~ `0895.png`) | 확인된 정답표: ① R2 `{교재}/answers.json` → ② `data/gojaengi_common_math_1_answers.json`(비상용 사본). 정답 원본은 `D:\교재변형\작업\고쟁이공통수학1\answers.json`. 295번은 정답 2개(③, ④), 서술형 36개는 책 표시대로 "풀이 참조", 손풀이 QR 없음 (고1). 2026-12-27 로컬 준비, R2·배포 전 |
 | `synergy-algebra` | 시너지 대수 | 대수 | **1,968제** | 순차 번호 (`0001.png` ~ `1968.png`) | 빠른정답 이미지 Pillow 크롭 및 투명화 표 (고2) |
 | `synergy-calculus` | 시너지 미적분 | 미적분Ⅰ | **1,568제** | 순차 번호 (`0001.png` ~ `1568.png`) | 마플 빠른정답 PDF (1~7p) 실시간 파싱 + `data/answer_corrections.json` 정정 (고2) |
 | `olympus-calculus` | 올림포스 미적분Ⅰ | 미적분Ⅰ | **513제 (6개 단원)**| 대단원-유형-문항번호 계층형 | EBS 해설 PDF 실시간 파싱 (고2) |
@@ -123,6 +124,8 @@
    - 로컬 디렉터리에 해당 교재 이미지가 존재할 경우 디스크에서 즉시 로드하여 처리 속도 극대화.
 2. **Cloudflare R2 비공개 저장소 (`textbook-problems` 버킷, 기존 객체 경로 유지)**:
    - 시너지 / 고쟁이 / 쎈 공통수학1: `<교재id>/<num:04d>.png` (예: `synergy-algebra/0001.png`, `ssen-common-math-1/0040.png`)
+   - 고쟁이 공통수학1(2026-12-27 준비): 자료 `D:\교재변형\작업\고쟁이공통수학1`(읽기만). `python scripts/upload_gojaengi_common_math_1.py` 하나로 미리보기 → `--go`(문제·해설 `solutions/`·정답 1,791개, 이미 있는 키가 있으면 멈춤, 올린 뒤 크기·MD5 대조) → `--rollback`. 정답만 바뀌면 `--sync-answers`(사본 맞춤, 커밋) → `--answers-only` → `--answers-only --go`.
+   - 정답표의 긴 글자: 칸을 넘칠 때만 12pt→8.5pt→7pt 두 줄→5.5pt 로 줄인다(전 교재, `split_long_answer`).
    - 시너지 확률과 통계(2026-11-27 준비): 원본 `D:\시너지_확률과통계\문제모음`(읽기만) → `python scripts/prepare_synergy_probability_statistics.py` 가 올릴 사본(바깥 여백·꼬리말 4개 정리, 폭 997px 이하 36개는 오른쪽 종이색 여백으로 폭 1084px — 좁은 그림이 PDF 에서 크게 찍히지 않게)과 manifest 를 `tmp/` 에 만들고, `python scripts/upload_textbook_images_to_r2.py --manifest tmp/synergy-probability-statistics-upload-manifest.json` 이 R2 로 올린다(기본 미리보기, `--check-remote` 읽기만, `--apply` 올리고 다시 받아 SHA256 비교, 있는 키는 `--overwrite` 없이는 안 덮음).
    - 올림포스 미적분: `olympus-calculus/unit-<단원번호>/<유형id>/<num:04d>.png` (예: `unit-5/standard/0001.png`)
    - 중등부 교재: 기존 영문 ASCII 슬러그 매핑 유지 (`ch01/sub01/concept/0001.png`).

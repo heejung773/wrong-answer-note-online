@@ -1257,3 +1257,13 @@
 - R2 두 키만 바꿈: `synergy-common-math-1/0248.png`, `solutions/synergy-common-math-1/0248.png`(크기 같음, 다시 받아 바이트 확인). 로컬 원본 두 장도 바꿈. 옛 그림은 `D:\공퉁수학1_시너지\다시자르기_1128\고침안_0248_1226\` 의 원본_·R2원본_ 네 파일.
 - 정답: `data/answer_corrections.json` 248 (6→1)과 data json 사본. R2 `answers.json` 은 허락 범위 밖이라 6 그대로 두고, 읽을 때 정정 목록으로 바로잡게 함(`api/generate.py`). 오답노트·테스트지만들기 같은 내용.
 - 확인: 시험 통과, R2 를 읽어 247·248·249 PDF 를 만들어 문제 x²-x-2, 정답 1, 249 는 54 그대로 봄.
+
+## 2026-12-27 고쟁이 공통수학1(895문항) 교재 추가 준비 (선생님 허락, 가지 feat/gojaengi-cm1-1227, 로컬 커밋까지)
+
+- 요청: 메타 없이 오답노트·테스트지부터 연다. R2 올리기와 push 는 강비가 따로 말할 때.
+- 등록: `api/generate.py`(TEXTBOOKS·VERIFIED_ANSWER_FILES·1~895 검사), `app/page.tsx`, `lib/textbook-catalog.ts`, `lib/wrong-record-list.ts`, `lib/wrong-records.ts`(단원 범위 10개), `data/gojaengi_common_math_1_answers.json`, `scripts/verify_online_textbooks.py`.
+- 정답 원본은 교재변형 `answers.json`. 따로 해설 PDF 그림과 895개를 견주어 값이 모두 같음(적는 꼴만 다른 5개는 원본 꼴을 씀).
+- 정답표 흠 고침: 49문항부터(4칸) 532번이 "…"로 잘리던 것, 시너지 공수1 270·378·공수2 506 이 3~4칸 표에서 번호와 겹치던 것. ⑴⑵ 는 Edge 에서 정상으로 찍혀 그대로 둠.
+- 올리기 도구 `scripts/upload_gojaengi_common_math_1.py`(미리보기·--go·--resume·--answers-only·--sync-answers·--rollback). 가짜 저장소 시험 통과, 진짜 R2 는 읽기만: 올릴 것 1,791개 250,323,330 바이트, 이미 있는 키 0개.
+- 확인: `scripts/test_gojaengi_common_math_1.py` 9개, 정답 정정 19개, 손풀이 7개, 전 교재 표본 PDF, 오답추적 시험, tsc·lint·`next build --webpack` 통과. 기존 교재 정답표 484장을 고치기 전과 화소로 견주어 위 세 문항과 고쟁이 공수2 긴 답의 줄 나누는 자리만 바뀜. 가짜 DB 로컬 화면에서 교재 고르기~미리보기 확인.
+- 남은 일: R2 올리기, push, 운영에서 PDF 한 번 확인. "풀이 참조" 36개를 값으로 바꿀지는 선생님 결정.

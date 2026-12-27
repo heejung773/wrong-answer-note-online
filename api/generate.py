@@ -15,7 +15,7 @@ import zipfile
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from storage_backend import fetch_r2_object, upload_r2_temporary, uses_r2
 from solution_links import SOLUTION_SOURCES, fetch_solution_links
@@ -108,6 +108,11 @@ TEXTBOOKS = {
     "olympus-calculus": {
         "title": "올림포스 미적분Ⅰ",
         "answer_source": "출처: EBS 올림포스 유형편 미적분Ⅰ (22개정) - 해설",
+    },
+    "gojaengi-common-math-1": {
+        "title": "고쟁이 공통수학1",
+        "minimum_answers": 895,
+        "answer_source": "출처: 유형내신 고쟁이 공통수학1 정답과 풀이",
     },
     "gojaengi-common-math-2": {
         "title": "고쟁이 공통수학2",
@@ -454,10 +459,17 @@ VERIFIED_ANSWER_FILES: dict[str, list[Path]] = {
     "synergy-probability-statistics": [
         _PROJECT_ROOT / "data" / "synergy_probability_statistics_answers_simple.json",
     ],
+    "gojaengi-common-math-1": [
+        _PROJECT_ROOT / "data" / "gojaengi_common_math_1_answers.json",
+    ],
     "gojaengi-common-math-2": [
         _PROJECT_ROOT / "data" / "gojaengi_common_math_2_answers.json",
     ],
 }
+
+
+# 고쟁이 정답표는 1번~끝 번호가 모두 있어야 한다.
+GOJAENGI_LAST_NUMBER = {"gojaengi-common-math-1": 895, "gojaengi-common-math-2": 724}
 
 
 def parse_answer_json(raw: bytes, textbook: str) -> dict[int, str]:
@@ -468,10 +480,9 @@ def parse_answer_json(raw: bytes, textbook: str) -> dict[int, str]:
     answers = {int(key): str(value) for key, value in data.items()}
     if len(answers) < TEXTBOOKS[textbook].get("minimum_answers", 1):
         raise ValueError(f"answers.json has only {len(answers)} answers")
-    if textbook == "gojaengi-common-math-2" and (
-        set(answers) != set(range(1, 725)) or any(not answer.strip() for answer in answers.values())
-    ):
-        raise ValueError("고쟁이 정답표는 1~724번 정답을 모두 포함해야 합니다.")
+    last = GOJAENGI_LAST_NUMBER.get(textbook)
+    if last and (set(answers) != set(range(1, last + 1)) or any(not answer.strip() for answer in answers.values())):
+        raise ValueError(f"고쟁이 정답표는 1~{last}번 정답을 모두 포함해야 합니다.")
     return answers
 
 
@@ -1133,6 +1144,22 @@ def wrap_note_lines(c: canvas.Canvas, notes: list[str], max_width: float) -> lis
     return lines
 
 
+def split_long_answer(text: str, fits: Callable[[str], bool]) -> list[str]:
+    """긴 정답을 칸에 들어가는 줄로 나눈다. 두 줄이면 되면 소문항(⑵⑶)·"또는" 앞, 다음은 괄호 밖 쉼표 뒤에서('(0, -1)' 이 쪼개지지 않게), 아니면 글자 단위로."""
+    spaces = [i for i, ch in enumerate(text[:-1]) if ch == " "]
+    parts = [i for i in spaces if text[i + 1] in "⑵⑶⑷⑸" or text.startswith("또는", i + 1)]
+    commas = [i for i in spaces if text[i - 1] == "," and text[:i].count("(") == text[:i].count(")")]
+    for spot in parts[::-1] + commas[::-1]:
+        if fits(text[:spot]) and fits(text[spot + 1:]):
+            return [text[:spot], text[spot + 1:]]
+    lines = [""]
+    for ch in text:
+        if not fits(lines[-1] + ch):
+            lines.append("")
+        lines[-1] += ch
+    return lines
+
+
 def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, Any], page_number: int, page_width: float, page_height: float, textbook: str, academy_name: str = "다산미래학원", labels: dict[int, str] | None = None, answer_source: str | None = None) -> None:
     left = PRINT_SIDE_MARGIN
     right = page_width - PRINT_SIDE_MARGIN
@@ -1175,8 +1202,8 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
         c.drawString(x + 3 * mm, y + (row_height - 12) / 2 + 1, number_text)
 
         ans_val = answers.get(number)
-        if isinstance(ans_val, str) and (labels or textbook == "gojaengi-common-math-2"):
-            # 내신 정답은 길 수 있어 번호 글자와 겹치지 않게 줄인다
+        if isinstance(ans_val, str):
+            # 긴 정답(내신·고쟁이, 시너지 공수1 270번 등)은 번호 글자와 겹치지 않게 줄인다. 들어가면 12pt 그대로
             font = "HYSMyeongJo-Medium"
             room = column_width - 9 * mm - c.stringWidth(number_text, font, 12)
             size = 12.0
@@ -1186,13 +1213,12 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
                 c.setFont(font, size)
                 c.drawRightString(x + column_width - 3 * mm, y + (row_height - size) / 2 + 1, ans_val)
             else:
-                # 서술형처럼 긴 정답: 7pt 로 칸 안에서 두 줄까지, 넘치면 끝을 … 로
+                # 서술형처럼 긴 정답: 7pt 로 칸 안에서 두 줄까지, 넘치면 5.5pt 까지 줄이고 그래도 넘치면 끝을 … 로
                 size = 7.0
-                lines = [""]
-                for ch in ans_val:
-                    if c.stringWidth(lines[-1] + ch, font, size) > room:
-                        lines.append("")
-                    lines[-1] += ch
+                lines = split_long_answer(ans_val, lambda text: c.stringWidth(text, font, size) <= room)
+                while len(lines) > 2 and size > 5.5:
+                    size -= 0.5
+                    lines = split_long_answer(ans_val, lambda text: c.stringWidth(text, font, size) <= room)
                 if len(lines) > 2:
                     lines = lines[:2]
                     while c.stringWidth(lines[1] + "…", font, size) > room:
@@ -1202,8 +1228,6 @@ def draw_answer_page(c: canvas.Canvas, numbers: list[int], answers: dict[int, An
                 top = y + row_height / 2 + (len(lines) - 1) * size * 0.6 - size * 0.35
                 for line_index, line in enumerate(lines):
                     c.drawRightString(x + column_width - 3 * mm, top - line_index * size * 1.2, line.strip())
-        elif isinstance(ans_val, str):
-            c.drawRightString(x + column_width - 3 * mm, y + (row_height - 12) / 2 + 1, ans_val)
         elif ans_val:
             reader = ImageReader(BytesIO(ans_val))
             iw, ih = reader.getSize()

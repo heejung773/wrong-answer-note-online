@@ -9,6 +9,7 @@ import { sanitizePdfOptions, type PdfOptions } from './pdf-options';
 export const TEXTBOOK_NAMES: Record<string, string> = {
   'synergy-common-math-1': '시너지 공통수학1',
   'ssen-common-math-1': '쎈 공통수학1',
+  'gojaengi-common-math-1': '고쟁이 공통수학1',
   'synergy-common-math-2': '시너지 공통수학2',
   'gojaengi-common-math-2': '고쟁이 공통수학2',
   'synergy-algebra': '시너지 대수',
