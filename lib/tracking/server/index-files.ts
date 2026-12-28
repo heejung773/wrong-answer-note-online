@@ -2,14 +2,14 @@
  * 문항 색인(정답 포함)을 서버에서만 읽는다. 저장소가 공개라 색인은 git 에 넣지 않는다.
  *   1) 이 컴퓨터의 data/tracking/<과목>.json (scripts/tracking_index.mjs 가 만듦)
  *   2) 없으면 비공개 R2 의 tracking/index/<과목>.json (scripts/upload_tracking_index.py 가 올림)
- * 내신·고3 모의고사는 시험마다 묶은 exams-naesin.json, exams-mock.json (R2 는 tracking/index/ 같은 자리)
+ * 내신·모의고사는 시험마다 묶은 exams-naesin.json, exams-mock.json (R2 는 tracking/index/ 같은 자리)
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BOOKS, lastNumbers, MORE_BOOKS, type MoreBook } from '../books.ts';
 import { numberKey, type IndexFile } from '../catalog.ts';
-import { CHOICES, examBase, parseExam, type ExamKind, type ExamsFile } from '../exams.ts';
+import { examBase, needsChoice, parseExam, type ExamKind, type ExamsFile } from '../exams.ts';
 import { signedGet } from './r2.ts';
 
 /** text = 화면에 주는 글 */
@@ -87,7 +87,7 @@ export const loadExams = (kind: ExamKind): Promise<LoadedExams> => remember(`exa
 export async function numbersOf(textbook: string): Promise<ReadonlySet<number> | undefined> {
   const exam = parseExam(textbook);
   if (!exam) { const numbers = (await loadIndex(textbook))?.numbers; return numbers?.size ? numbers : undefined; }
-  if (exam.kind === 'mock' && !CHOICES.some((c) => c === exam.choice)) return undefined; // 선택과목까지 정해야 저장한다
+  if (needsChoice(textbook) && !exam.choice) return undefined; // 선택과목까지 정해야 저장한다
   const keys = (await loadExams(exam.kind)).images.get(examBase(textbook))?.keys();
   return keys && new Set([...keys].map(Number));
 }

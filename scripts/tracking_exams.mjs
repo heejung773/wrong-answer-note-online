@@ -1,5 +1,5 @@
 /**
- * 내신 기출·고3 모의고사 색인 만들기(tracking_index.mjs 가 부른다) → data/tracking/exams-naesin.json, exams-mock.json
+ * 내신 기출·모의고사(고1~고3) 색인 만들기(tracking_index.mjs 가 부른다) → data/tracking/exams-naesin.json, exams-mock.json
  * 약점추적 색인에 이미 있는 내신·모의고사 문항을 시험마다 묶고, 세 가지를 더한다. 원본은 모두 읽기만 한다.
  *   그림: 트윈(문항 → R2 naesin/twin/…)과 모의고사(R2 mock/…)의 파일 이름. R2 에 없는 시험은 문제 글을 대신 넣는다.
  *   같은 문제: 메타통일이 찾아 둔 짝(전체짝.csv). 글로만 찾은 짝은 그림이 없고 숫자까지 같은 것만 쓴다(숫자나 그래프만 다른 문제가 섞여 있음).
@@ -15,9 +15,9 @@ const EXAM_MONTH = { 수능: '11' };
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const pad = (n, size) => String(n).padStart(size, '0');
-/** 시험 문항ID → [자료, 시험, 번호]. 고3_2026-09_모평-공통-12 → mock, 다산고2_2026_1학기중간-13 → naesin */
+/** 시험 문항ID → [자료, 시험, 번호]. 고3_2026-09_모평-공통-12, 고1_2026-06_학평-07 → mock, 다산고2_2026_1학기중간-13 → naesin */
 function splitId(id) {
-  const mock = id.match(/^(고3_\d{4}-\d{2}_[^-]+)-(?:공통|확통)-(\d+)$/);
+  const mock = id.match(/^(고3_\d{4}-\d{2}_[^-]+(?=-(?:공통|확통)-)|고[12]_\d{4}-\d{2}_[^-]+)-(?:공통-|확통-)?(\d+)$/);
   if (mock) return ['mock', mock[1], Number(mock[2])];
   const naesin = id.match(/^(.+[123]_\d{4}_[12]학기(?:중간|기말)(?:_.+)?)-(\d+)$/);
   return naesin ? ['naesin', naesin[1], Number(naesin[2])] : null;
@@ -43,7 +43,7 @@ function sameProblems(books, indexes, keyOf) {
   for (const book of books) {
     const root = path.join(UNIFIED, book.subject);
     const metaOf = (id) => {
-      const kind = id.startsWith('시너지') ? '시너지' : id.startsWith('고3_') ? '모의고사' : '내신';
+      const kind = id.startsWith('시너지') ? '시너지' : /^고[123]_/.test(id) ? '모의고사' : '내신';
       return readJson(path.join(root, kind, `${id}.json`));
     };
     const file = path.join(PAIRS, `${book.subject}_같은문제`, '전체짝.csv');
@@ -63,10 +63,10 @@ function sameProblems(books, indexes, keyOf) {
     const dir = path.join(UNSELECTED, book.subject);
     for (const name of readdirSync(dir).filter((n) => !n.startsWith('_') && n.normalize('NFC').endsWith('.json'))) {
       const m = readJson(path.join(dir, name)), from = String(m['원래시험'] ?? '');
-      const hit = from.match(/^(\d{4})(학년도|년)\s*(?:(\d{2})월\s*)?(?:고3\s*)?(수능|모의평가|학력평가)\S*\s+(\d+)번$/);
-      if (!hit || (hit[4] === '학력평가' && !from.includes('고3'))) continue;
-      const kind = { 수능: '수능', 모의평가: '모평', 학력평가: '학평' }[hit[4]], no = Number(hit[5]);
-      const id = `고3_${Number(hit[1]) - (hit[2] === '학년도' ? 1 : 0)}-${hit[3] ?? EXAM_MONTH[kind]}_${kind}-${no > 22 ? '확통' : '공통'}-${pad(no, 2)}`;
+      const hit = from.match(/^(\d{4})(학년도|년)\s*(?:(\d{2})월\s*)?(?:(고[123])\s*)?(수능|모의평가|학력평가)\S*\s+(\d+)번$/);
+      if (!hit || (hit[5] === '학력평가' && !hit[4])) continue;
+      const kind = { 수능: '수능', 모의평가: '모평', 학력평가: '학평' }[hit[5]], no = Number(hit[6]), grade = hit[4] ?? '고3';
+      const id = `${grade}_${Number(hit[1]) - (hit[2] === '학년도' ? 1 : 0)}-${hit[3] ?? EXAM_MONTH[kind]}_${kind}-${grade !== '고3' ? '' : no > 22 ? '확통-' : '공통-'}${pad(no, 2)}`;
       const mine = `${pad(m['번호'], 4)}`;
       if (answers.has(id) && answers.get(id) === answers.get(mine)) links.push([`${book.textbook}/${mine}`, keyOf(id)]);
     }

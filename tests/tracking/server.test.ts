@@ -60,8 +60,9 @@ test('내신·모의고사: 표는 그대로, 시험 이름으로 저장하고 �
   const good = await save('naesin/동화고2_2026_1학기중간', [1, 2, 3], [3]);
   assert.deepEqual([good.status, good.view.sessions[0].textbook, good.view.sessions[0].wrong], [200, 'naesin/동화고2_2026_1학기중간', [3]]);
   assert.equal((await save('mock/고3_2026-09_모평/기하', [1, 30], [30])).status, 200);
-  for (const [name, n] of [['naesin/없는고1_2026_1학기중간', 1], ['naesin/동화고2_2026_1학기중간', 99], ['mock/고3_2026-09_모평', 1], ['mock/고3_2026-09_모평/국어', 1], ['naesin', 1], ['mock', 1]] as const) assert.equal((await save(name, [n], [])).status, 409, `${name} ${n}`);
-  assert.equal((await view(student)).sessions.length, 2);
+  assert.equal((await save('mock/고1_2022-06_학평', [1, 30], [30])).status, 200);
+  for (const [name, n] of [['mock/고1_2022-06_학평/확통', 1], ['mock/고1_2026-03_학평', 1], ['naesin/없는고1_2026_1학기중간', 1], ['naesin/동화고2_2026_1학기중간', 99], ['mock/고3_2026-09_모평', 1], ['mock/고3_2026-09_모평/국어', 1], ['naesin', 1], ['mock', 1]] as const) assert.equal((await save(name, [n], [])).status, 409, `${name} ${n}`);
+  assert.equal((await view(student)).sessions.length, 3);
 });
 
 test('시험 색인은 문제 글과 함께 주지 않고, 시험 문항은 그림 주소나 문제 글로', { skip }, async () => {
@@ -72,6 +73,7 @@ test('시험 색인은 문제 글과 함께 주지 않고, 시험 문항은 그�
   assert.match((await get('naesin/동화고2_2026_1학기중간', '0007')).url!, /\/textbook-problems\/naesin\/twin\/donghwa2-2026-1mid\/q07\.png\?/);
   assert.match((await get('mock/고3_2026-09_모평', '0012')).url!, /\/mock\/g3_2026-09_mo\/common_12\.png\?/);
   assert.match((await get('mock/고3_2026-09_모평', '0025')).url!, /stat_25\.png\?/);
+  assert.match((await get('mock/고1_2022-06_학평', '0028')).url!, /\/mock\/g1_2022-06_hp\/common_28\.png\?/);
   const bare = file.exams.find((e) => !e.image);
   if (bare) assert.ok((await get(`naesin/${bare.id}`, '0001')).text!.length > 10);
   assert.equal((await get('naesin/동화고2_2026_1학기중간', '0099')).status, 404);

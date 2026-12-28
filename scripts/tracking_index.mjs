@@ -1,7 +1,7 @@
 /**
  * 오답추적 문항 색인 가져오기. 메타나 처방이 바뀌면 이것 하나만 다시 돌린다:  npm run tracking:index
  * 약점추적의 색인 만들기(D:\약점추적\scripts\build-index.mjs)를 임시 자리에 돌린 뒤, 시너지와 고쟁이 문항만 남겨 data/tracking/ 에 둔다.
- * 내신·고3 모의고사는 시험마다 묶어 exams-naesin.json, exams-mock.json 에 따로 둔다(시너지 파일 다섯 개의 모양은 그대로).
+ * 내신·모의고사는 시험마다 묶어 exams-naesin.json, exams-mock.json 에 따로 둔다(시너지 파일 다섯 개의 모양은 그대로).
  * 과목 다섯 개만 새로 만들기(시험 두 개는 있던 것 그대로):  npm run tracking:index -- --books
  * data/tracking/ 은 정답이 들어 있어 git 에 넣지 않는다(저장소가 공개). 운영은 비공개 R2 에서 읽는다 → scripts/upload_tracking_index.py
  */

@@ -28,7 +28,7 @@ const NAESIN = 'naesin/가상고2_2026_1학기중간', all = [1, 2, 3, 4, 5, 6, 
 
 test('시험 이름은 id 만으로 짧게, 모르는 이름은 받지 않는다', () => {
   assert.equal(problemName({ textbook: 'naesin/동화고2_2026_1학기중간', number: 7 }), '동화고2 2026 1중간 7번');
-  assert.equal(problemName({ textbook: 'mock/고3_2026-09_모평', number: 12 }), '2026 9월 모평 12번');
+  assert.equal(problemName({ textbook: 'mock/고3_2026-09_모평', number: 12 }), '고3 2026 9월 모평 12번');
   assert.equal(keyName('synergy-algebra/0328'), '대수 328번');
   assert.equal(examName('naesin/다산고2_2026_2학기기말_보충학습지')?.short, '다산고2 2026 2기말 보충학습지');
   assert.deepEqual(['synergy-algebra', NAESIN, 'mock', 'mockery/x'].map(kindOf), ['synergy', 'naesin', 'mock', 'synergy']);
@@ -83,6 +83,15 @@ test('모의고사 23~30번: 확통만 세고, 미적분·기하는 기록만 �
   assert.equal(twice[0], twice[2]); assert.notEqual(twice[1], twice[3]);
   const store = { sessions: [session(of('확통'), '2027-04-20', whole)] } as unknown as Store;
   assert.deepEqual(sameDayOverlap(store, session(of('기하'), '2027-04-20', [1, 2])), [1, 2], '선택과목만 바꿔 두 번 넣는 것도 알아챈다');
+});
+
+test('고1·고2 학평: 선택과목 없이 30번까지 그 문항의 과목에 세고, 이름에 학년이 들어간다', () => {
+  const set = openExams(file('mock', '고1_2026-06_학평', Array.from({ length: 30 }, (_, i) => [i + 1, i < 25 ? 0 : 1, i < 25 ? 0 : 1, i < 25 ? 0 : 1, 1, '', '', '', '']))), id = 'mock/고1_2026-06_학평';
+  assert.deepEqual([[...set.exams.keys()], set.exams.get(id)!.untyped, set.exams.get(id)!.subjects.map((s) => s.count)], [[id], [], [25, 5]]);
+  const whole = Array.from({ length: 30 }, (_, i) => i + 1);
+  assert.deepEqual([algebra, calculus].map((x) => judge(withExams(x, [set]), eventsOf([session(id, '2026-06-05', whole, [1, 28])]))).map((j) => [j.attempts, j.wrong]), [[25, 1], [5, 1]]);
+  const title = examName(id)!; assert.deepEqual([title.grade, title.year, title.when, title.name], ['고1', 2026, '6월 학평', '2026년 6월 고1 학평']);
+  assert.equal(problemName({ textbook: id, number: 28 }), '고1 2026 6월 학평 28번'); assert.equal(parseExam(`${id}/확통`), null, '선택과목은 고3만');
 });
 
 test('시험에 없는 번호는 시험이라고 말한다', () => {

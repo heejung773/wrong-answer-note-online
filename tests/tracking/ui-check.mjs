@@ -274,14 +274,14 @@ try {
   assert.equal(await js('document.querySelector("input[name=solved]").value'), '1-20');
   await click('가상 하나', 'fieldset .chip'); await has('기록이 이미 있습니다');
   ok('내신: 자료 → 학교 → 시험이면 번호가 모두 채워지고, 다음 학생은 학생만 누르면 됨. 시너지만 볼 때는 시험 자료를 받지 않음');
-  await click('고3 모의고사', '.chip'); await has('연도와 회차'); await click('2026년', '.chip'); await click('9월 모평', '.chip');
+  await click('모의고사', '[aria-label="자료"] .chip'); await has('연도와 회차'); await click('고3', '[aria-label="시험 학년"] .chip'); await click('2026년', '.chip'); await click('9월 모평', '.chip');
   await has('선택과목'); assert.equal(await js('!!document.getElementById("save")'), false);
   await click('미적분', '[aria-label="선택과목"] .chip'); await has('23-30번은 유형 자료가 없어'); await setDate('2027-05-10');
   await type('input[name=wrong]', '12, 22, 28'); await both('18_모의번호');
-  await click('2026 9월 모평 저장'); await has('방금 저장한 기록');
+  await click('고3 2026 9월 모평 저장'); await has('방금 저장한 기록');
   assert.equal(records().at(-1).textbook, 'mock/고3_2026-09_모평/미적분');
-  await click('6월 모평', '[aria-label="2026년 회차"] .chip'); await has('2026 6월 모평 번호 넣기'); // 선택과목을 다시 묻지 않는다
-  await click('고치기', 'tbody tr button'); await has('2026 9월 모평 기록 고치기');
+  await click('6월 모평', '[aria-label="2026년 회차"] .chip'); await has('고3 2026 6월 모평 번호 넣기'); // 선택과목을 다시 묻지 않는다
+  await click('고치기', 'tbody tr button'); await has('고3 2026 9월 모평 기록 고치기');
   assert.equal(await js('document.querySelector("input[name=wrong]").value'), '12, 22, 28');
   await type('input[name=wrong]', '12, 22'); await click('고친 대로 저장'); await has('방금 저장한 기록');
   assert.deepEqual(records().find((r) => r.textbook.startsWith('mock/')).wrong, [12, 22]);
@@ -326,6 +326,33 @@ try {
   await cdp('Network.setBlockedURLs', { urls: [] }); errors.length = 0; // 일부러 끊은 것
   await click('내신', '.chip'); await has('요즘 넣은 시험');
   ok('시험 자료를 못 받아도 시너지 기록·약점은 그대로 쓰고, 까닭을 적음');
+
+  // 고1·고2 모의고사: 학년 → 연도 → 회차, 선택과목 없음, 한 번 넣으면 과목마다 나뉘고 학년마다 켜고 끔
+  await tab('students', '가상 하나'); await type('input[aria-label="새 학생 이름"]', '가상 셋'); await click('고2에 넣기'); await has('가상 셋', 'main table');
+  await tab('record', '무엇을 풀었나요'); await click('가상 셋', 'fieldset .chip'); await has('아직 저장한 기록이 없습니다');
+  const mockOf = async (grade, month, date, wrong) => {
+    await click('모의고사', '[aria-label="자료"] .chip'); await click(grade, '[aria-label="시험 학년"] .chip'); await click('2025년', '[aria-label="연도"] .chip'); await click(`${month}월 학평`, '[aria-label="2025년 회차"] .chip');
+    await has(`${grade} 2025 ${month}월 학평 번호 넣기`); assert.equal(await js('!!document.querySelector("[aria-label=선택과목]")'), false); assert.equal(await js('document.querySelector("input[name=solved]").value'), '1-30');
+    await setDate(date); await type('input[name=wrong]', wrong); if (grade === '고1') await both('27_고1모의번호');
+    await click(`${grade} 2025 ${month}월 학평 저장`); await has('방금 저장한 기록'); assert.equal(records().at(-1).textbook, `mock/${grade}_2025-0${month}_학평`);
+  };
+  await mockOf('고1', 9, '2027-05-02', '3, 28'); await mockOf('고2', 3, '2027-05-03', '5, 27');
+  const mockFile = JSON.parse(readFileSync('data/tracking/exams-mock.json', 'utf8')), tally = (grade, subject) => mockFile.exams.find((e) => e.id === `${grade}_2025-0${grade === '고1' ? 9 : 3}_학평`).problems.filter((p) => p[2] >= 0 && mockFile.subjects[p[1]] === subject).length;
+  await tab('weak', '셀 자료'); const seen = [];
+  for (const [name, id] of [['공통수학1', 'synergy-common-math-1'], ['공통수학2', 'synergy-common-math-2'], ['대수', 'synergy-algebra'], ['미적분Ⅰ', 'synergy-calculus']]) {
+    const want = [tally('고1', id), tally('고2', id)]; if (!want[0] && !want[1]) continue;
+    await click(name, '[aria-label="볼 과목"] .chip'); await until(`${name} 수`, async () => Number((await text('.tiles')).match(/(\d+)\s*푼 문항/)?.[1]) === want[0] + want[1]);
+    const chips = await js('[...document.querySelectorAll("[aria-label=\\"셀 자료\\"] .chip")].map((e) => e.innerText.trim())');
+    for (const [i, grade] of ['고1', '고2'].entries()) assert.equal(chips.some((c) => c.includes(`${grade} 모의고사`)), want[i] > 0 && chips.length > 0, `${name} ${chips}`);
+    assert.ok(!chips.some((c) => c.includes('고3'))); seen.push(`${name} ${want.join('+')}`);
+    if (want[0] && want[1]) {
+      const turn = (g) => click(`${g} 모의고사`, '[aria-label="셀 자료"] .chip'), now = async () => Number((await text('.tiles')).match(/(\d+)\s*푼 문항/)[1]);
+      await turn('고1'); await has('고1 모의고사 기록은 꺼져 있어'); assert.equal(await now(), want[1]); await both('28_학년끄기');
+      await turn('고1'); await turn('고2'); assert.equal(await now(), want[0]); await turn('고2'); assert.equal(await now(), want[0] + want[1]);
+    }
+  }
+  await click('', '#redo-exams .item'); await until('고1·고2 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()')); await click('닫기');
+  ok(`고1·고2 모의고사: 학년 → 연도 → 회차, 과목마다 나뉨(고1+고2: ${seen.join(', ')}), 학년마다 켜고 끄기, 그림`);
 
   // ── 고쟁이 ──
   await tab('students', '가상 하나'); await type('input[aria-label="새 학생 이름"]', '가상 둘'); await click('고2에 넣기'); await has('가상 둘', 'main table');

@@ -62,7 +62,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="실제로 R2 에 올린다(기본은 미리보기)")
-    parser.add_argument("--only", choices=("synergy", "exams", *FILES), help="시너지 다섯, 시험 두 개, 또는 과목 하나만")
+    parser.add_argument("--only", choices=("synergy", "exams", *FILES, *EXAMS), help="시너지 다섯, 시험 두 개, 또는 파일 하나만")
     parser.add_argument("--live", type=Path, help="지금 R2 에 있는 일곱 개를 이 폴더에 받아 두고 새 것과 견준다(읽기만)")
     args = parser.parse_args()
     plan = []
@@ -74,7 +74,7 @@ def main() -> None:
         key = f"tracking/index/{name}.json"
         plan.append((key, raw))
         print(f"{key}: {len(index['problems'])}문항, {len(raw):,} 바이트, 만든 때 {index['builtAt']}")
-    for name, least in EXAMS.items() if args.only in (None, "exams") else ():
+    for name, least in ((n, x) for n, x in EXAMS.items() if args.only in (None, "exams", n)):
         raw = (ROOT / "data" / "tracking" / f"{name}.json").read_bytes()
         index = json.loads(raw)
         if len(index["exams"]) < least or name != f"exams-{index['kind']}":

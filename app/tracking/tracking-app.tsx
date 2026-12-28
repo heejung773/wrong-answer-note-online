@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS } from '@/lib/tracking/books';
-import { EXAM_KINDS, examBase, isExam, KIND_NAME, kindOf, linkSame, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
+import { EXAM_KINDS, examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
@@ -31,15 +31,15 @@ function settle(want: Partial<View> & { mode: Mode }, store: StoreView): View {
   const keep = current && periodsOf(all, current).some((p) => samePeriod(p, period));
   return { mode: want.mode, year, grade, studentId: keep ? current.id : studentsIn(all, period)[0]?.id, textbook: want.textbook ?? BOOKS[0].textbook };
 }
-/** 이 학생의 모의고사 선택과목(마지막에 넣은 것). 넣은 적이 없으면 모른다 */
+/** 이 학생의 고3 모의고사 선택과목(마지막에 넣은 것). 넣은 적이 없으면 모른다 */
 export const choiceOf = (store: StoreView, studentId?: string) =>
-  studentId ? parseExam(textbooksOf(sessionsFor(store as unknown as Store, studentId)).find((t) => kindOf(t) === 'mock') ?? '')?.choice : undefined;
+  studentId ? textbooksOf(sessionsFor(store as unknown as Store, studentId)).map((t) => parseExam(t)?.choice).find(Boolean) : undefined;
 
 /** 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로. 시험을 넣던 중이면 그 시험 그대로(한 반이 같은 시험을 본다), 선택과목만 그 학생 것으로 */
 function lastBook(view: View, store: StoreView, exams: Exams, books: Books): View {
   const kind = kindOf(view.textbook);
   if (isExam(kind)) {
-    const base = examBase(view.textbook), choice = kind === 'mock' && parseExam(base) ? choiceOf(store, view.studentId) : undefined;
+    const base = examBase(view.textbook), choice = needsChoice(base) ? choiceOf(store, view.studentId) : undefined;
     return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
   }
   const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => !isExam(kindOf(t)));

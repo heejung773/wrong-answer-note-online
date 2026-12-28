@@ -10,7 +10,7 @@ import { formatNumbers } from '@/lib/tracking/numbers';
 import { pickSet, practiceFor, redoList } from '@/lib/tracking/recommend';
 import { eventsOf, fullName, periodsOf, samePeriod, type Event, type Result } from '@/lib/tracking/records';
 import { DIFFICULTIES, SETTINGS } from '@/lib/tracking/settings';
-import { counted, drawFrom, FROM_NAME, inSubject, kindsIn, type From } from '@/lib/tracking/use';
+import { counted, drawFrom, FROM_NAME, inSubject, PART_NAME, partOf, partsIn, type From, type Part } from '@/lib/tracking/use';
 import { call, light, type Books } from './client';
 import { Badge, Card, Chip, MARK, MathText, PrescriptionBody, shortDate, StepChart, Tile, Toggle } from './parts';
 import { Chooser, CopyButton, NoteButtons, RetryToggle, useTracking } from './tracking-app';
@@ -41,8 +41,8 @@ function Weak() {
   // 고르지 않았으면 한 과목만 푼 학생은 그 과목, 여러 과목이면 전체
   const scope = picked === 'all' || (picked && list.includes(picked)) ? picked : list.length > 1 ? 'all' : list[0];
   const subject = scope && scope !== 'all' ? books.get(scope)!.catalog : undefined;
-  const kinds = subject ? kindsIn(subject, whole) : (Object.keys(KIND_NAME) as Kind[]).filter((k) => sessions.some((s) => kindOf(s.textbook) === k));
-  const off = kinds.filter((k) => use.off.includes(k));
+  const parts = subject ? partsIn(subject, whole) : (Object.keys(PART_NAME) as Part[]).filter((k) => sessions.some((s) => partOf(s.textbook) === k));
+  const off = parts.filter((k) => use.off.includes(k));
   const pick = (t: string) => { setPicked(t); scrollTo(0, 0); };
   const { subjectOf } = useTracking();
   const periods = student ? periodsOf(light(store), student) : [];
@@ -52,9 +52,9 @@ function Weak() {
       <Chooser />
       {student && periods.length > 1 && <div><p className="muted under">{fullName(student)} 학년별 기록 (서로 섞이지 않습니다)</p><div className="row">{periods.map((p) => <Chip key={`${p.schoolYear}${p.grade}`} on={samePeriod(p, period)} onClick={() => move({ year: p.schoolYear, grade: p.grade })}>{p.schoolYear} {p.grade}</Chip>)}</div></div>}
       {student && list.length > 1 && <fieldset className="row" aria-label="볼 과목">{['all', ...list].map((t) => <Chip key={t} on={t === scope} onClick={() => pick(t)}>{t === 'all' ? '전체' : subjectOf(t)}</Chip>)}</fieldset>}
-      {student && (kinds.length > 1 || off.length > 0) && <div className="kinds"><span className="muted">셀 자료</span><fieldset className="row" aria-label="셀 자료">{kinds.map((k) => <Toggle key={k} on={!off.includes(k)} onClick={() => setUse({ ...use, off: use.off.includes(k) ? use.off.filter((x) => x !== k) : [...use.off, k] })}>{KIND_NAME[k]}</Toggle>)}</fieldset></div>}
+      {student && (parts.length > 1 || off.length > 0) && <div className="kinds"><span className="muted">셀 자료</span><fieldset className="row" aria-label="셀 자료">{parts.map((k) => <Toggle key={k} on={!off.includes(k)} onClick={() => setUse({ ...use, off: use.off.includes(k) ? use.off.filter((x) => x !== k) : [...use.off, k] })}>{PART_NAME[k]}</Toggle>)}</fieldset></div>}
       {student && subject?.more && <div className="kinds"><span className="muted">풀릴 문제</span><fieldset className="row" aria-label="풀릴 문제">{(Object.keys(FROM_NAME) as From[]).map((k) => <Chip key={k} on={k === use.from} onClick={() => setUse({ ...use, from: k })}>{FROM_NAME[k]}</Chip>)}</fieldset></div>}
-      {student && off.length > 0 && <p className="muted">{off.map((k) => KIND_NAME[k]).join('·')} 기록은 꺼져 있어 유형 세기·추천·다시 풀 문제에 들어가지 않습니다.</p>}
+      {student && off.length > 0 && <p className="muted">{off.map((k) => PART_NAME[k]).join('·')} 기록은 꺼져 있어 유형 세기·추천·다시 풀 문제에 들어가지 않습니다.</p>}
       {lost.map((x) => <div className="msg bad" key={x}>{x}</div>)}
     </Card>
     {student && (!scope ? (sessions.length ? <p className="muted">약점을 계산할 기록이 없습니다.</p> : <EmptyGuide />) : scope === 'all' ? <Overview list={list} events={events} mine={mine} onPick={pick} /> : !events.some((e) => inSubject(subject!, e)) ? <p className="muted">켜 둔 자료에는 {subjectOf(scope)} 기록이 없습니다. 위에서 셀 자료를 켜 주세요.</p> : <Subject key={scope} textbook={scope} events={events} mine={mine} all={all} />)}
@@ -108,8 +108,8 @@ function Subject({ textbook, events, mine, all }: { textbook: string; events: Ev
   const weak = of('weak'), improving = of('improving'), watch = of('watch'), resolved = of('resolved'), unknown = of('unknown');
   const cards = (list: TypeResult[]) => <div>{list.map((t, i) => <TypeCard key={t.code} type={t} at={at} first={i === 0} />)}</div>;
   const sets = drawFrom(catalog, use).map(({ name, catalog: c }) => ({ textbook: c.textbook, name, numbers: pickSet(c, all, weak.map((t) => t.code), 4, mine).map((p) => p.number) }));
-  const used = new Set(events.filter((e) => catalog.byKey.has(e.key) || catalog.loose?.has(e.key)).map((e) => kindOf(e.key))), mixed = [...used].some((k) => k !== 'synergy');
-  const from = mixed ? (Object.keys(KIND_NAME) as Kind[]).filter((k) => used.has(k)).map((k) => KIND_NAME[k]).join('·') : name;
+  const used = partsIn(catalog, events), mixed = used.some((k) => k !== 'synergy');
+  const from = mixed ? used.map((k) => PART_NAME[k]).join('·') : name;
   return <>
     <Card title={`${fullName(student!)} · ${subjectOf(textbook)}`} right={`${view.year}학년도 ${view.grade} · ${from} · ${result.days}일 기록`}>
       <div className="tiles"><Tile n={weak.length}>지금 약한 유형</Tile><Tile n={improving.length}>나아지는 중</Tile><Tile n={watch.length}>지켜보기</Tile><Tile n={result.attempts}>푼 문항 (╱ {result.wrong}, △ {result.retry})</Tile></div>

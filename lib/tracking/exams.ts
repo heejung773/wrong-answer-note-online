@@ -1,6 +1,7 @@
 /**
- * 내신 기출과 고3 모의고사. 표에는 시너지와 똑같이 저장한다(textbook 칸에 시험 이름, 번호는 그대로).
- *   naesin/동화고2_2026_1학기중간      mock/고3_2026-09_모평/확통   (끝은 23~30번 선택과목)
+ * 내신 기출과 모의고사(고1·고2 학평, 고3 학평·모평·수능). 표에는 시너지와 똑같이 저장한다(textbook 칸에 시험 이름, 번호는 그대로).
+ *   naesin/동화고2_2026_1학기중간      mock/고3_2026-09_모평/확통   (끝은 23~30번 선택과목, 고3만)
+ *   mock/고1_2026-06_학평
  * 판정은 과목마다 한 번이다: 시험 문항을 과목으로 나눠 그 과목 카탈로그에 보탠다. 추천(더 풀 번호)은 시너지에서만 고른다.
  */
 import { numberKey, problemId, type Catalog, type Problem } from './catalog.ts';
@@ -10,17 +11,19 @@ import { DIFFICULTIES } from './settings.ts';
 
 export type ExamKind = 'naesin' | 'mock';
 export type Kind = 'synergy' | 'gojaengi' | ExamKind;
-export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '고3 모의고사' };
+export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '모의고사' };
 export const EXAM_KINDS: ExamKind[] = ['naesin', 'mock'];
 export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? (textbook.startsWith('gojaengi-') ? 'gojaengi' : 'synergy');
 /** 시험(내신·모의고사)인지. 아니면 오답노트로 뽑을 수 있는 번호 교재다 */
 export const isExam = (kind: Kind): kind is ExamKind => kind === 'naesin' || kind === 'mock';
 
-/** 모의고사 23~30번. 유형 자료는 확통에만 있어, 미적분·기하는 기록만 남고 계산에서는 빠진다. */
+/** 고3 모의고사 23~30번. 유형 자료는 확통에만 있어, 미적분·기하는 기록만 남고 계산에서는 빠진다. */
 export const CHOICES = ['확통', '미적분', '기하'] as const;
 export type Choice = (typeof CHOICES)[number];
 export const CHOICE_NAME: Record<Choice, string> = { 확통: '확률과 통계', 미적분: '미적분', 기하: '기하' };
 const COMMON = 22;
+/** 선택과목까지 정해야 저장하는 시험인지(고3 모의고사) */
+export const needsChoice = (textbook: string) => textbook.startsWith('mock/고3_');
 
 /** 색인 파일 data/tracking/exams-<자료>.json (scripts/tracking_exams.mjs 가 만듦) */
 export type ExamsFile = {
@@ -45,7 +48,7 @@ export type ExamsFile = {
 export function parseExam(textbook: string): { kind: ExamKind; id: string; choice?: Choice } | null {
   const [kind, id, choice, more] = textbook.split('/');
   if (!EXAM_KINDS.includes(kind as ExamKind) || !id || more !== undefined) return null;
-  if (choice !== undefined && (kind !== 'mock' || !CHOICES.includes(choice as Choice))) return null;
+  if (choice !== undefined && (!needsChoice(`${kind}/${id}`) || !CHOICES.includes(choice as Choice))) return null;
   return { kind: kind as ExamKind, id, ...(choice ? { choice: choice as Choice } : {}) };
 }
 /** 선택과목을 뗀 시험 이름: 같은 시험인지 볼 때 */
@@ -69,10 +72,10 @@ export function examName(textbook: string): ExamName | null {
     const [, school, grade, year, term, test, more] = m, extra = more ? ` ${more}` : '', when = `${year} ${term}${test}${extra}`;
     return { name: `${school}${grade} ${year} ${term}학기 ${test}${extra}`, short: `${school}${grade} ${when}`, school, grade: `고${grade}`, year: Number(year), when, order: Number(term) * 2 + (test === '기말' ? 1 : 0) };
   }
-  const m = exam.id.match(/^고3_(\d{4})-(\d{2})_(.+)$/);
+  const m = exam.id.match(/^(고[123])_(\d{4})-(\d{2})_(.+)$/);
   if (!m) return null;
-  const month = Number(m[2]), when = `${month}월 ${m[3]}`;
-  return { name: `${m[1]}년 ${month}월 고3 ${m[3]}`, short: `${m[1]} ${when}`, year: Number(m[1]), when, order: month };
+  const [, grade, year, , test] = m, month = Number(m[3]), when = `${month}월 ${test}`;
+  return { name: `${year}년 ${month}월 ${grade} ${test}`, short: `${grade} ${year} ${when}`, grade, year: Number(year), when, order: month };
 }
 
 export type Exam = {
@@ -87,7 +90,7 @@ export type Exam = {
 export type ExamSet = {
   kind: ExamKind;
   builtAt: string;
-  /** 저장할 수 있는 이름(모의고사는 선택과목까지) → 시험 */
+  /** 저장할 수 있는 이름(고3 모의고사는 선택과목까지) → 시험 */
   exams: ReadonlyMap<string, Exam>;
   /** 시험 이름만(선택과목 없이), 최근 것부터 */
   list: { textbook: string; title: ExamName }[];
@@ -112,7 +115,7 @@ export function openExams(file: ExamsFile): ExamSet {
       });
       if (twin) same.set(key, twin);
     }
-    for (const choice of file.kind === 'mock' ? CHOICES : [undefined]) {
+    for (const choice of needsChoice(textbook) ? CHOICES : [undefined]) {
       const counted = e.problems.filter((p) => p[2] >= 0 && (!choice || choice === '확통' || p[0] <= COMMON)), inside = new Set(counted.map((p) => p[0]));
       const by = Map.groupBy(counted, (p) => p[1]);
       const saved = choice ? `${textbook}/${choice}` : textbook;
@@ -165,9 +168,9 @@ export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Ev
 }
 
 const SUBJECT = new Map([...BOOKS.map((b) => [b.textbook, b.subject] as const), ...MORE_BOOKS.map((b) => [b.textbook, b.name] as const)]);
-/** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 고쟁이 공통수학1 / 동화고2 2026 1중간 / 2026 9월 모평 */
+/** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 고쟁이 공통수학1 / 동화고2 2026 1중간 / 고3 2026 9월 모평 */
 export const shortName = (textbook: string) => SUBJECT.get(textbook) ?? examName(textbook)?.short ?? textbook;
-/** 어느 자료의 몇 번인지: 대수 328번 / 2026 9월 모평 12번 */
+/** 어느 자료의 몇 번인지: 대수 328번 / 고3 2026 9월 모평 12번 */
 export const problemName = (p: Pick<Problem, 'textbook' | 'number'>) => `${shortName(p.textbook)} ${p.number}번`;
 /** 같은 문제 키 → 이름 */
 export const keyName = (key: string) => { const cut = key.lastIndexOf('/'); return `${shortName(key.slice(0, cut))} ${Number(key.slice(cut + 1))}번`; };
