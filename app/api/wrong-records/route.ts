@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { isMissingReissueColumn, sanitizePdfOptions } from '@/lib/pdf-options';
+import { handedBatch } from '@/lib/tracking/handoff';
+import { parseNumbers as parseTrackingNumbers } from '@/lib/tracking/numbers';
 import {
   buildWrongRecordProblems,
   displayName,
@@ -105,6 +107,10 @@ export async function POST(request: NextRequest) {
   const outputKind = body.outputKind === 'print' ? 'print' : 'download';
   const grade = typeof body.grade === 'string' ? body.grade.slice(0, 20) : null;
   const batchId = crypto.randomUUID();
+  // 오답추적이 넘긴 번호는 묶음 번호를 따로 적는다(까닭은 lib/tracking/handoff.ts)
+  const handed = (body.handed ?? {}) as { studentId?: unknown; numbers?: unknown };
+  const handedId = handedBatch(handed.studentId);
+  const handedNumbers = new Set(handedId && typeof handed.numbers === 'string' ? parseTrackingNumbers(handed.numbers).numbers : []);
   const recordedOn = kstToday();
   const studentName = displayName(rawName);
   const studentKey = nameKey(rawName);
@@ -117,7 +123,7 @@ export async function POST(request: NextRequest) {
     user_id: userId,
     teacher,
     source: SOURCE,
-    batch_id: batchId,
+    batch_id: handedId && p.problem_number !== null && handedNumbers.has(p.problem_number) ? handedId : batchId,
     output_kind: outputKind,
     student_name: studentName,
     student_name_raw: rawName,

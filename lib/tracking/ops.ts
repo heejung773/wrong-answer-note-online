@@ -1,5 +1,5 @@
 /**
- * 기록을 바꾸는 일 하나하나(Op). 서버(진짜 기록)와 브라우저(연습 기록)가 같은 규칙을 쓴다.
+ * 기록을 바꾸는 일 하나하나(Op)와 그 규칙. 저장하는 곳(server/db.ts)과 떼어 둔다.
  * 통째로 덮어쓰지 않고 한 가지씩만 바꾸므로 두 창에서 함께 넣어도 서로 지우지 않는다.
  */
 import {
@@ -92,14 +92,3 @@ export function applyOp(store: Store, op: Op, knownOf: (textbook: string) => Rea
 export type Count = { studentId: string; schoolYear: number; grade: Grade; records: number };
 /** 화면이 한 번에 받는 것: 학생 모두 + 기록 수 + 고른 학생 한 명의 기록 */
 export type StoreView = { students: Student[]; counts: Count[]; sessions: Session[] };
-
-export function countsOf(sessions: Session[]): Count[] {
-  const out = new Map<string, Count>();
-  for (const { studentId, schoolYear, grade } of sessions) {
-    const key = `${studentId}|${schoolYear}|${grade}`;
-    const c = out.get(key) ?? { studentId, schoolYear, grade, records: 0 };
-    c.records++;
-    out.set(key, c);
-  }
-  return [...out.values()];
-}

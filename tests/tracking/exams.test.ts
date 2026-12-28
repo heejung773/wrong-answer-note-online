@@ -95,6 +95,6 @@ test('고1·고2 학평: 선택과목 없이 30번까지 그 문항의 과목에
 });
 
 test('시험에 없는 번호는 시험이라고 말한다', () => {
-  const check = checkEntry({ solved: '1-7', wrong: '9', retry: '', skipped: '' }, naesin.exams.get(NAESIN)!.known, '이 시험');
+  const check = checkEntry({ wrong: '9', retry: '', skipped: '' }, naesin.exams.get(NAESIN)!.known, { whole: true });
   assert.equal(check.errors[0].message, '틀린 번호: 9번은 이 시험에 없습니다(1-7번).');
 });

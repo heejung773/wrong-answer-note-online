@@ -194,19 +194,6 @@ test('표가 아직 없으면 무엇을 하면 되는지 말하고, 저장소가
   try { const off = await add('가상A'); assert.equal(off.status, 502); assert.match(off.error, /닿지 않/); } finally { globalThis.fetch = real; }
 });
 
-test('뽑은 날짜: 등록한 날부터의 오답노트 기록만, 마지막 날로. 이름이 같은 학생이 둘이면 주지 않는다', async () => {
-  const { student } = await add('가상 하나');
-  fake.db.data.tracking_students[0].created_at = '2026-12-09T16:00:00+00:00'; // 한국 12-10
-  const row = (problem_key: string, recorded_on: string, more = {}) => ({ id: id(), source: 'fix', student_key: '가상하나', textbook: 'synergy-algebra', problem_key, recorded_on, ...more });
-  fake.db.data.wrong_answer_records.push(...([row('0002', '2026-12-10'), row('0002', '2026-12-20'), row('0003', '2026-12-09'), row('0004', '2026-12-21', { textbook: 'synergy-calculus' }), row('0005', '2026-12-21', { source: 'test' }), row('0006', '2026-12-21', { student_key: '가상둘' })] as never[]));
-  const ask = async (s = student) => (await issued.GET(at(`issued?student=${s}&textbook=synergy-algebra`))).json();
-  assert.deepEqual(await ask(), { dates: { '0002': '2026-12-20' } });
-  assert.ok(fake.log.filter((x) => x.path.includes('wrong_answer_records')).every((x) => x.method === 'GET'));
-  await add('가상하나', '도농');
-  assert.deepEqual(await ask(), { sameName: true });
-  assert.equal((await issued.GET(at('issued?student=x&textbook=synergy-algebra'))).status, 400);
-});
-
 test('색인은 과목별로, 바뀌지 않았으면 304', { skip }, async () => {
   const res = await index.GET(at('index/algebra'));
   assert.equal(res.status, 200);

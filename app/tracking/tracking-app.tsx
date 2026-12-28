@@ -8,28 +8,30 @@ import { EXAM_KINDS, examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice,
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
-import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
+import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
+import { displayName, fullName, nameKey, nameProblem, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
-import { backendOf, bookOf, examOf, Failed, light, loadBooks, loadExams, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
+import { bookOf, call, examOf, Failed, light, loadBooks, loadExams, opened, readStore, supabase, withBooks, writeStore, type Books, type Exams } from './client';
+import { Unlinked } from './unlinked';
 import { Pick, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
 import { StudentsPage } from './students-page';
 import { WeakPage } from './weak-page';
 
 /** textbook = 번호를 넣을 곳. 시너지·고쟁이 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
-export type View = { mode: Mode; year: number; grade: Grade; studentId?: string; textbook: string };
+export type View = { year: number; grade: Grade; studentId?: string; textbook: string };
 type Screen = { view: View; store: StoreView };
 type Toast = { text: string; bad?: boolean; undo?: () => void };
 
 /** 고른 연도·학년·학생이 실제로 있는 것이 되게 맞춘다. */
-function settle(want: Partial<View> & { mode: Mode }, store: StoreView): View {
+function settle(want: Partial<View>, store: StoreView): View {
   const all = light(store), years = schoolYears(all, today());
   const year = want.year && years.includes(want.year) ? want.year : Math.max(years[0], Math.min(schoolYearOf(today()), years.at(-1)!));
   const grade = want.grade && GRADES.includes(want.grade) ? want.grade : GRADES.find((g) => studentsIn(all, { schoolYear: year, grade: g }).length) ?? GRADES[0];
   const period = { schoolYear: year, grade }, current = store.students.find((s) => s.id === want.studentId);
   const keep = current && periodsOf(all, current).some((p) => samePeriod(p, period));
-  return { mode: want.mode, year, grade, studentId: keep ? current.id : studentsIn(all, period)[0]?.id, textbook: want.textbook ?? BOOKS[0].textbook };
+  return { year, grade, studentId: keep ? current.id : studentsIn(all, period)[0]?.id, textbook: want.textbook ?? BOOKS[0].textbook };
 }
 /** 이 학생의 고3 모의고사 선택과목(마지막에 넣은 것). 넣은 적이 없으면 모른다 */
 export const choiceOf = (store: StoreView, studentId?: string) =>
@@ -52,7 +54,10 @@ const remember = (view: View) => localStorage.setItem('tracking-view', JSON.stri
 
 function useScreen(books: Books) {
   const [screen, setScreen] = useState<Screen | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, showBusy] = useState(false), working = useRef(false);
+  const setBusy = useCallback((on: boolean) => { working.current = on; showBusy(on); }, []);
+  /** 오답노트 기록을 이은 결과. at 은 이을 때마다 달라진다(뽑은 날을 다시 읽으려고) */
+  const [links, setLinks] = useState<{ left: LinkResult['left']; otherBooks: number; at: number }>({ left: [], otherBooks: 0, at: 0 });
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
   const [withRetry, setWithRetry] = useState(true);
@@ -62,7 +67,7 @@ function useScreen(books: Books) {
   const entry = useEntry();
   const full = useMemo(() => withBooks(books, exams), [books, exams]);
   /** 똑같은 문제가 시너지와 시험에 함께 있으면 잇는다 */
-  const link = useCallback((events: Event[]) => opened(exams).reduce((list, set) => linkSame(list, set.same), events), [exams]);
+  const joinSame = useCallback((events: Event[]) => opened(exams).reduce((list, set) => linkSame(list, set.same), events), [exams]);
 
   /** 그 기록을 세는 데 필요한 시험 자료를 받아 둔다. 못 받으면 까닭을 적어 두고 시너지는 그대로 쓴다. */
   const need = useCallback(async (textbooks: string[]): Promise<Exams> => {
@@ -73,15 +78,14 @@ function useScreen(books: Books) {
   }, []);
 
   const show = (next: Screen) => { remember(next.view); setScreen(next); };
-  /** 학생·학년·연습을 바꾼다. 새 학생의 기록이 온 뒤에 한꺼번에 바꿔 이름과 기록이 어긋나지 않게 한다. */
-  const open = useCallback(async (want: Partial<View> & { mode: Mode }) => {
+  /** 학생·학년을 바꾼다. 새 학생의 기록이 온 뒤에 한꺼번에 바꿔 이름과 기록이 어긋나지 않게 한다. */
+  const open = useCallback(async (want: Partial<View>) => {
     const mine = ++turn.current;
     setBusy(true);
     try {
-      const { read } = backendOf(want.mode, books);
-      let store = await read(want.studentId?.length ? want.studentId : undefined);
+      let store = await readStore(want.studentId);
       const view = settle(want, store);
-      if (view.studentId !== want.studentId) store = await read(view.studentId);
+      if (view.studentId !== want.studentId) store = await readStore(view.studentId);
       const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
       if (mine !== turn.current) return;
       const shown = lastBook(view, store, got, books);
@@ -91,7 +95,21 @@ function useScreen(books: Books) {
       if (mine === turn.current) setBusy(false);
     }
     // oxlint-disable-next-line react/react-compiler -- books 가 바뀌면 새로 만들어야 한다
-  }, [books, need]);
+  }, [books, need, setBusy]);
+
+  const refresh = useRef<(() => void) | null>(null);
+  /**
+   * 오답노트를 만들 때 남은 기록을 잇는다. 새로 이은 것이 있으면 목록만 다시 읽는다(적던 번호와 고른 것은 그대로).
+   * 되지 않아도 화면은 그대로 쓰고 다음에 열 때 다시 한다.
+   */
+  const link = useCallback(async (choice?: LinkChoice) => {
+    const got = await call<LinkResult>('link', choice ?? {});
+    setLinks((now) => ({ left: got.left, otherBooks: got.otherBooks, at: now.at + 1 }));
+    if (!got.linked && !choice) return got;
+    while (working.current) await new Promise((r) => setTimeout(r, 200)); // 저장이나 옮기기가 끝난 뒤에
+    refresh.current?.();
+    return got;
+  }, []);
 
   const say = useCallback((text: string, more: Omit<Toast, 'text'> = {}) => setToast({ text, ...more }), []);
   useEffect(() => {
@@ -102,7 +120,23 @@ function useScreen(books: Books) {
   /** 누른 일이 안 되면 까닭을 보여 준다. */
   const guard = (run: () => unknown) => { void (async () => { try { await run(); } catch (error) { say(error instanceof Error ? error.message : '하지 못했습니다.', { bad: true }); } })(); };
 
-  if (!screen) return { ready: null, open, guard, busy, toast, setToast, dialog, setDialog };
+  useEffect(() => {
+    refresh.current = screen && (() => {
+      const { view, store } = screen, mine = ++turn.current;
+      // 고른 학년에 아무도 없던 화면이면 새로 들어온 학생이 있는 학년으로
+      const want: Partial<View> = view.studentId ? view : { textbook: view.textbook };
+      void (async () => {
+        let next = await readStore(view.studentId);
+        const settled = settle(want, next);
+        if (settled.studentId !== view.studentId) next = await readStore(settled.studentId);
+        const got = await need(next.sessions.map((s) => s.textbook));
+        const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books);
+        if (mine === turn.current) { remember(shown); setScreen({ view: shown, store: next }); }
+      })().catch(() => undefined);
+    });
+  }, [screen, need, books]);
+
+  if (!screen) return { ready: null, open, link, guard, busy, toast, setToast, dialog, setDialog };
   const { view, store } = screen;
 
   const student = store.students.find((s) => s.id === view.studentId);
@@ -110,17 +144,17 @@ function useScreen(books: Books) {
   /** 하나를 바꾸고 새로 받은 목록으로 화면을 다시 그린다. 실패하면 화면의 기록은 바뀌지 않는다. */
   async function write(op: Op, next: Partial<View> = {}) {
     const mine = ++turn.current;
-    const want = { ...view, ...next }, { read, write: put } = backendOf(view.mode, books);
+    const want = { ...view, ...next };
     setBusy(true);
     try {
-      let fresh = await put(op, want.studentId);
+      let fresh = await writeStore(op, want.studentId);
       const settled = settle(want, fresh);
-      if (settled.studentId !== want.studentId) fresh = await read(settled.studentId);
+      if (settled.studentId !== want.studentId) fresh = await readStore(settled.studentId);
       await need(fresh.sessions.map((s) => s.textbook));
       if (mine === turn.current) show({ view: settled, store: fresh });
     } catch (error) {
       // 다른 창에서 먼저 바꾼 것이면 새 목록을 보여 준다
-      if (error instanceof Failed && error.status === 409) void read(view.studentId).then((fresh) => { if (mine === turn.current) show({ view, store: fresh }); }).catch(() => undefined);
+      if (error instanceof Failed && error.status === 409) void readStore(view.studentId).then((fresh) => { if (mine === turn.current) show({ view, store: fresh }); }).catch(() => undefined);
       throw error;
     } finally {
       if (mine === turn.current) setBusy(false);
@@ -142,11 +176,11 @@ function useScreen(books: Books) {
   /** 번호를 들고 만들기 화면으로 간다. 이름은 구분할 말 없이 이름만 넘긴다. */
   const makeNote = (textbook: string, numbers: number[]) => guard(async () => {
     if (!student || !await leaveEntry()) return;
-    putHandoff(sessionStorage, { student: student.name, grade: view.grade, textbook, numbers });
+    putHandoff(sessionStorage, { student: student.name, studentId: student.id, grade: view.grade, textbook, numbers });
     location.assign('/');
   });
   const ready = {
-    view, store, books: full, exams, link, student, period, busy, entry, withRetry, setWithRetry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
+    view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, withRetry, setWithRetry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
     book: bookOf(books, view.textbook), exam: examOf(exams, view.textbook),
     subjectOf: shortName,
@@ -160,14 +194,8 @@ function useScreen(books: Books) {
         show({ view: { ...view, textbook: kind }, store });
       } finally { setBusy(false); }
     }),
-    switchMode: () => guard(async () => { if (await leaveEntry()) await open({ mode: view.mode === 'practice' ? 'real' : 'practice' }); }),
-    reset: () => guard(async () => {
-      if (!await ask('연습 처음으로', '연습 기록을 처음 상태로 되돌립니다. 내 기록은 바뀌지 않습니다.', '되돌리기')) return;
-      resetPractice(); entry.clear();
-      await open({ mode: 'practice' });
-    }),
   };
-  return { ready, open, guard, busy, toast, setToast, dialog, setDialog };
+  return { ready, open, link, guard, busy, toast, setToast, dialog, setDialog };
 }
 
 export type Tracking = NonNullable<ReturnType<typeof useScreen>['ready']>;
@@ -178,7 +206,7 @@ const PAGES = { record: ['기록 넣기', RecordPage], weak: ['학생 약점', W
 type PageId = keyof typeof PAGES;
 const pageNow = (): PageId => { const id = location.hash.slice(1); return Object.hasOwn(PAGES, id) ? (id as PageId) : 'record'; };
 
-function Frame({ children, page, tools }: { children: ReactNode; page?: PageId; tools?: ReactNode }) {
+function Frame({ children, page }: { children: ReactNode; page?: PageId }) {
   return (
     <div className="generator-canvas min-h-screen">
       <div className="tracking">
@@ -189,7 +217,6 @@ function Frame({ children, page, tools }: { children: ReactNode; page?: PageId; 
           </div>
           <nav aria-label="오답추적 화면">{(Object.keys(PAGES) as PageId[]).map((id) => <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{PAGES[id][0]}</a>)}</nav>
           <div className="generator-topbar-tools">
-            {tools}
             {/* 적던 번호가 있으면 브라우저가 먼저 묻도록 보통 링크로 둔다 */}
             {/* oxlint-disable-next-line next/no-html-link-for-pages */}
             <a href="/" className="generator-topbar-link">← <span className="wide">오답노트 </span>만들기</a>
@@ -202,17 +229,33 @@ function Frame({ children, page, tools }: { children: ReactNode; page?: PageId; 
 }
 
 function Loaded({ books }: { books: Books }) {
-  const { ready, open, busy, toast, setToast, dialog, setDialog } = useScreen(books);
+  const { ready, open, link, busy, toast, setToast, dialog, setDialog } = useScreen(books);
   const [page, setPage] = useState<PageId>(pageNow);
   const [problem, setProblem] = useState('');
   const box = useRef<HTMLDialogElement>(null), tip = useRef<HTMLDivElement>(null);
 
-  const start = useCallback((mode?: Mode) => {
-    let saved: Partial<View> = {};
-    try { saved = (JSON.parse(localStorage.getItem('tracking-view') ?? '{}') ?? {}) as Partial<View>; } catch { /* 처음 */ }
-    open(mode ? { mode } : { ...saved, mode: saved.mode === 'practice' ? 'practice' : 'real' }).catch((e: Error) => setProblem(e.message));
+  const start = useCallback(() => {
+    let saved: Partial<View> & { mode?: string } = {};
+    try {
+      saved = (JSON.parse(localStorage.getItem('tracking-view') ?? '{}') ?? {}) as typeof saved;
+      localStorage.removeItem('tracking-practice-3');
+    } catch { /* 처음 */ }
+    // 12-28 에 없앤 연습을 켜 둔 채 나갔던 브라우저: 가짜 학생을 고른 것은 버리고 내 기록을 연다
+    if (saved.mode === 'practice') saved = {};
+    const { year, grade, studentId, textbook } = saved;
+    open({ year, grade, studentId, textbook }).catch((e: Error) => setProblem(e.message));
   }, [open]);
   useEffect(() => { start(); }, [start]);
+  const shown = !!ready;
+  useEffect(() => {
+    if (!shown) return;
+    let last = 0;
+    const again = () => { if (document.visibilityState !== 'visible' || Date.now() - last < 15_000) return; last = Date.now(); link().catch(() => undefined); };
+    again();
+    // 다른 창에서 오답노트를 만들고 돌아왔을 때
+    document.addEventListener('visibilitychange', again); addEventListener('focus', again);
+    return () => { document.removeEventListener('visibilitychange', again); removeEventListener('focus', again); };
+  }, [shown, link]);
   useEffect(() => {
     const onHash = () => { setPage(pageNow()); scrollTo(0, 0); };
     addEventListener('hashchange', onHash);
@@ -222,14 +265,13 @@ function Loaded({ books }: { books: Books }) {
 
   if (!ready) {
     return <Frame>{problem
-      ? <div className="card"><div className="body"><div className="msg bad">{problem}</div><div className="row"><button type="button" className="btn" onClick={() => { setProblem(''); start(); }}>다시 해 보기</button><button type="button" className="btn plain" onClick={() => { setProblem(''); start('practice'); }}>연습 기록으로 보기</button></div></div></div>
+      ? <div className="card"><div className="body"><div className="msg bad">{problem}</div><div className="row"><button type="button" className="btn" onClick={() => { setProblem(''); start(); }}>다시 해 보기</button></div></div></div>
       : <p className="muted loading" aria-live="polite">기록을 불러오는 중입니다.</p>}</Frame>;
   }
-  const Page = PAGES[page][1], practice = ready.view.mode === 'practice';
+  const Page = PAGES[page][1];
   return (
     <Context.Provider value={ready}>
-      <Frame page={page} tools={<button type="button" className="generator-topbar-link" onClick={ready.switchMode}>{practice ? '내 기록으로' : '연습으로'}</button>}>
-        {practice && <p className="banner">연습 중 · 가짜 학생, 이 브라우저에만 저장 <button type="button" onClick={ready.reset}>연습 처음으로</button></p>}
+      <Frame page={page}>
         <main aria-busy={busy} onPointerMove={(e) => {
           const el = (e.target as Element).closest<HTMLElement>('[data-tip]'), t = tip.current!;
           t.hidden = !el;
@@ -237,7 +279,7 @@ function Loaded({ books }: { books: Books }) {
           t.textContent = el.dataset.tip!;
           t.style.left = `${Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8))}px`;
           t.style.top = `${Math.max(8, e.clientY - 40)}px`;
-        }}><Page /></main>
+        }}><Unlinked /><Page /></main>
         <div className={`toast ${toast?.bad ? 'bad' : ''}`} aria-live="polite" hidden={!toast}>{toast?.text}{toast?.undo && <button type="button" onClick={() => { setToast(null); toast.undo!(); }}>되돌리기</button>}</div>
         <div className="tip" ref={tip} hidden />
         {/* Esc 로 닫으면 '그만두기'를 누른 것과 같다 */}
@@ -263,7 +305,7 @@ export function TrackingApp() {
 // ── 여러 화면이 같이 쓰는 것 ─────────────────────────────────
 
 /** 연도·학년 → 학생 고르기 */
-export function Chooser({ students = true }: { students?: boolean }) {
+export function Chooser({ students = true, add = false }: { students?: boolean; /** 새 학생 이름 칸도 */ add?: boolean }) {
   const { view, store, period, student, move } = useTracking();
   const all = light(store), list: Student[] = studentsIn(all, period);
   if (student && !list.includes(student)) list.push(student); // 학년은 바뀌었지만 이 학년 기록이 남은 학생
@@ -274,8 +316,36 @@ export function Chooser({ students = true }: { students?: boolean }) {
     </div>
     {students && (list.length
       ? <Pick label="학생" value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
-      : <p className="muted">학생이 없습니다. <a href="#students">학생 넣기</a></p>)}
+      : !add && <p className="muted">학생이 없습니다. <a href="#record">기록 넣기</a></p>)}
+    {add && <NewStudent key={`${view.year}${view.grade}`} />}
   </>;
+}
+
+/** 이름만 적으면 고른 연도·학년의 학생이 되고 바로 골라진다. 이미 있는 이름이면 그 학생을 고른다(같은 이름의 다른 학생은 학생 목록에서 넣는다) */
+function NewStudent() {
+  const { view, store, write, say, busy, move, leaveEntry } = useTracking(), [name, setName] = useState('');
+  async function add() {
+    const all = light(store), same = all.students.filter((s) => s.key === nameKey(name)), here = same.filter((s) => s.grades[view.year] === view.grade);
+    if (same.length) {
+      const s = here[0] ?? same[0], grade = s.grades[view.year];
+      if (here.length > 1 || (!here.length && same.length > 1)) { say(`${displayName(name)} 학생이 둘입니다. 학생 목록에서 확인해 주세요.`, { bad: true }); return; }
+      if (grade) move({ studentId: s.id, grade });
+      else { if (!await leaveEntry()) return; await write({ op: 'grade', id: s.id, schoolYear: view.year, grade: view.grade }, { studentId: s.id }); }
+      setName('');
+      say(`이미 있는 ${fullName(s)} 학생을 골랐습니다.`);
+      return;
+    }
+    const bad = nameProblem(all, name);
+    if (bad) { say(bad, { bad: true }); return; }
+    if (!await leaveEntry()) return;
+    const id = crypto.randomUUID();
+    await write({ op: 'student-add', id, name: displayName(name), tag: '', schoolYear: view.year, grade: view.grade }, { studentId: id });
+    setName('');
+    say(`${displayName(name)} 학생을 ${view.year} ${view.grade}에 넣었습니다.`);
+  }
+  return <form className="field" onSubmit={(e) => { e.preventDefault(); add().catch((error: Error) => say(`넣지 못했습니다. ${error.message}`, { bad: true })); }}>
+    <label className="field"><span>새 학생</span><span className="row new"><input type="text" className="grow" value={name} placeholder="이름" aria-label="새 학생 이름" autoComplete="off" onChange={(e) => setName(e.target.value)} /><button className="btn small" disabled={busy || !name.trim()}>넣기</button></span></label>
+  </form>;
 }
 
 /** [오답노트 만들기]. 100문항이 넘으면 나눈 단추 여러 개 */

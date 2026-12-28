@@ -8,7 +8,7 @@ import { Card, Split } from './parts';
 import { Chooser, useTracking } from './tracking-app';
 
 export function StudentsPage() {
-  const { view, store, period, ask, write, guard, say, setDialog } = useTracking();
+  const { view, store, period, ask, write, guard, say, setDialog, links } = useTracking();
   const all = light(store), list = studentsIn(all, period);
   const records = (s: Student, year?: number) => store.counts.filter((c) => c.studentId === s.id && (!year || c.schoolYear === year)).reduce((n, c) => n + c.records, 0);
 
@@ -31,7 +31,7 @@ export function StudentsPage() {
 
   return <Split side={<>
     <Chooser students={false} />
-    <AddStudent key={`${view.mode}${view.year}${view.grade}`} />
+    <AddStudent key={`${view.year}${view.grade}`} />
     {store.students.some((s) => s.grades[view.year]) && <button type="button" className="btn plain" onClick={up}>모두 {view.year + 1}로 올리기</button>}
   </>}>
     <Card title={`${view.year} ${view.grade} 학생`} right={`${list.length}명`}>
@@ -40,6 +40,7 @@ export function StudentsPage() {
         <td><select value={view.grade} aria-label={`${fullName(s)} 학년`} onChange={(e) => setGrade(s, e.target.value as Grade)}>{GRADES.map((g) => <option key={g}>{g}</option>)}</select></td>
         <td className="n"><button type="button" className="btn plain small" onClick={() => setDialog(<Rename student={s} />)}>이름 고치기</button>{!records(s) && <> <button type="button" className="btn danger small" onClick={() => drop(s)}>빼기</button></>}</td></tr>)}</tbody></table>
         : <p className="muted">아직 학생이 없습니다.</p>}
+      {links.otherBooks > 0 && <p className="muted">오답추적에 없는 교재로 만든 오답노트 {links.otherBooks}건은 세지 않습니다.</p>}
     </Card>
   </Split>;
 }

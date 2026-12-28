@@ -1,16 +1,14 @@
-/** 화면이 기록을 읽고 바꾸는 길. 내 기록은 서버(/api/tracking), 연습 기록은 이 브라우저 안에만 있다. */
+/** 화면이 기록을 읽고 바꾸는 길(/api/tracking). */
 import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
 import type { Catalog, IndexFile } from '@/lib/tracking/catalog';
-import { examBase, EXAM_KINDS, kindOf, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
+import { examBase, EXAM_KINDS, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
 import { openSubject } from '@/lib/tracking/more-books';
-import { applyOp, countsOf, type Op, type StoreView } from '@/lib/tracking/ops';
+import type { Op, StoreView } from '@/lib/tracking/ops';
 import type { Session, Store } from '@/lib/tracking/records';
 
 export type OpenBook = Book & { catalog: Catalog; known: ReadonlySet<number> };
 export type Books = ReadonlyMap<string, OpenBook>;
-export type Mode = 'practice' | 'real';
-export type Backend = { read: (student?: string) => Promise<StoreView>; write: (op: Op, student?: string) => Promise<StoreView> };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const supabase = typeof window !== 'undefined' && url && key ? createClient(url, key) : null;
@@ -81,38 +79,12 @@ export function recentExams(): string[] {
 }
 export const usedExam = (textbook: string) => localStorage.setItem(RECENT, JSON.stringify([...new Set([examBase(textbook), ...recentExams()])].slice(0, 20)));
 
-const real: Backend = {
-  read: (student) => call(`records${student ? `?student=${student}` : ''}`),
-  async write(op, student) {
-    const { view } = await call<{ view: StoreView | null }>(`records${student ? `?student=${student}` : ''}`, op);
-    // 저장은 됐는데 새 목록만 못 받은 경우
-    return view ?? real.read(student).catch(() => { throw new Failed(0, '저장했지만 새 목록을 받지 못했습니다. 화면을 새로 고쳐 주세요.'); });
-  },
-};
-
-const PRACTICE = 'tracking-practice-3'; // 3 = 고쟁이 기록이 든 판
-export const resetPractice = () => localStorage.removeItem(PRACTICE);
-function practice(books: Books): Backend {
-  const read = async (): Promise<Store> => {
-    try { const store = JSON.parse(localStorage.getItem(PRACTICE) ?? '') as Store; if (store.version === 1) return store; } catch { /* 처음이거나 모양이 다름 */ }
-    const { makePractice } = await import('@/lib/tracking/practice');
-    // 시험 자료를 못 받으면 시너지 기록만으로 연습한다
-    const sets = await Promise.all(EXAM_KINDS.map((k) => loadExams(k).catch(() => null)));
-    return makePractice(new Map([...books].map(([id, b]) => [id, b.catalog])), sets.filter((s) => s !== null)).store;
-  };
-  const view = (store: Store, student?: string): StoreView => ({ students: store.students, counts: countsOf(store.sessions), sessions: store.sessions.filter((s) => s.studentId === student) });
-  return {
-    read: async (student) => view(await read(), student),
-    async write(op, student) {
-      const sets = op.op === 'record-add' || op.op === 'record-edit' ? await Promise.all(EXAM_KINDS.filter((k) => kindOf(op.input.textbook) === k).map(loadExams)) : [];
-      const result = applyOp(await read(), op, (textbook) => bookOf(books, textbook)?.known ?? sets[0]?.exams.get(textbook)?.known);
-      if (!result.ok) throw new Failed(409, result.error);
-      localStorage.setItem(PRACTICE, JSON.stringify(result.store));
-      return view(result.store, student);
-    },
-  };
+export const readStore = (student?: string) => call<StoreView>(`records${student ? `?student=${student}` : ''}`);
+export async function writeStore(op: Op, student?: string): Promise<StoreView> {
+  const { view } = await call<{ view: StoreView | null }>(`records${student ? `?student=${student}` : ''}`, op);
+  // 저장은 됐는데 새 목록만 못 받은 경우
+  return view ?? readStore(student).catch(() => { throw new Failed(0, '저장했지만 새 목록을 받지 못했습니다. 화면을 새로 고쳐 주세요.'); });
 }
-export const backendOf = (mode: Mode, books: Books) => (mode === 'practice' ? practice(books) : real);
 
 /** 연도·학년 기간만 볼 때는 기록 대신 기록 수로 충분하다(다른 학생의 기록은 받아 두지 않으므로). */
 export const light = (store: StoreView): Store => ({ version: 1, rev: 0, students: store.students, sessions: store.counts as unknown as Session[] });

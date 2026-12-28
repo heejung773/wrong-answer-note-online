@@ -9,7 +9,6 @@ import { isExam, keyName, kindOf } from '../../lib/tracking/exams.ts';
 import { putHandoff, takeHandoff } from '../../lib/tracking/handoff.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
-import { makePractice } from '../../lib/tracking/practice.ts';
 import { pickSet, practiceFor, redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Session } from '../../lib/tracking/records.ts';
 
@@ -27,8 +26,8 @@ test('이름과 자료: 고쟁이는 시험이 아니라 번호 교재', () => {
   assert.equal(kindOf(`${GO}/0053`), 'gojaengi'); assert.equal(isExam(kindOf(GO)), false); assert.equal(isExam(kindOf('naesin/x')), true);
   assert.equal(keyName(`${GO}/0053`), '고쟁이 공통수학1 53번');
   const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-  putHandoff(box, { student: '가상 하나', grade: '고1', textbook: GO, numbers: [53, 54, 1] });
-  assert.deepEqual(takeHandoff(box), { student: '가상 하나', grade: '1학년', textbook: GO, numbers: '1, 53, 54' });
+  putHandoff(box, { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '고1', textbook: GO, numbers: [53, 54, 1] });
+  assert.deepEqual(takeHandoff(box), { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '1학년', textbook: GO, numbers: '1, 53, 54' });
   assert.equal(isBook('gojaengi-common-math-2'), false); // 유형 정보가 아직 없다
 });
 
@@ -64,9 +63,4 @@ test('고쟁이에서 틀린 것이 같은 유형으로 합쳐지고, 유형 없
 test('색인에 고쟁이가 아직 없으면 시너지만 연다(사이트를 먼저 올려도 됨)', { skip }, () => {
   const s = index.sources.map((x) => x.textbook), before: IndexFile = { ...index, problems: index.problems.filter((p) => s[p[0]] === CM1) }, only = openSubject(before, CM1);
   assert.equal(only.more, undefined); assert.deepEqual(only.units, old.units); assert.equal(only.byKey.size, old.problems.length);
-});
-
-test('연습: 가상C 에만 고쟁이 기록이 있다', { skip }, () => {
-  const books = new Map(BOOKS.map((b) => [b.textbook, openSubject(read(path.join(DATA, `${b.file}.json`)), b.textbook)])), { store } = makePractice(books), mine = store.sessions.filter((x) => x.textbook === GO);
-  assert.deepEqual(mine.map((x) => x.studentId), ['practice-가상C']); assert.ok(mine[0].wrong.length > 5 && mine[0].wrong.some((n) => go!.untyped.includes(n)) && mine[0].wrong.some((n) => !go!.untyped.includes(n)));
 });

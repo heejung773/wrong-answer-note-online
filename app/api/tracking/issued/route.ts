@@ -1,6 +1,6 @@
 import { isBook } from '../../../../lib/tracking/books.ts';
 import { ApiError, json, route } from '../../../../lib/tracking/server/api.ts';
-import { readIssued } from '../../../../lib/tracking/server/db.ts';
+import { readIssued } from '../../../../lib/tracking/server/link.ts';
 import { isId } from '../../../../lib/tracking/server/parse-op.ts';
 
 /** 문항마다 마지막으로 오답노트로 뽑은 날(읽기만). ?student=<id>&textbook=synergy-algebra */

@@ -4,12 +4,12 @@ import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { formatNumbers, parseNumbers } from '../../lib/tracking/numbers.ts';
 import {
-  changeGrade, checkEntry, emptyStore, eventsOf, fixEntry, isDate, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
+  autoRange, changeGrade, checkEntry, emptyStore, eventsOf, fixEntry, isDate, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
   sessionsFor, studentsIn, textbooksOf, type EntryText, type RecordInput, type Session, type Store,
 } from '../../lib/tracking/records.ts';
 
 const known = new Set(Array.from({ length: 1968 }, (_, i) => i + 1));
-const entry = (t: Partial<EntryText>): EntryText => ({ solved: '', wrong: '', retry: '', skipped: '', ...t });
+const entry = (t: Partial<EntryText>): EntryText => ({ wrong: '', retry: '', skipped: '', ...t });
 
 test('번호 읽기: 쉼표·띄어쓰기·범위·물결·전각', () => {
   assert.deepEqual(parseNumbers('3, 7, 12-15').numbers, [3, 7, 12, 13, 14, 15]);
@@ -28,21 +28,40 @@ test('번호 줄여 쓰기는 다시 읽어도 같다', () => {
   assert.deepEqual(parseNumbers(formatNumbers([1, 2, 5, 6, 7, 900])).numbers, [1, 2, 5, 6, 7, 900]);
 });
 
-test('범위 밖·겹침·없는 번호는 저장 전에 막고, 고치기 단추로 풀린다', () => {
-  const boxes = (t: EntryText) => checkEntry(t, known).errors.map((e) => e.fix ?? e.box);
-  assert.deepEqual(boxes(entry({ solved: '1-30', wrong: '3, 7', retry: '12' })), []);
-  assert.deepEqual(boxes(entry({ wrong: '3' })), ['solved']);
-  const outside = entry({ solved: '1-30', wrong: '3, 31' });
-  assert.deepEqual(boxes(outside), ['extend']);
-  assert.deepEqual(boxes(fixEntry(outside, 'extend')), []);
-  const both = entry({ solved: '1-30', wrong: '3, 7', retry: '7, 9' });
+test('푼 범위는 넣은 번호로 저절로 잡는다: 가까운 번호끼리 첫 번호~끝 번호, 멀리 떨어지면 끊는다', () => {
+  assert.equal(formatNumbers(autoRange([1003, 1255, 1030, 1070, 1110, 1150, 1190, 1230], known)), '1003-1255');
+  assert.equal(formatNumbers(autoRange([9, 12, 688, 700, 1233], known)), '9-12, 688-700, 1233');
+  assert.equal(formatNumbers(autoRange([10, 50, 91], known)), '10-50, 91', '40 까지는 잇고 41 부터 끊는다');
+  assert.deepEqual(autoRange([3, 6], new Set([1, 3, 4, 6])), [3, 4, 6], '책에 없는 번호는 넣지 않는다');
+  assert.deepEqual(autoRange([], known), []);
+  const check = checkEntry(entry({ wrong: '12, 20', retry: '15', skipped: '13, 30' }), known);
+  assert.deepEqual([formatNumbers(check.solved), check.wrong, check.retry, check.skipped, check.errors], ['12-20, 30', [12, 20], [15], [13, 30], []]);
+  assert.deepEqual(checkEntry(entry({}), known).solved, []); assert.deepEqual(checkEntry(entry({ skipped: '3' }), known).solved, []);
+  assert.deepEqual(checkEntry(entry({ wrong: '3' }), known, { keep: [1, 2, 3], right: [9] }).solved, [1, 2, 3, 9]);
+  assert.equal(checkEntry(entry({ wrong: '3' }), new Set([1, 2, 3, 4]), { whole: true }).solved.length, 4);
+});
+
+test('전에 틀린 번호가 새 범위에 들어도 저절로 맞음이 되지 않는다', () => {
+  const missed = missedIn([session({ solved: [5, 6, 7, 8], wrong: [5, 7], retry: [], skipped: [] }), session({ id: 's2', date: '2027-03-09', solved: [7], wrong: [], retry: [], skipped: [] })], 'synergy-algebra', '2027-03-20');
+  assert.deepEqual([...missed], [5], '다시 맞힌 7 은 뺀다');
+  assert.deepEqual([...missedIn([session({})], 'synergy-algebra', '2027-03-01')], [], '그 뒤에 틀린 것은 보지 않는다');
+  const check = checkEntry(entry({ wrong: '3, 9' }), known, { missed });
+  assert.deepEqual([check.held, check.skipped, check.solved.length], [[5], [5], 7]);
+  assert.deepEqual(checkEntry(entry({ wrong: '3, 9' }), known, { missed, right: [5] }).held, []);
+  assert.deepEqual(checkEntry(entry({ wrong: '3, 5, 9' }), known, { missed }).held, []);
+});
+
+test('겹침·없는 번호는 저장 전에 막고, 고치기 단추로 풀린다', () => {
+  const boxes = (t: EntryText, more = {}) => checkEntry(t, known, more).errors.map((e) => e.fix ?? e.box);
+  assert.deepEqual(boxes(entry({ wrong: '3, 7', retry: '12' })), []);
+  const both = entry({ wrong: '3, 7', retry: '7, 9' });
   assert.deepEqual(boxes(both), ['overlap-wrong']);
   assert.equal(fixEntry(both, 'overlap-wrong').retry, '9');
-  assert.deepEqual(boxes(entry({ solved: '1-30', wrong: '3', skipped: '3' })), ['overlap-skipped']);
-  assert.deepEqual(boxes(entry({ solved: '1960-1970' })), ['solved']);
-  assert.deepEqual(boxes(entry({ solved: '1-3', skipped: '1-3' })), ['skipped']);
-  assert.match(checkEntry(entry({ solved: '1-10' }), known).notices[0], /10문항을 모두 맞음/);
-  assert.deepEqual(boxes(entry({ solved: '1-1o' })), ['solved'], '읽을 수 없는 글자는 한 번만 알림');
+  assert.deepEqual(boxes(entry({ wrong: '3', skipped: '3' })), ['overlap-skipped']);
+  assert.deepEqual(boxes(entry({ wrong: '1960-1970' })), ['wrong']);
+  assert.deepEqual(boxes(entry({ skipped: '1-3' }), { keep: [1, 2, 3] }), ['skipped']);
+  assert.match(checkEntry(entry({}), known, { keep: [1, 2] }).notices[0], /2문항을 모두 맞음/);
+  assert.deepEqual(boxes(entry({ wrong: '1-1o' })), ['wrong'], '읽을 수 없는 글자는 한 번만 알림');
 });
 
 const session = (over: Partial<Session>): Session => ({
@@ -64,6 +83,18 @@ test('다시 풀면 같은 날이라도 새 기록으로 쌓이고 처음 기록
   const store: Store = { ...emptyStore(), sessions: [session({})] };
   assert.deepEqual(sameDayOverlap(store, session({ solved: [3, 4, 5] })), [3]);
   assert.deepEqual(sameDayOverlap(store, session({ solved: [3, 4, 5] }), 's1'), []);
+});
+
+test('오답노트에서 이어진 기록은 직접 넣은 기록과 겹쳐도 한 번만 세고, 어림한 맞음은 틀린 것이 드러나면 뺀다', () => {
+  const note = (over: Partial<Session> = {}) => session({ id: '11111111-1111-8111-8111-111111111111', date: '2027-03-10', solved: [1, 2, 3, 4], wrong: [1, 4], retry: [], skipped: [], ...over });
+  const of = (...list: Session[]) => eventsOf(list).map((e) => `${e.date.slice(5)} ${e.number} ${e.result}`).sort();
+  assert.deepEqual(of(note()), ['03-10 1 wrong', '03-10 2 right', '03-10 3 right', '03-10 4 wrong']);
+  const typed = (date: string, solved: number[], wrong: number[]) => session({ id: 't', date, solved, wrong, retry: [], skipped: [] });
+  assert.deepEqual(of(note(), typed('2027-03-10', [1, 2, 3], [1, 2])), ['03-10 1 wrong', '03-10 2 wrong', '03-10 3 right', '03-10 4 wrong'], '같은 날');
+  assert.deepEqual(of(note(), typed('2027-03-08', [1, 2], [1])), ['03-08 1 wrong', '03-08 2 right', '03-10 2 right', '03-10 3 right', '03-10 4 wrong'], '푼 날을 먼저로 적음');
+  assert.deepEqual(of(note(), typed('2027-03-20', [1, 2], [1, 2])), ['03-10 1 wrong', '03-10 3 right', '03-10 4 wrong', '03-20 1 wrong', '03-20 2 wrong'], '뒤에 다시 틀림');
+  assert.ok(of(note({ updatedAt: 'x' }), typed('2027-03-20', [2], [2])).includes('03-10 2 right'), '선생님이 고친 기록의 맞음은 그대로');
+  assert.deepEqual(sameDayOverlap({ ...emptyStore(), sessions: [note()] }, session({ date: '2027-03-10' })), []);
 });
 
 test('저장 함수: 화면 없이 번호만 받아 확인하고 저장한다', () => {

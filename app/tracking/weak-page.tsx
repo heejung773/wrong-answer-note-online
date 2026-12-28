@@ -22,7 +22,7 @@ const typeInfo = (books: Books, code: string) => [...books.values()].map((b) => 
 /** 학생이나 학년을 바꾸면 고른 과목과 펼친 것을 처음으로 되돌린다. */
 export function WeakPage() {
   const { view } = useTracking();
-  return <Weak key={`${view.mode}${view.studentId}${view.year}${view.grade}`} />;
+  return <Weak key={`${view.studentId}${view.year}${view.grade}`} />;
 }
 
 function Weak() {
@@ -119,16 +119,15 @@ function Subject({ textbook, events, mine, all }: { textbook: string; events: Ev
   </>;
 }
 
-type Issued = { dates: Record<string, string> } | { sameName: true } | { error: string } | null;
-/** 문항마다 마지막으로 오답노트로 뽑은 날(만들기 화면이 남긴 기록을 읽기만). 연습 학생은 기록이 없다. */
+type Issued = { dates: Record<string, string> } | { error: string } | null;
+/** 문항마다 마지막으로 오답노트로 뽑은 날(만들기 화면이 남긴 기록을 읽기만) */
 function useIssued(textbook: string): Issued {
-  const { student, view } = useTracking(), [issued, setIssued] = useState<Issued>(null), id = student!.id;
+  const { student, links } = useTracking(), [issued, setIssued] = useState<Issued>(null), id = student!.id;
   useEffect(() => {
-    if (view.mode !== 'real') return;
     let on = true;
     call<Exclude<Issued, null>>(`issued?student=${id}&textbook=${textbook}`).then((x) => { if (on) setIssued(x); }, (e: Error) => { if (on) setIssued({ error: e.message }); });
     return () => { on = false; };
-  }, [id, textbook, view.mode]);
+  }, [id, textbook, links.at]); // 새로 이은 뒤에는 다시 읽는다
   return issued;
 }
 
@@ -148,7 +147,7 @@ function RedoCard({ at: { catalog, events, mine } }: { at: Scope }) {
 
 /** 교재 하나의 다시 풀 번호와 오답노트로 뽑은 날 */
 function RedoBook({ textbook, title, id, list }: { textbook: string; title: string; id: string; list: Redo }) {
-  const { view, student, withRetry } = useTracking(), issued = useIssued(textbook);
+  const { withRetry } = useTracking(), issued = useIssued(textbook);
   const part = (result: 'wrong' | 'retry') => list.filter((r) => r.result === result).map((r) => r.problem.number);
   const send = list.filter((r) => withRetry || r.result === 'wrong').map((r) => r.problem);
   const dates = issued && 'dates' in issued ? issued.dates : {};
@@ -159,10 +158,8 @@ function RedoBook({ textbook, title, id, list }: { textbook: string; title: stri
       <div className="numbers">{line('wrong')}{line('retry')}</div>
       <div className="row"><NoteButtons textbook={textbook} numbers={numbers} />{some && <NoteButtons textbook={textbook} numbers={left} label="안 뽑은 것만 만들기" />}{part('wrong').length > 0 && <RetryToggle count={part('retry').length} />}<CopyButton numbers={numbers} /></div>
       <div className="issued" id={id}><p className="strong">오답노트로 뽑은 날</p>
-        {view.mode === 'practice' ? <p className="muted">연습은 뽑은 날이 남지 않습니다.</p>
-          : !issued ? <p className="muted">읽는 중입니다.</p>
+        {!issued ? <p className="muted">읽는 중입니다.</p>
           : 'error' in issued ? <p className="muted">뽑은 날을 읽지 못했습니다. {issued.error}</p>
-          : 'sameName' in issued ? <p className="muted">이름이 {student!.name}인 학생이 둘이라 누구 것인지 알 수 없습니다.</p>
           : byDate.size === (byDate.has('') ? 1 : 0) ? <p className="muted">아직 오답노트로 뽑은 문제가 없습니다.</p>
           : <div className="numbers">{[...byDate].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : b.localeCompare(a))).map(([d, ps]) => <div key={d}><span className="level">{d ? shortDate(d) : '아직 안 뽑음'} ({ps.length}문항)</span>{formatNumbers(ps.map((p) => p.number))}</div>)}</div>}
       </div>

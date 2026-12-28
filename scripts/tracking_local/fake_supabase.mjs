@@ -46,7 +46,9 @@ export function openDb({ file, tracking = true } = {}) {
     for (const raw of rows) {
       const row = { ...DEFAULTS[name]?.(), ...raw };
       if (['tracking_grades', 'tracking_records'].includes(name) && !data.tracking_students.some((s) => s.id === row.student_id)) throw new Refused(409, '23503');
-      if ((UNIQUE[name] ?? []).some((columns) => [...list, ...added].some((x) => same(x, row, columns)))) { if (ignore) continue; throw new Refused(409, '23505'); }
+      const clash = (columns) => [...list, ...added].some((x) => same(x, row, columns));
+      if (ignore && clash(ignore)) continue; // on_conflict 에 적힌 색인만 눈감아 준다
+      if ((UNIQUE[name] ?? []).some(clash)) throw new Refused(409, '23505');
       added.push(row);
     }
     list.push(...added);
@@ -56,7 +58,7 @@ export function openDb({ file, tracking = true } = {}) {
     const tests = [...params].filter(([k]) => !['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k)).map(([column, v]) => {
       const [, op, value] = v.match(/^(eq|gte|lte)\.(.*)$/s) ?? [];
       if (!op) throw new Refused(400, 'PGRST100');
-      return (row) => { const a = String(row[column]); return op === 'eq' ? a === value : op === 'gte' ? a >= value : a <= value; };
+      return (row) => { const a = Array.isArray(row[column]) ? `{${row[column]}}` : String(row[column]); return op === 'eq' ? a === value : op === 'gte' ? a >= value : a <= value; };
     });
     return (row) => tests.every((t) => t(row));
   }
@@ -103,7 +105,7 @@ export function openDb({ file, tracking = true } = {}) {
       return pick(rows.slice(from, from + Math.min(1000, Number(params.get('limit') ?? 1000))), params);
     }
     let touched;
-    if (method === 'POST') touched = insert(name, Array.isArray(body) ? body : [body], { ignore: prefer.includes('ignore-duplicates') });
+    if (method === 'POST') touched = insert(name, Array.isArray(body) ? body : [body], { ignore: prefer.includes('ignore-duplicates') && (params.get('on_conflict') ?? 'id').split(',') });
     else {
       touched = list.filter(match);
       if (method === 'PATCH') {

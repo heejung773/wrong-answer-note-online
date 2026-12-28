@@ -743,6 +743,8 @@ type WrongRecordRequest = {
   basicSsenItems: { chapter: string; subunit: string; stage: string; numbers: string }[];
   /** 이 PDF 의 표지·서식 설정. 기록에 같이 남겨 다운목록 [다시 받기]가 같은 PDF 를 만든다 */
   pdfOptions: PdfOptions;
+  /** 오답추적이 넘긴 번호와 학생. 오답추적이 새로 틀린 번호로 세지 않게 함께 알린다 */
+  handed?: { studentId: string; numbers: string };
 };
 
 /** 이름 비교 키(서버 lib/wrong-records.ts nameKey 와 같은 규칙): NFKC → 공백 제거 → 소문자. */
@@ -841,6 +843,10 @@ export default function Home() {
   const [recordNote, setRecordNote] = useState('');
   // 오답추적에서 넘겨받은 것(교재나 번호를 바꾸면 안내 줄은 사라짐)
   const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const handedFor = (book: string) =>
+    handoff && handoff.textbook === book && studentNameKey(handoff.student) === studentNameKey(student)
+      ? { studentId: handoff.studentId, numbers: handoff.numbers }
+      : undefined;
   // 지금 미리보기 PDF를 만든 입력(바로 인쇄는 이 PDF를 그대로 인쇄하므로 기록도 이 입력으로)
   const previewRecordRef = useRef<WrongRecordRequest | null>(null);
   const [checkingSession, setCheckingSession] = useState(configured);
@@ -1652,6 +1658,7 @@ export default function Home() {
               ({ chapter, subunit, stage, numbers }) => ({ chapter, subunit, stage, numbers }),
             ),
             pdfOptions: currentPdfOptions(),
+            handed: handedFor(activeTb),
           }
         : null;
 
@@ -1977,6 +1984,7 @@ export default function Home() {
               ({ chapter, subunit, stage, numbers }) => ({ chapter, subunit, stage, numbers }),
             ),
             pdfOptions: currentPdfOptions(),
+            handed: handedFor(textbook),
           }
         : null;
     setBusy(true);

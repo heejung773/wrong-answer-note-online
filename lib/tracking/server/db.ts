@@ -2,12 +2,12 @@
 import { createHash } from 'node:crypto';
 import { serviceHeaders, type AdminContext } from '../../admin-auth.ts';
 import { applyOp, contentKey, SAME_RECORD, staleMessage, type Count, type Op, type StoreView } from '../ops.ts';
-import { displayName, emptyStore, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
+import { displayName, emptyStore, fromNote, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
 import type { Grade } from '../settings.ts';
 import { ApiError } from './api.ts';
 
-type Ctx = Pick<AdminContext, 'url' | 'secretKey'>;
-type StudentRow = { id: string; name: string; tag: string; name_key: string; rev: number; created_at: string };
+export type Ctx = Pick<AdminContext, 'url' | 'secretKey'>;
+type StudentRow = { id: string; name: string; tag: string; name_key: string; tag_key: string; rev: number };
 type GradeRow = { student_id: string; school_year: number; grade: Grade };
 type RecordRow = {
   id: string; student_id: string; rev: number; solved_on: string; school_year: number; grade: Grade; textbook: string;
@@ -19,10 +19,10 @@ type CountRow = { student_id: string; school_year: number; grade: Grade; records
 const TIMEOUT_MS = 8000;
 const PAGE = 1000; // Supabase 가 한 번에 주는 가장 많은 줄 수
 const NO_TABLE = '오답추적 표가 아직 없습니다. Supabase SQL Editor 에서 supabase/tracking.sql 을 한 번 실행해 주세요.';
-const STUDENT_COLUMNS = 'id,name,tag,name_key,rev,created_at';
+const STUDENT_COLUMNS = 'id,name,tag,name_key,tag_key,rev';
 const RECORD_COLUMNS = 'id,student_id,rev,solved_on,school_year,grade,textbook,solved,wrong,retry,skipped,ticked,method,created_at,updated_at';
 
-class DbError extends Error {
+export class DbError extends Error {
   readonly code: string;
   constructor(status: number, code: string) {
     super(`db ${status} ${code}`);
@@ -30,7 +30,7 @@ class DbError extends Error {
   }
 }
 
-async function call<T>(ctx: Ctx, path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
+export async function call<T>(ctx: Ctx, path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${ctx.url}/rest/v1/${path}`, {
@@ -69,40 +69,60 @@ const toSession = (r: RecordRow): Session => ({
   createdAt: new Date(r.created_at).toISOString(), ...(r.updated_at ? { updatedAt: new Date(r.updated_at).toISOString() } : {}),
 });
 
-async function readStudents(ctx: Ctx): Promise<Student[]> {
+/**
+ * 뺀 학생은 줄을 지우지 않고 tag_key 에 이 표시만 한다. 그래야 그 이름의 오답노트 기록이 저절로 다시 들어오지 않는다(link.ts).
+ * 구분할 말은 20자까지라 겹치지 않고, 같은 이름을 새로 넣을 수도 있다.
+ */
+const REMOVED = '~removed~';
+export const removedKey = (id: string) => `${REMOVED}${id}`;
+
+export async function readStudents(ctx: Ctx): Promise<{ students: Student[]; removed: Student[] }> {
   const [students, grades] = await Promise.all([
     readAll<StudentRow>(ctx, 'tracking_students', { select: STUDENT_COLUMNS, order: 'id' }),
     readAll<GradeRow>(ctx, 'tracking_grades', { select: 'student_id,school_year,grade', order: 'student_id,school_year' }),
   ]);
+  const gone = new Set(students.filter((s) => s.tag_key.startsWith(REMOVED)).map((s) => s.id));
   const byId = new Map(students.map((s): [string, Student] => [s.id, { id: s.id, rev: s.rev, name: s.name, ...(s.tag ? { tag: s.tag } : {}), key: s.name_key, grades: {} }]));
   for (const g of grades) { const s = byId.get(g.student_id); if (s) s.grades[g.school_year] = g.grade; }
-  return [...byId.values()];
+  return { students: [...byId.values()].filter((s) => !gone.has(s.id)), removed: [...byId.values()].filter((s) => gone.has(s.id)) };
 }
 
-const readSessions = async (ctx: Ctx, studentId: string) =>
+/** 빈 기록 = 오답노트에서 이어졌지만 셀 것이 없거나 선생님이 지운 것. 다시 이어지지 않게 자리만 남긴다. 화면에는 보이지 않는다 */
+const isBlank = (s: Session) => !s.solved.length;
+export const readEvery = async (ctx: Ctx, studentId: string) =>
   (await readAll<RecordRow>(ctx, 'tracking_records', { select: RECORD_COLUMNS, student_id: `eq.${studentId}`, order: 'solved_on,created_at,id' })).map(toSession);
+const readSessions = async (ctx: Ctx, studentId: string) => (await readEvery(ctx, studentId)).filter((s) => !isBlank(s));
+
+/** 기록 수에서 빈 기록을 뺀다 */
+async function readCounts(ctx: Ctx): Promise<Count[]> {
+  const [counts, blanks] = await Promise.all([
+    call<CountRow[]>(ctx, 'rpc/tracking_record_counts', { method: 'POST', body: {} }),
+    readAll<Omit<CountRow, 'records'>>(ctx, 'tracking_records', { select: 'student_id,school_year,grade', solved: 'eq.{}', order: 'id' }),
+  ]);
+  const key = (r: Omit<CountRow, 'records'>) => `${r.student_id}|${r.school_year}|${r.grade}`, blank = Map.groupBy(blanks, key);
+  return counts.map((c): Count => ({ studentId: c.student_id, schoolYear: c.school_year, grade: c.grade, records: Number(c.records) - (blank.get(key(c))?.length ?? 0) })).filter((c) => c.records > 0);
+}
 
 /** 학생 모두 + 기록 수 + 고른 학생의 기록 */
 export async function readView(ctx: Ctx, studentId?: string): Promise<StoreView> {
-  const [students, counts, sessions] = await Promise.all([
-    readStudents(ctx),
-    call<CountRow[]>(ctx, 'rpc/tracking_record_counts', { method: 'POST', body: {} }),
-    studentId ? readSessions(ctx, studentId) : [],
-  ]);
-  return { students, sessions, counts: counts.map((c): Count => ({ studentId: c.student_id, schoolYear: c.school_year, grade: c.grade, records: Number(c.records) })) };
+  const [{ students }, counts, sessions] = await Promise.all([readStudents(ctx), readCounts(ctx), studentId ? readSessions(ctx, studentId) : []]);
+  // 뺀 학생에게 남은 것은 세지 않는다
+  return { students, sessions: students.some((s) => s.id === studentId) ? sessions : [], counts: counts.filter((c) => students.some((s) => s.id === c.studentId)) };
 }
 
-const hashOf = (s: Session) => createHash('sha256').update(contentKey(s)).digest('hex');
+export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+/** 오답노트에서 이어진 기록의 content_hash. 화면에서 넣은 기록의 것과 겹치지 않는다 */
+export const noteHash = (id: string) => sha(`note|${id}`);
 const contentRow = (s: Session) => ({
   solved_on: s.date, textbook: s.textbook, solved: s.solved, wrong: s.wrong, retry: s.retry, skipped: s.skipped, ticked: s.ticked ?? null,
-  method: s.method, content_hash: hashOf(s),
+  method: s.method, content_hash: sha(contentKey(s)),
 });
 
 /** 규칙을 확인하고 표를 바꾼다. 되지 않으면 까닭이 담긴 ApiError */
 export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => ReadonlySet<number> | undefined): Promise<void> {
   const studentId = op.op === 'record-add' || op.op === 'record-edit' ? op.input.studentId : op.op === 'record-remove' ? op.studentId : op.op === 'promote' ? undefined : op.id;
-  const [students, sessions] = await Promise.all([readStudents(ctx), studentId ? readSessions(ctx, studentId) : []]);
-  const store: Store = { ...emptyStore(), students, sessions };
+  const [{ students }, every] = await Promise.all([readStudents(ctx), studentId ? readEvery(ctx, studentId) : []]);
+  const sessions = every.filter((s) => !isBlank(s)), store: Store = { ...emptyStore(), students, sessions };
   const checked = applyOp(store, op, knownOf);
   if (!checked.ok) throw new ApiError(409, checked.error);
   /** 읽은 뒤에 다른 창이 먼저 바꿨으면 고쳐지는 줄이 없다 */
@@ -125,7 +145,13 @@ export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => R
         break;
       }
       case 'student-remove':
-        await call(ctx, `tracking_students?id=eq.${op.id}`, { method: 'DELETE' });
+        await call(ctx, `tracking_students?id=eq.${op.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { tag_key: removedKey(op.id), updated_at: new Date().toISOString() } });
+        // 읽고 빼는 사이에 다른 창이 기록을 넣었으면 되돌린다
+        if ((await readSessions(ctx, op.id)).length) {
+          const me = students.find((s) => s.id === op.id);
+          if (me) await call(ctx, `tracking_students?id=eq.${op.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { tag_key: nameKey(me.tag ?? '') } });
+          throw new ApiError(409, '기록이 있는 학생은 뺄 수 없습니다.');
+        }
         break;
       case 'grade':
         await call(ctx, 'rpc/tracking_set_grade', { method: 'POST', body: { p_student_id: op.id, p_school_year: op.schoolYear, p_grade: op.grade } });
@@ -137,7 +163,9 @@ export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => R
       }
       case 'record-add': {
         if (checked.store === store) break;
-        const s = checked.session!;
+        const s = checked.session!, blank = every.find((x) => x.id === op.id && isBlank(x));
+        // 오답노트에서 이어진 기록을 지웠다가 되돌림: 남겨 둔 빈 기록을 채운다
+        if (blank) { one(await call(ctx, `tracking_records?id=eq.${op.id}&rev=eq.${blank.rev}&select=id`, { method: 'PATCH', prefer: 'return=representation', body: { ...contentRow(s), rev: Number(blank.rev) + 1, updated_at: null } })); break; }
         await call(ctx, 'tracking_records', { method: 'POST', prefer: 'return=minimal', body: { id: s.id, student_id: s.studentId, school_year: s.schoolYear, grade: s.grade, created_at: s.createdAt, ...contentRow(s) } });
         break;
       }
@@ -148,7 +176,10 @@ export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => R
         break;
       }
       case 'record-remove':
-        if (checked.store !== store) one(await call(ctx, `tracking_records?id=eq.${op.id}&rev=eq.${op.rev}&select=id`, { method: 'DELETE', prefer: 'return=representation' }));
+        if (checked.store === store) break; // 이미 지워짐
+        one(await call(ctx, `tracking_records?id=eq.${op.id}&rev=eq.${op.rev}&select=id`, fromNote(op.id)
+          ? { method: 'PATCH', prefer: 'return=representation', body: { solved: [], wrong: [], retry: [], skipped: [], ticked: null, content_hash: noteHash(op.id), rev: Number(op.rev) + 1, updated_at: new Date().toISOString() } }
+          : { method: 'DELETE', prefer: 'return=representation' }));
         break;
     }
   } catch (error) {
@@ -158,27 +189,8 @@ export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => R
       if (op.op === 'record-add' && (await readSessions(ctx, op.input.studentId)).some((s) => s.id === op.id && contentKey(s) === contentKey(checked.session!))) return; // 같은 저장이 두 번 온 것
       throw new ApiError(409, op.op.startsWith('record') ? SAME_RECORD : '같은 이름의 학생이 방금 들어갔습니다. 구분할 말을 적어 주세요.');
     }
-    if (error.code === '23503') throw new ApiError(409, op.op === 'student-remove' ? '기록이 있는 학생은 뺄 수 없습니다.' : '학생을 찾을 수 없습니다. 다른 창에서 뺐는지 봐 주세요.');
+    if (error.code === '23503') throw new ApiError(409, '학생을 찾을 수 없습니다. 다른 창에서 뺐는지 봐 주세요.');
     console.error('[tracking] write failed', error.message);
     throw new ApiError(502, '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
   }
-}
-
-const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10);
-
-/**
- * 문항마다 마지막으로 오답노트로 뽑은 날(wrong_answer_records 는 읽기만). 이름으로 잇는다.
- * - 같은 이름의 학생이 둘이면 누구 것인지 알 수 없어 돌려주지 않는다.
- * - 이 학생을 등록하기 전의 옛 기록은 잇지 않는다(12-26 선생님: 새로 시작).
- */
-export async function readIssued(ctx: Ctx, studentId: string, textbook: string): Promise<{ sameName: true } | { dates: Record<string, string> }> {
-  const [me] = await call<StudentRow[]>(ctx, `tracking_students?select=${STUDENT_COLUMNS}&id=eq.${studentId}`);
-  if (!me) throw new ApiError(404, '학생을 찾을 수 없습니다.');
-  const same = await call<{ id: string }[]>(ctx, `tracking_students?${new URLSearchParams({ select: 'id', name_key: `eq.${me.name_key}`, limit: '2' })}`);
-  if (same.length > 1) return { sameName: true };
-  const rows = await readAll<{ problem_key: string; recorded_on: string }>(ctx, 'wrong_answer_records', {
-    select: 'problem_key,recorded_on', source: 'eq.fix', student_key: `eq.${me.name_key}`, textbook: `eq.${textbook}`,
-    recorded_on: `gte.${kstDate(me.created_at)}`, order: 'recorded_on,id',
-  });
-  return { dates: Object.fromEntries(rows.map((r) => [r.problem_key, r.recorded_on])) }; // 날짜 차례라 마지막 것이 남는다
 }

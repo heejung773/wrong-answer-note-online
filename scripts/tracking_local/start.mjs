@@ -34,10 +34,9 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1', PYTHONIOENCODING: 'utf-8',
 };
 
-/** 로그인된 것으로 해 두고 연습 기록부터 연다 */
+/** 로그인된 것으로 해 두고 연다 */
 const page = `<!doctype html><meta charset="utf-8"><title>오답추적 열기</title><script>
 localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: '${LOCAL_TOKEN}', refresh_token: 'local', token_type: 'bearer', expires_in: 315360000, expires_at: 2100000000, user: { id: 'local', email: 'local@localhost' } }));
-if (!localStorage.getItem('tracking-view')) localStorage.setItem('tracking-view', JSON.stringify({ mode: 'practice' }));
 location.replace('/tracking');</script>`;
 
 // 입력 통로를 물려주면 윈도우에서 파이썬이 켜지다 멈춘다
