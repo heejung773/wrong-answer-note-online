@@ -13,6 +13,7 @@ export const BOOKS: Book[] = [
 export type MoreBook = Book & { last: number };
 export const MORE_BOOKS: MoreBook[] = [
   { textbook: 'gojaengi-common-math-1', subject: '공통수학1', name: '고쟁이 공통수학1', file: 'common-math-1', last: 895 },
+  { textbook: 'gojaengi-common-math-2', subject: '공통수학2', name: '고쟁이 공통수학2', file: 'common-math-2', last: 724 },
 ];
 /** 오답노트로 뽑을 수 있는 교재 모두 */
 export const isBook = (textbook: unknown) => [...BOOKS, ...MORE_BOOKS].some((b) => b.textbook === textbook);

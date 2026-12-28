@@ -467,6 +467,28 @@ try {
   ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 약점에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
   ok(`셀 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 풀릴 문제 고르기, 새로 고쳐도 남음, 만들기 화면의 번호도 고른 교재`);
 
+  // ── 고쟁이 공통수학2: 색인에 들어 있을 때만 나온다 ──
+  const cm2 = JSON.parse(readFileSync('data/tracking/common-math-2.json', 'utf8')), GO2 = 'gojaengi-common-math-2';
+  await pick('자료', '고쟁이');
+  if (!cm2.sources.some((s) => s.textbook === GO2)) {
+    assert.deepEqual(await js('[...document.querySelector("select[aria-label=과목]").options].map((o) => o.text)'), ['공통수학1']);
+    ok('고쟁이 공통수학2: 색인에 없으면 고를 수 없음(나머지는 그대로)');
+  } else {
+    await pick('과목', '공통수학2'); await has('고쟁이 공통수학2 번호 넣기'); await has('1-724번');
+    await setDate('2027-05-29'); await type('input[name=wrong]', '19, 725'); await has('725번은 이 교재에 없습니다(1-724번)');
+    await type('input[name=wrong]', '1, 19, 24'); await has('은 유형 정보가 없어'); await both('29_고쟁이공수2번호');
+    await click('고쟁이 공통수학2 저장'); await has('방금 저장한 기록'); await has('1, 19, 24');
+    assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], [GO2, [1, 19, 24]]);
+    await tab('weak', '셀 자료'); await pick('볼 과목', '공통수학2'); await has('1, 19, 24', '#redo'); await both('30_고쟁이공수2약점');
+    await click('펼치기', 'summary'); await click('', 'details.type summary'); await click('고쟁이 공통수학2 19번', 'details.type[open] .item'); await until('고쟁이 공통수학2 그림', () => js(`(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50 && i.src.includes("/${GO2}/"); })()`)); await shot('31_고쟁이공수2그림'); await click('닫기');
+    await click('오답노트 만들기 3문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
+    assert.deepEqual([(await filled()).numbers, (await filled()).left], ['1, 19, 24', 0]); await has('고쟁이 공통수학2', 'body');
+    // 전에 만든 오답노트는 화면을 열 때 저절로 이어진다
+    await note('가상 둘', '2027-05-30', [30, 31], { grade: '2학년', textbook: GO2 });
+    await open('/tracking#record', '지난 기록'); await until('저절로 이어짐', () => linked().some((x) => x.textbook === GO2 && x.wrong.join() === '30,31'));
+    ok('고쟁이 공통수학2: 번호 넣기 → 저장 → 공통수학2 약점 → 문제 그림 → 만들기 화면, 전에 만든 오답노트 저절로 이어짐');
+  }
+
   // ── 사이트 메뉴 ──
   await wait(1500);
   await open('/', '오답추적', 'body'); await both('14_첫화면메뉴');

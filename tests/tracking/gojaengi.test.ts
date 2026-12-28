@@ -28,7 +28,8 @@ test('이름과 자료: 고쟁이는 시험이 아니라 번호 교재', () => {
   const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   putHandoff(box, { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '고1', textbook: GO, numbers: [53, 54, 1] });
   assert.deepEqual(takeHandoff(box), { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '1학년', textbook: GO, numbers: '1, 53, 54' });
-  assert.equal(isBook('gojaengi-common-math-2'), false); // 유형 정보가 아직 없다
+  assert.deepEqual([isBook('gojaengi-common-math-2'), isBook('gojaengi-algebra')], [true, false]);
+  assert.equal(keyName('gojaengi-common-math-2/0053'), '고쟁이 공통수학2 53번');
 });
 
 test('색인: 594문항이 메타와 같고, 유형 정보 없는 번호는 303개(STEP 1 등 301 + 519·520)', { skip: skip || (existsSync(META) ? false : '메타가 없음') }, () => {
@@ -37,6 +38,15 @@ test('색인: 594문항이 메타와 같고, 유형 정보 없는 번호는 303�
   const by = new Map(go!.problems.map((p) => [p.number, p]));
   for (const m of metas) assert.deepEqual([by.get(m.번호)!.typeCode, by.get(m.번호)!.difficulty], [m.유형코드 ?? '', m.난이도], String(m.번호));
   assert.deepEqual([519, 520].map((n) => go!.untyped.includes(n)), [true, true]);
+});
+
+test('고쟁이 공통수학2: 색인에 없으면 화면에 없고, 들어오면 메타와 같다(STEP 1 은 번호만)', { skip }, () => {
+  const index2: IndexFile = read(path.join(DATA, 'common-math-2.json')), CM2 = BOOKS[1].textbook, before = openCatalog(index2, CM2), opened = openSubject(index2, CM2), two = opened.more?.[0], meta = META.replace('공통수학1', '공통수학2');
+  assert.deepEqual([opened.problems, [...opened.byType]], [before.problems, [...before.byType]]); // 시너지 추천은 그대로
+  if (!index2.sources.some((s) => s.textbook === 'gojaengi-common-math-2')) { assert.equal(two, undefined); return; }
+  assert.deepEqual([two!.name, two!.known.size, two!.problems.length, two!.untyped.length], ['고쟁이 공통수학2', 724, 502, 223]); // 메타 502 가운데 670번은 유형이 없음 + STEP 1 222
+  assert.ok(two!.untyped.includes(1) && two!.untyped.includes(670) && !two!.untyped.includes(19));
+  if (existsSync(meta)) for (const p of two!.problems) { const m = read(path.join(meta, `고쟁이공통수학2-${p.problemKey}.json`)); assert.deepEqual([p.typeCode, p.difficulty, p.unit], [m.유형코드 ?? '', m.난이도, m.단원], p.key); }
 });
 
 test('시너지 기록만 있으면 판정·다시 풀 문제·추천이 전과 똑같다', { skip }, () => {

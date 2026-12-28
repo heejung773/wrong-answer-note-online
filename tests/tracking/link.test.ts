@@ -167,8 +167,19 @@ test('잇지 않기로 하면 다시 묻지 않고 어디에도 보이지 않는
   const now = await view(); assert.deepEqual([now.students.length, now.counts], [2, []]);
 });
 
+test('고쟁이 공통수학2: 색인이 올라오기 전에는 건수만 세고 아무것도 쓰지 않으며, 올라온 뒤 열면 저절로 이어진다', { skip }, async () => {
+  const { linkNotes } = await import('../../lib/tracking/server/link.ts'), GO2 = 'gojaengi-common-math-2', ctx = { url: fake.url, secretKey: 's' };
+  note('나시험', '2026-11-20', [19, 24, 700], { textbook: GO2 }); note('나시험', '2026-11-21', [3], { textbook: CM1 });
+  const numbers = (book: number) => async (t: string) => (t === CM1 ? new Set(range(1, 1883)) : t === GO2 && book ? new Set(range(1, book)) : undefined);
+  assert.deepEqual(await linkNotes(ctx, numbers(0)), { linked: 1, left: [], otherBooks: 1 });
+  assert.deepEqual((await only()).sessions.map((s) => s.textbook), [CM1]);
+  assert.deepEqual(await linkNotes(ctx, numbers(724)), { linked: 1, left: [], otherBooks: 0 });
+  assert.deepEqual((await only()).sessions.filter((s) => s.textbook === GO2).map((s) => [s.date, s.wrong]), [['2026-11-20', [19, 24, 700]]]);
+  assert.equal((await linkNotes(ctx, numbers(724))).linked, 0);
+});
+
 test('오답추적에 없는 교재는 건수만', { skip }, async () => {
-  note('나시험', '2026-12-01', [1, 2], { textbook: 'ssen-common-math-1' }); note('나시험', '2026-12-02', [1], { textbook: 'gojaengi-common-math-2' });
+  note('나시험', '2026-12-01', [1, 2], { textbook: 'ssen-common-math-1' }); note('나시험', '2026-12-02', [1], { textbook: 'blacklabel-middle-2-2' });
   assert.deepEqual(await link(), { linked: 0, left: [], otherBooks: 2 });
   assert.equal((await view()).students.length, 0);
 });
