@@ -5,7 +5,7 @@ import { judge } from '../../lib/tracking/judge.ts';
 import { formatNumbers, parseNumbers } from '../../lib/tracking/numbers.ts';
 import {
   autoRange, changeGrade, checkEntry, emptyStore, eventsOf, fixEntry, isDate, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
-  sessionsFor, studentsIn, textbooksOf, type EntryText, type RecordInput, type Session, type Store,
+  openAt, sessionsFor, studentsIn, textbooksOf, type EntryText, type Period, type RecordInput, type Session, type Store, type Student,
 } from '../../lib/tracking/records.ts';
 
 const known = new Set(Array.from({ length: 1968 }, (_, i) => i + 1));
@@ -161,4 +161,15 @@ test('과목이 늘어도 먼저 넣은 대수 기록은 그대로 이어지고,
   assert.deepEqual(textbooksOf(after), ['synergy-calculus', 'synergy-algebra']);
   const store: Store = { ...emptyStore(), sessions: before };
   assert.deepEqual(sameDayOverlap(store, session({ textbook: 'synergy-calculus' })), [], '같은 번호라도 다른 책은 겹친 것이 아님');
+});
+
+test('화면을 열 때: 전에 보던 자리에 아무도 없으면 학생이 있는 자리로(올해 먼저, 없으면 가장 최근)', () => {
+  const of = (...grades: Student['grades'][]): Store => ({ students: grades.map((g, i) => ({ id: `s${i}`, name: `가상${i}`, tag: '', key: `가상${i}`, grades: g }) as unknown as Student), sessions: [] }) as unknown as Store;
+  const old = { schoolYear: 2027, grade: '고1' as const }, at = (store: Store, want: Partial<Period> = old) => { const p = openAt(store, want, '2026-12-28'); return [p.schoolYear, p.grade]; };
+  assert.deepEqual(at(of({ 2026: '고1' }, { 2026: '고1' })), [2026, '고1']);
+  assert.deepEqual(at(of({ 2026: '고2' })), [2026, '고2']); // 전에 보던 학년에 없으면 있는 학년으로
+  assert.deepEqual(at(of({ 2026: '고1' }, { 2027: '고1' })), [2027, '고1']); // 있던 자리에 학생이 있으면 그대로
+  assert.deepEqual(at(of({ 2025: '고1' }, { 2026: '고3' }, { 2027: '고2' })), [2026, '고3']); // 올해 먼저
+  assert.deepEqual(at(of({ 2024: '고1' }, { 2025: '고2' })), [2025, '고2']); // 올해가 없으면 가장 최근
+  assert.deepEqual(at(of()), [2027, '고1']); assert.deepEqual(at(of({ 2026: '고1' }), {}), [2026, '고1']);
 });

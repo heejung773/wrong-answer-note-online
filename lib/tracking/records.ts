@@ -284,6 +284,18 @@ export function schoolYears(store: Store, today: string): number[] {
   return [...years].sort((a, b) => a - b);
 }
 
+/**
+ * 화면을 열 때 볼 자리. 전에 보던 연도·학년에 아무도 없고 다른 데는 있으면 학생이 있는 자리로: 올해 학년도 먼저, 없으면 가장 최근 학년도.
+ * 학생이 아예 없으면 전에 보던 자리 그대로.
+ */
+export function openAt(store: Store, want: Partial<Period>, today: string): Partial<Period> {
+  const { schoolYear, grade } = want, has = (y: number, g: Grade) => studentsIn(store, { schoolYear: y, grade: g }).length > 0;
+  if (schoolYear && grade && has(schoolYear, grade)) return want;
+  const now = schoolYearOf(today), years = [...new Set(store.students.flatMap((s) => Object.keys(s.grades).map(Number)))].sort((a, b) => Number(b === now) - Number(a === now) || b - a);
+  if (!years.length) return want;
+  return { schoolYear: years[0], grade: grade && has(years[0], grade) ? grade : GRADES.find((g) => has(years[0], g))! };
+}
+
 /** 화면에 보이는 이름: 김민정, 같은 이름이 있으면 김민정(도농) */
 export const fullName = (s: Pick<Student, 'name' | 'tag'>) => (s.tag ? `${s.name}(${s.tag})` : s.name);
 

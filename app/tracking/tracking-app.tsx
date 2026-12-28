@@ -9,7 +9,7 @@ import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
-import { displayName, fullName, nameKey, nameProblem, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
+import { displayName, fullName, nameKey, nameProblem, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
 import { bookOf, call, examOf, Failed, light, loadBooks, loadExams, opened, readStore, supabase, withBooks, writeStore, type Books, type Exams } from './client';
@@ -32,6 +32,13 @@ function settle(want: Partial<View>, store: StoreView): View {
   const period = { schoolYear: year, grade }, current = store.students.find((s) => s.id === want.studentId);
   const keep = current && periodsOf(all, current).some((p) => samePeriod(p, period));
   return { year, grade, studentId: keep ? current.id : studentsIn(all, period)[0]?.id, textbook: want.textbook ?? BOOKS[0].textbook };
+}
+/** 화면을 열 때(연도·학년을 직접 고르기 전): 고른 자리에 아무도 없으면 학생이 있는 자리로 */
+function settleOpen(want: Partial<View>, store: StoreView): View {
+  const view = settle(want, store);
+  if (view.studentId) return view;
+  const { schoolYear: year, grade } = openAt(light(store), { schoolYear: view.year, grade: view.grade }, today());
+  return settle({ ...want, year, grade }, store);
 }
 /** 이 학생의 고3 모의고사 선택과목(마지막에 넣은 것). 넣은 적이 없으면 모른다 */
 export const choiceOf = (store: StoreView, studentId?: string) =>
@@ -64,6 +71,8 @@ function useScreen(books: Books) {
   const [exams, setExams] = useState<Exams>({});
   const [use, setUse] = useState<Use>(() => readUse(localStorage));
   const turn = useRef(0);
+  /** 연도·학년을 직접 골랐는지. 고른 뒤에는 비어 있어도 그 자리에 둔다(새 학생을 넣으려고) */
+  const picked = useRef(false);
   const entry = useEntry();
   const full = useMemo(() => withBooks(books, exams), [books, exams]);
   /** 똑같은 문제가 시너지와 시험에 함께 있으면 잇는다 */
@@ -84,7 +93,7 @@ function useScreen(books: Books) {
     setBusy(true);
     try {
       let store = await readStore(want.studentId);
-      const view = settle(want, store);
+      const view = (picked.current ? settle : settleOpen)(want, store);
       if (view.studentId !== want.studentId) store = await readStore(view.studentId);
       const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
       if (mine !== turn.current) return;
@@ -123,11 +132,9 @@ function useScreen(books: Books) {
   useEffect(() => {
     refresh.current = screen && (() => {
       const { view, store } = screen, mine = ++turn.current;
-      // 고른 학년에 아무도 없던 화면이면 새로 들어온 학생이 있는 학년으로
-      const want: Partial<View> = view.studentId ? view : { textbook: view.textbook };
       void (async () => {
         let next = await readStore(view.studentId);
-        const settled = settle(want, next);
+        const settled = (picked.current ? settle : settleOpen)(view, next); // 비어 있던 화면이면 새로 이어진 학생이 있는 자리로
         if (settled.studentId !== view.studentId) next = await readStore(settled.studentId);
         const got = await need(next.sessions.map((s) => s.textbook));
         const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books);
@@ -172,7 +179,7 @@ function useScreen(books: Books) {
     entry.clear(entry.now.date);
     return true;
   }
-  const move = (change: Partial<View>) => guard(async () => { if (await leaveEntry()) await open({ ...view, ...change }); });
+  const move = (change: Partial<View>) => guard(async () => { if (!await leaveEntry()) return; if (change.year || change.grade) picked.current = true; await open({ ...view, ...change }); });
   /** 번호를 들고 만들기 화면으로 간다. 이름은 구분할 말 없이 이름만 넘긴다. */
   const makeNote = (textbook: string, numbers: number[]) => guard(async () => {
     if (!student || !await leaveEntry()) return;
