@@ -22,6 +22,7 @@ from pypdf import PdfReader
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from api import generate
+import fix_gojaengi_common_math_2_answers as fix_cm2
 import upload_gojaengi_common_math_1 as up
 
 BOOK = up.BOOK
@@ -112,14 +113,32 @@ class AnswerTest(unittest.TestCase):
                 self.assertTrue(whole, lines)
                 self.assertGreaterEqual(size, 7)
         rooms = {}
-        for book in (BOOK, "gojaengi-common-math-2"):
+        for book in (BOOK, "synergy-common-math-2"):
             for numbers in (short[:60], short[:59] + [5]):
                 widths.clear()
                 with mock.patch.object(generate, "lay_out_answer", spy):
                     generate.create_pdf("견본", "1학년", [(n, PNG) for n in numbers], {n: ANSWERS[n] for n in numbers}, book)
                 rooms[book, 5 in numbers] = widths[-1][0]
         self.assertGreater(rooms[BOOK, True], 2 * rooms[BOOK, False])
-        self.assertEqual(rooms["gojaengi-common-math-2", True], rooms[BOOK, False])  # 다른 교재는 칸 수 그대로
+        self.assertEqual(rooms["synergy-common-math-2", True], rooms[BOOK, False])  # 다른 교재는 칸 수 그대로
+
+    def test_common_math_2_long_answers_are_printed_whole(self):
+        # 고쟁이 공통수학2: 빠졌던 분모 10개와 '풀이 참조'였던 24개가 12·48·100문항 정답표에 온전히 찍힌다
+        book = "gojaengi-common-math-2"
+        answers = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}
+        for step in fix_cm2.STEPS.values():
+            for number, (_, new) in step.items():
+                self.assertEqual(answers[int(number)], new)
+        self.assertEqual(sum(v == "풀이 참조" for v in answers.values()), 17)
+        fixed = sorted(int(n) for step in fix_cm2.STEPS.values() for n in step)
+        rest = [n for n in answers if n not in fixed]
+        for numbers in (fixed[:12], fixed[12:24], fixed[24:], fixed + rest[:14], fixed + rest[:66]):
+            data = generate.create_pdf("견본", "1학년", [(n, PNG) for n in numbers], {n: answers[n] for n in numbers}, book)
+            pages = PdfReader(BytesIO(data)).pages[1 + (len(numbers) + 3) // 4:]
+            text = "".join("".join((page.extract_text() or "").split()) for page in pages)
+            self.assertNotIn("…", text)
+            for number in set(numbers) & set(fixed):
+                self.assertIn(f"{number:04d}" + "".join(answers[number].split()), text)
 
     def test_no_solution_links(self):
         self.assertNotIn(BOOK, generate.SOLUTION_SOURCES)

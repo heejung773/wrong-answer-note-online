@@ -118,6 +118,7 @@ TEXTBOOKS = {
     "gojaengi-common-math-2": {
         "title": "고쟁이 공통수학2",
         "minimum_answers": 724,
+        "whole_long_answers": True,  # 103·200·443·445번
         "answer_source": "출처: 고쟁이 공통수학2 빠른정답",
     },
     "ssen-common-math-1": {
