@@ -24,6 +24,10 @@ export function Card({ title, right, num, id, children }: { title: ReactNode; ri
 export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
   <button type="button" className="chip" aria-pressed={on} onClick={() => { if (!on) onClick(); }}>{children}</button>
 );
+/** 하나씩 켜고 끄는 단추 */
+export const Toggle = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" className="chip" aria-pressed={on} onClick={onClick}>{on ? '✓ ' : ''}{children}</button>
+);
 export const Tile = ({ n, children }: { n: number; children: ReactNode }) => <div className="tile"><b>{n}</b><span>{children}</span></div>;
 
 function draw(tex: string) {

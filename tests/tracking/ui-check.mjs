@@ -286,22 +286,25 @@ try {
   await type('input[name=wrong]', '12, 22'); await click('고친 대로 저장'); await has('방금 저장한 기록');
   assert.deepEqual(records().find((r) => r.textbook.startsWith('mock/')).wrong, [12, 22]);
   ok('모의고사: 회차 → 선택과목(학생마다 처음 한 번), 23~30번 미적분은 알려 주고 기록만, 고치기');
-  await tab('weak', '자료');
+  await tab('weak', '셀 자료');
   await click('대수', '[aria-label="볼 과목"] .chip'); await has('시너지·내신·고3 모의고사');
+  const flip = (name) => click(name, '[aria-label="셀 자료"] .chip');
   const attempts = async () => Number((await text('.tiles')).match(/(\d+)\s*푼 문항/)[1]);
   const whole = await attempts();
   await click('', 'details.type summary'); await has('동화고2 2026 1중간 ', 'details.type[open]');
   await both('19_약점_합침');
-  await click('시너지', '[aria-label="볼 자료"] .chip'); await wait(200); const only = await attempts();
-  await click('내신', '[aria-label="볼 자료"] .chip'); await has('· 내신 ·'); const school = await attempts();
-  await click('고3 모의고사', '[aria-label="볼 자료"] .chip'); await has('· 고3 모의고사 ·'); const mockN = await attempts();
+  assert.ok(!(await text('main')).includes('풀릴 문제')); // 고쟁이가 없는 과목
+  await flip('내신'); await flip('고3 모의고사'); await has('내신·고3 모의고사 기록은 꺼져 있어'); assert.equal(await js('!!document.getElementById("redo-exams")'), false); const only = await attempts();
+  await flip('시너지'); await has('켜 둔 자료에는 대수 기록이 없습니다');
+  await flip('내신'); await has('· 내신 ·'); const school = await attempts();
+  await flip('내신'); await flip('고3 모의고사'); await has('· 고3 모의고사 ·'); const mockN = await attempts();
   assert.equal(school, 20);
   assert.equal(only + school + mockN, whole);
-  await click('전체', '[aria-label="볼 자료"] .chip');
+  await flip('시너지'); await flip('내신'); assert.equal(await attempts(), whole);
   await click('', '#redo-exams .item'); await until('시험 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()'));
   await shot('20_시험문항'); await click('닫기');
   await tab('record', '지난 기록'); await click('지우기', 'tbody tr button'); await click('지우기'); await until('시험 기록 지워짐', () => !records().some((r) => r.textbook.startsWith('mock/')));
-  await tab('weak', '자료'); assert.ok(!(await text('main')).includes('고3 모의고사'));
+  await tab('weak', '셀 자료'); assert.ok(!(await text('main')).includes('고3 모의고사'));
   ok(`약점: 세 자료를 합쳐 판정(대수 ${whole} = 시너지 ${only} + 내신 ${school} + 모의 ${mockN}), 자료별로 보기, 시험 문항 그림, 지우면 빠짐`);
 
   // 그림이 아직 R2 에 없는 시험은 문제 글로
@@ -309,7 +312,7 @@ try {
   await js(`(() => { const e = document.getElementById('school'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, '와부고'); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await click('2026 1중간', '[aria-label="와부고 고1 시험"] .chip'); await has('와부고1 2026 1중간 번호 넣기');
   await setDate('2027-04-27'); await type('input[name=wrong]', '3'); await click('와부고1 2026 1중간 저장'); await has('방금 저장한 기록');
-  await tab('weak', '자료'); await click('공통수학1', '[aria-label="볼 과목"] .chip'); await click('', '#redo-exams .item');
+  await tab('weak', '셀 자료'); await click('공통수학1', '[aria-label="볼 과목"] .chip'); await click('', '#redo-exams .item');
   await until('문제 글', () => js('document.querySelector("dialog .problem")?.innerText.length > 10')); await shot('21_시험문항_글'); await click('닫기');
   ok('그림이 없는 시험 문항은 문제 글과 수식으로 보임');
 
@@ -334,20 +337,35 @@ try {
   await type('input[name=solved]', '50-60, 78-80, 519'); await type('input[name=wrong]', '53, 55, 79, 519'); await has('유형 정보가 없는 4문항(78-80, 519번)은');
   await both('23_고쟁이번호'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록'); await has('53, 55, 79, 519');
   assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], ['gojaengi-common-math-1', [53, 55, 79, 519]]);
-  await tab('weak', '자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); await has('53, 55, 79, 519', '#redo');
+  await tab('weak', '셀 자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
   await until('고쟁이 뽑은 날', async () => (await text('#redo')).includes('아직 오답노트로 뽑은 문제가 없습니다'));
-  await click('고쟁이', '[aria-label="볼 자료"] .chip'); await has('· 고쟁이 ·'); assert.equal(await attempts(), 11); // 15번 가운데 유형 있는 것
+  await flip('고쟁이'); await has('고쟁이 기록은 꺼져 있어'); assert.ok(!(await text('#redo')).includes('53, 55')); const synergyOnly = await attempts();
+  await cdp('Page.reload'); await has('고쟁이 기록은 꺼져 있어'); assert.equal(await attempts(), synergyOnly); // 새로 고쳐도 그대로
+  await flip('고쟁이'); await flip('시너지'); await has('· 고쟁이 ·'); assert.equal(await attempts(), 11); // 15번 가운데 유형 있는 것
+  assert.equal(synergyOnly + 11, both1); await flip('시너지');
   await both('24_고쟁이약점');
-  await click('전체', '[aria-label="볼 자료"] .chip'); await click('오답노트 만들기 4문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
+  await click('오답노트 만들기 4문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
   assert.deepEqual([(await filled()).numbers, (await filled()).left], ['53, 55, 79, 519', 0]); await has('고쟁이 공통수학1', 'body');
   await until('고쟁이 미리보기', async () => (await text('body')).includes('최신 상태로 갱신되었습니다') || js('!!document.querySelector("iframe[src^=blob], object, canvas")'), 60000); await wait(1500);
   await shot('25_고쟁이만들기'); for (const f of readdirSync(DOWN)) rmSync(path.join(DOWN, f));
   await click('다운로드', 'button'); const goPdf = await until('고쟁이 PDF', () => readdirSync(DOWN).find((f) => f.endsWith('.pdf')), 90000); await wait(800);
   writeFileSync(path.join(SHOTS, '받은_고쟁이.pdf'), readFileSync(path.join(DOWN, goPdf)));
   await until('고쟁이 오답 기록', () => db().wrong_answer_records.filter((r) => r.textbook === 'gojaengi-common-math-1').length === 4);
-  await open('/tracking#weak', '자료'); await until('고쟁이 뽑은 날짜', async () => /\(4문항\)/.test(await text('#redo')));
+  await open('/tracking#weak', '셀 자료'); await until('고쟁이 뽑은 날짜', async () => /\(4문항\)/.test(await text('#redo')));
+  // 약한 유형이 있을 때 풀릴 문제를 어느 교재에서 뽑을지
+  await tab('record', '무엇을 풀었나요'); await click('고쟁이', '[aria-label="자료"] .chip'); await setDate('2027-05-28'); await type('input[name=solved]', '104-140'); await type('input[name=wrong]', '104-125'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록');
+  await tab('weak', '풀릴 문제'); await until('둘 다', async () => !!(await text('#set')) && !!(await text('#set-gojaengi-common-math-1')));
+  const [fromS, fromG] = [await text('#set'), await text('#set-gojaengi-common-math-1')]; await shot('26_고름'); await both('26_고름');
+  const draw = (name) => click(name, '[aria-label="풀릴 문제"] .chip'), ids = () => js('[...document.querySelectorAll("[id^=set]")].map((e) => e.id + " " + e.innerText)');
+  await draw('시너지만'); assert.deepEqual(await ids(), [`set ${fromS}`]);
+  await draw('고쟁이만'); assert.deepEqual(await ids(), [`set-gojaengi-common-math-1 ${fromG}`]);
+  await click('', 'details.type summary'); await has('고쟁이에서 아직 안 푼 같은 유형', 'details.type[open]'); assert.ok(!(await text('details.type[open]')).includes('시너지에서 아직'));
+  await cdp('Page.reload'); await until('새로 고쳐도 고쟁이만', async () => (await ids()).length === 1 && (await ids())[0].startsWith('set-gojaengi'));
+  await click('오답노트 만들기', '.card:nth-of-type(3) button'); await has('오답추적에서 가져온 번호입니다', 'body'); assert.equal((await filled()).numbers, fromG); await has('고쟁이 공통수학1', 'body');
+  await open('/tracking#weak', '풀릴 문제'); await draw('둘 다');
   await tab('record', '무엇을 풀었나요'); await click('시너지', '[aria-label="자료"] .chip'); await has('시너지 공통수학1');
   ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 약점에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
+  ok(`셀 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 11), 풀릴 문제 고르기, 새로 고쳐도 남음, 만들기 화면의 번호도 고른 교재`);
 
   // ── 사이트 메뉴 ──
   await wait(1500);

@@ -137,7 +137,9 @@ export function withExams(base: Catalog, sets: ExamSet[]): Catalog {
   for (const p of mine) {
     if (!types.has(p.typeCode)) types.set(p.typeCode, { code: p.typeCode, name: p.typeName, unit: p.unit, order: types.size });
     if (!units.includes(p.unit)) units.push(p.unit);
-    byKey.set(p.key, p);
+    // 시험 색인을 만든 뒤에 유형 이름이 바뀌었으면 과목 색인의 이름을 쓴다(코드가 같으므로 한 유형이다)
+    const { name } = types.get(p.typeCode)!;
+    byKey.set(p.key, name === p.typeName ? p : { ...p, typeName: name });
   }
   return { ...base, byKey, types, units };
 }

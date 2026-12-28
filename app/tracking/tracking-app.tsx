@@ -10,6 +10,7 @@ import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
 import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
+import { readUse, saveUse, type Use } from '@/lib/tracking/use';
 import { backendOf, bookOf, examOf, Failed, light, loadBooks, loadExams, moreIn, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
 import { Chip, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
@@ -56,6 +57,7 @@ function useScreen(books: Books) {
   const [dialog, setDialog] = useState<ReactNode>(null);
   const [withRetry, setWithRetry] = useState(true);
   const [exams, setExams] = useState<Exams>({});
+  const [use, setUse] = useState<Use>(() => readUse(localStorage));
   const turn = useRef(0);
   const entry = useEntry();
   const full = useMemo(() => withBooks(books, exams), [books, exams]);
@@ -144,7 +146,7 @@ function useScreen(books: Books) {
     location.assign('/');
   });
   const ready = {
-    view, store, books: full, exams, link, student, period, busy, entry, withRetry, setWithRetry, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
+    view, store, books: full, exams, link, student, period, busy, entry, withRetry, setWithRetry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
     book: bookOf(books, view.textbook), exam: examOf(exams, view.textbook),
     subjectOf: shortName,

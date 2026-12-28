@@ -1291,3 +1291,12 @@
 - 검증: 시험 63/63(시너지만 있는 가짜 학생 20명 판정·다시 풀 문제·추천이 전과 같음), 지금 운영 코드로 새 색인을 읽어도 같음, tsc·oxlint 0, `next build`, 눌러 보기 19가지(고쟁이 PDF 3쪽 포함), 콘솔 오류 0.
 - 운영에 올리는 차례: ① `python scripts/upload_tracking_index.py --only common-math-1 --apply` ② 이 가지를 main 에 합쳐 push. SQL·환경변수 추가 없음. `storage_backend.py`·`api/generate.py` 는 그대로라 테스트지만들기 영향 없음.
 - 확인 못 함: 운영 사이트에서 실제로 저장하고 읽는 것(올린 뒤에 가능).
+
+## 2026-12-28 오답추적 자료 고르기 + 시너지 난이도 190문항 함께 올릴 준비 (가지 tracking-gojaengi-1228, 로컬 커밋까지)
+
+- 요청: 선생님 "올려줘. (선택가능하게.)", "같이 올려 줘"(강비 전달). R2 쓰기와 push 는 강비가. 바로 위 절의 '난이도 190 은 뺌'과 ①의 차례는 이 절로 바뀜(교재만 더하던 `tracking_add_books.mjs` 는 필요 없어 지움).
+- 고르기: PROJECTS.md 6-4절. 새 파일 `lib/tracking/use.ts`, `tests/tracking/use.test.ts`.
+- R2 미리보기(문항마다): 고쟁이 +594, 시너지 난이도 190(공수1 2, 공수2 3, 대수 65, 미적분Ⅰ 57, 확통 63), 대수 유형 이름 12문항(대-귀납-04 한 유형 '도형의 개수와 점화식' → '도형·배열의 개수와 점화식', 코드 그대로) 뿐. 없어진 문항·유형·단원 0, 정답·처방 같음. 시험 색인 둘은 바이트까지 같음(올리지 않음).
+- 시험 색인에는 대-귀납-04 의 옛 이름이 남아 있어, 화면에서는 과목 색인의 이름으로 맞춘다(`withExams`). 판정은 원래 코드로 하므로 두 줄로 갈라지지 않는다.
+- 검증: 시험 68/68(켜고 끄기 여덟 가지를 색인 파일에서 따로 센 수와 견줌), tsc·oxlint 0, `next build`, 눌러 보기 20가지, 콘솔 오류 0.
+- 올리는 차례: 키마다 `python scripts/upload_tracking_index.py --only <common-math-1|common-math-2|algebra|calculus-1|probability-statistics> --apply` → main 에 합쳐 push. 되돌리기는 `output/tracking-r2-1228` 의 파일을 `data/tracking` 에 복사하고 같은 명령.
