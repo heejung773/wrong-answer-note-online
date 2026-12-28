@@ -114,5 +114,5 @@ function practice(books: Books): Backend {
 }
 export const backendOf = (mode: Mode, books: Books) => (mode === 'practice' ? practice(books) : real);
 
-/** 학년도·학년 기간만 볼 때는 기록 대신 기록 수로 충분하다(다른 학생의 기록은 받아 두지 않으므로). */
+/** 연도·학년 기간만 볼 때는 기록 대신 기록 수로 충분하다(다른 학생의 기록은 받아 두지 않으므로). */
 export const light = (store: StoreView): Store => ({ version: 1, rev: 0, students: store.students, sessions: store.counts as unknown as Session[] });

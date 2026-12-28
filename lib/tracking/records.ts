@@ -229,7 +229,7 @@ export function periodsOf(store: Store, student: Student): Period[] {
 }
 
 export function schoolYears(store: Store, today: string): number[] {
-  const years = new Set([FIRST_SCHOOL_YEAR, Math.max(FIRST_SCHOOL_YEAR, schoolYearOf(today))]);
+  const now = Math.max(FIRST_SCHOOL_YEAR, schoolYearOf(today)), years = new Set([FIRST_SCHOOL_YEAR, now, now + 1]); // 다음 해 학생도 미리 넣을 수 있게
   for (const s of store.students) for (const y of Object.keys(s.grades)) years.add(Number(y));
   for (const s of store.sessions) years.add(s.schoolYear);
   return [...years].sort((a, b) => a - b);

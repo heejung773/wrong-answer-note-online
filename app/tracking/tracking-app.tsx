@@ -11,8 +11,8 @@ import type { Op, StoreView } from '@/lib/tracking/ops';
 import { fullName, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
-import { backendOf, bookOf, examOf, Failed, light, loadBooks, loadExams, moreIn, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
-import { Chip, today } from './parts';
+import { backendOf, bookOf, examOf, Failed, light, loadBooks, loadExams, opened, resetPractice, supabase, withBooks, type Books, type Exams, type Mode } from './client';
+import { Pick, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
 import { StudentsPage } from './students-page';
 import { WeakPage } from './weak-page';
@@ -22,7 +22,7 @@ export type View = { mode: Mode; year: number; grade: Grade; studentId?: string;
 type Screen = { view: View; store: StoreView };
 type Toast = { text: string; bad?: boolean; undo?: () => void };
 
-/** 고른 학년도·학년·학생이 실제로 있는 것이 되게 맞춘다. */
+/** 고른 연도·학년·학생이 실제로 있는 것이 되게 맞춘다. */
 function settle(want: Partial<View> & { mode: Mode }, store: StoreView): View {
   const all = light(store), years = schoolYears(all, today());
   const year = want.year && years.includes(want.year) ? want.year : Math.max(years[0], Math.min(schoolYearOf(today()), years.at(-1)!));
@@ -225,12 +225,11 @@ function Loaded({ books }: { books: Books }) {
       ? <div className="card"><div className="body"><div className="msg bad">{problem}</div><div className="row"><button type="button" className="btn" onClick={() => { setProblem(''); start(); }}>다시 해 보기</button><button type="button" className="btn plain" onClick={() => { setProblem(''); start('practice'); }}>연습 기록으로 보기</button></div></div></div>
       : <p className="muted loading" aria-live="polite">기록을 불러오는 중입니다.</p>}</Frame>;
   }
-  const Page = PAGES[page][1], practice = ready.view.mode === 'practice', all = [...books.values()];
-  const total = (get: (b: (typeof all)[number]) => number) => all.reduce((n, b) => n + get(b), 0);
+  const Page = PAGES[page][1], practice = ready.view.mode === 'practice';
   return (
     <Context.Provider value={ready}>
       <Frame page={page} tools={<button type="button" className="generator-topbar-link" onClick={ready.switchMode}>{practice ? '내 기록으로' : '연습으로'}</button>}>
-        {practice && <p className="banner">연습 중입니다. 학생은 모두 가짜(가상A-E)이고 이 브라우저에만 남아, 마음껏 눌러 봐도 됩니다. <button type="button" onClick={ready.reset}>연습 처음으로</button></p>}
+        {practice && <p className="banner">연습 중 · 가짜 학생, 이 브라우저에만 저장 <button type="button" onClick={ready.reset}>연습 처음으로</button></p>}
         <main aria-busy={busy} onPointerMove={(e) => {
           const el = (e.target as Element).closest<HTMLElement>('[data-tip]'), t = tip.current!;
           t.hidden = !el;
@@ -239,7 +238,6 @@ function Loaded({ books }: { books: Books }) {
           t.style.left = `${Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8))}px`;
           t.style.top = `${Math.max(8, e.clientY - 40)}px`;
         }}><Page /></main>
-        <footer>시너지 다섯 권 {total((b) => b.catalog.problems.length).toLocaleString()}문항 · 유형 {total((b) => b.catalog.byType.size)}개{moreIn(books).map((m) => ` · ${m.name} ${m.known.size}문항`)} · 문항 색인 만든 때 {new Date(all[0].catalog.builtAt).toLocaleString('ko-KR')}</footer>
         <div className={`toast ${toast?.bad ? 'bad' : ''}`} aria-live="polite" hidden={!toast}>{toast?.text}{toast?.undo && <button type="button" onClick={() => { setToast(null); toast.undo!(); }}>되돌리기</button>}</div>
         <div className="tip" ref={tip} hidden />
         {/* Esc 로 닫으면 '그만두기'를 누른 것과 같다 */}
@@ -264,21 +262,19 @@ export function TrackingApp() {
 
 // ── 여러 화면이 같이 쓰는 것 ─────────────────────────────────
 
-/** 학년 → 학생 고르기 */
+/** 연도·학년 → 학생 고르기 */
 export function Chooser({ students = true }: { students?: boolean }) {
   const { view, store, period, student, move } = useTracking();
   const all = light(store), list: Student[] = studentsIn(all, period);
   if (student && !list.includes(student)) list.push(student); // 학년은 바뀌었지만 이 학년 기록이 남은 학생
   return <>
-    <div className="period">
-      <select value={view.year} aria-label="학년도" onChange={(e) => move({ year: Number(e.target.value) })}>{schoolYears(all, today()).map((y) => <option key={y} value={y}>{y}학년도</option>)}</select>
-      <fieldset className="seg" aria-label="학년">{GRADES.map((g) => (
-        <button type="button" key={g} aria-pressed={g === view.grade} onClick={() => { if (g !== view.grade) move({ grade: g }); }}>{g}<small>{studentsIn(all, { schoolYear: view.year, grade: g }).length}명</small></button>
-      ))}</fieldset>
+    <div className="pair">
+      <Pick label="연도" value={String(view.year)} options={schoolYears(all, today()).map((y) => ({ value: String(y), label: String(y) }))} onChange={(y) => move({ year: Number(y) })} />
+      <Pick label="학년" value={view.grade} options={GRADES.map((g) => ({ value: g, label: `${g} · ${studentsIn(all, { schoolYear: view.year, grade: g }).length}명` }))} onChange={(g) => move({ grade: g as Grade })} />
     </div>
     {students && (list.length
-      ? <fieldset className="row" aria-label="학생">{list.map((s) => <Chip key={s.id} on={s.id === view.studentId} onClick={() => move({ studentId: s.id })}>{fullName(s)}</Chip>)}</fieldset>
-      : <p className="muted">{view.year}학년도 {view.grade} 학생이 없습니다. <a href="#students">학생 목록</a>에서 먼저 넣어 주세요.</p>)}
+      ? <Pick label="학생" value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
+      : <p className="muted">학생이 없습니다. <a href="#students">학생 넣기</a></p>)}
   </>;
 }
 

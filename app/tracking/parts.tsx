@@ -12,21 +12,31 @@ export const today = () => { const d = new Date(); return new Date(d.getTime() -
 const ICON: Record<State, string> = { weak: '!', watch: '?', improving: '↗', resolved: '✓', fine: '·', unknown: '·' };
 export const Badge = ({ state }: { state: State }) => <span className={`badge s-${state}`}><span aria-hidden="true">{ICON[state]}</span>{STATE_NAME[state]}</span>;
 
-export function Card({ title, right, num, id, children }: { title: ReactNode; right?: ReactNode; num?: number; id?: string; children: ReactNode }) {
+export function Card({ title, right, id, children }: { title: ReactNode; right?: ReactNode; id?: string; children: ReactNode }) {
   return (
     <section className="card" id={id}>
-      <header>{num && <span className="num">{num}</span>}<h2>{title}</h2>{right && <span className="right">{right}</span>}</header>
+      <header><h2>{title}</h2>{right && <span className="right">{right}</span>}</header>
       <div className="body">{children}</div>
     </section>
   );
 }
 
-export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" className="chip" aria-pressed={on} onClick={() => { if (!on) onClick(); }}>{children}</button>
+/** 왼쪽 좁은 칸(고르기) + 오른쪽 넓은 칸. 휴대폰 폭에서만 위아래로 */
+export const Split = ({ side, children }: { side: ReactNode; children: ReactNode }) => (
+  <div className="split"><aside className="side card" aria-label="고르기"><div className="body">{side}</div></aside><div className="cards">{children}</div></div>
 );
-/** 하나씩 켜고 끄는 단추 */
-export const Toggle = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" className="chip" aria-pressed={on} onClick={onClick}>{on ? '✓ ' : ''}{children}</button>
+export type Option = { value: string; label: string; group?: string };
+/** 하나 고르기(리스트박스). 아직 안 골랐으면 value 는 '' 이고 empty 글이 보인다 */
+export function Pick({ label, name = label, value, options, onChange, empty = '고르기' }: { label: string; /** 화면 읽기·시험용 이름 */ name?: string; value: string; options: Option[]; onChange: (value: string) => void; empty?: string }) {
+  const groups = Map.groupBy(options, (o) => o.group ?? ''), known = options.some((o) => o.value === value);
+  return <label className="field"><span>{label}</span><select aria-label={name} value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
+    {!known && <option value="" disabled>{empty}</option>}
+    {[...groups].map(([group, list]) => { const items = list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>); return group ? <optgroup key={group} label={group}>{items}</optgroup> : items; })}
+  </select></label>;
+}
+/** 여러 개 켜고 끄기 */
+export const Checks = ({ label, items, onToggle }: { label: string; items: { value: string; label: string; on: boolean }[]; onToggle: (value: string) => void }) => (
+  <fieldset className="checks" aria-label={label}><span>{label}</span>{items.map((x) => <label className="check" key={x.value}><input type="checkbox" checked={x.on} onChange={() => onToggle(x.value)} /> {x.label}</label>)}</fieldset>
 );
 export const Tile = ({ n, children }: { n: number; children: ReactNode }) => <div className="tile"><b>{n}</b><span>{children}</span></div>;
 
