@@ -1,4 +1,4 @@
-"""정답표 아래 안내(정답 정정 data/answer_corrections.json, 문제 오류 data/problem_errors.json) 시험. 저장소·인터넷을 쓰지 않는다.
+"""정답표 아래 안내(정답 정정 data/answer_corrections.json, 문제를 고친 문항 data/problem_corrections.json, 문제 오류 data/problem_errors.json) 시험. 저장소·인터넷을 쓰지 않는다.
 
   python scripts/test_answer_corrections.py
 """
@@ -53,11 +53,13 @@ class AnswerCorrectionTest(unittest.TestCase):
     def setUp(self):
         self.original = generate.ANSWER_CORRECTIONS_PATH
         self.original_errors = generate.PROBLEM_ERRORS_PATH
+        self.original_fixed = generate.PROBLEM_CORRECTIONS_PATH
         self.folder = tempfile.TemporaryDirectory()
 
     def tearDown(self):
         generate.ANSWER_CORRECTIONS_PATH = self.original
         generate.PROBLEM_ERRORS_PATH = self.original_errors
+        generate.PROBLEM_CORRECTIONS_PATH = self.original_fixed
         self.folder.cleanup()
 
     def use(self, text: str) -> None:
@@ -221,6 +223,42 @@ class AnswerCorrectionTest(unittest.TestCase):
         for text in ("{깨짐", "[]", "null", json.dumps({book: [1]}), json.dumps({book: {"1409": 1}}), json.dumps({book: {"1409": " "}}), json.dumps({book: {"가": "까닭"}})):
             path.write_text(text, encoding="utf-8")
             self.assertEqual(contents(make([1409, 1550], answers, book)), plain, text)
+
+    def test_problem_correction_notes(self):
+        """문제를 고친 문항은 정답 정정·문제 오류와 문항 차례로 섞여 나오고, 정답 값은 그대로다."""
+        book = "synergy-common-math-1"
+        answers = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}
+        notes = [
+            "※ 교재 248번: 교재 정답 오류로 고쳤습니다. (교재 6 → 바른 답 1)",
+            "※ 교재 497번: 문제 오류로 고쳤습니다. (교재 선지 ④ 2a → 고친 문제 ④ -2a)",
+            "※ 교재 822번: 문제 오류로 고쳤습니다. (빠진 조건을 보탰습니다: a, b는 유리수)",
+            "※ 교재 1409번: 문제에 오류가 있습니다. (x²의 계수가 2(a-3)이어야 교재 정답이 나옵니다)",
+            "※ 교재 1752번: 문제 오류로 고쳤습니다. (교재 xy+2 → 고친 문제 xy+3)",
+        ]
+        found = lines(make([1752, 1, 822, 1409, 497, 248], answers, book))
+        self.assertEqual([line for line in found if line.startswith("※")], notes)
+        self.assertNotIn("※", "\n".join(lines(make([496, 823, 1751], answers, book))))
+        # 다른 교재의 같은 번호, 내신(순번)에는 나오지 않는다
+        self.assertNotIn("※", "\n".join(lines(make([497, 822], {497: "1", 822: "1"}, "synergy-common-math-2"))))
+        self.assertNotIn("※", "\n".join(lines(make([497], {497: "③"}, book, labels={497: "서술형1"}))))
+
+    def test_problem_corrections_do_not_overlap_errors(self):
+        """고친 문항은 문제 오류 목록(고를 때 팝업)에 있으면 안 되고, 목록의 모든 줄이 글자 그대로 찍힌다."""
+        errors = json.loads(self.original_errors.read_text(encoding="utf-8"))
+        for book, items in json.loads(self.original_fixed.read_text(encoding="utf-8")).items():
+            self.assertFalse(set(items) & set(errors.get(book, {})), book)
+            numbers = [int(number) for number in items]
+            found = [line for line in lines(make(numbers, {n: "1" for n in numbers}, book)) if line.startswith("※")]
+            self.assertEqual(found, [f"※ 교재 {number}번: 문제 오류로 고쳤습니다. ({text})" for number, text in items.items()])
+
+    def test_missing_or_broken_problem_corrections(self):
+        book, answers = "synergy-common-math-1", {248: "1", 497: "③", 1409: "3"}
+        generate.PROBLEM_CORRECTIONS_PATH = path = Path(self.folder.name) / "fixed.json"
+        plain = make([248, 497, 1409], answers, book)
+        self.assertEqual(len([line for line in lines(plain) if line.startswith("※")]), 2)  # 다른 안내는 그대로
+        for text in ("{깨짐", "[]", "null", json.dumps({book: [1]}), json.dumps({book: {"497": 1}}), json.dumps({book: {"497": " "}}), json.dumps({book: {"가": "글"}})):
+            path.write_text(text, encoding="utf-8")
+            self.assertEqual(contents(make([248, 497, 1409], answers, book)), contents(plain), text)
 
     def test_common_math_1_copies_agree(self):
         """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 바로잡은 문항이 같은 값."""

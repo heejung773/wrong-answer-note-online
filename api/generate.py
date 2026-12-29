@@ -517,17 +517,29 @@ def load_answer_corrections(textbook: str) -> dict[int, tuple[str, str]]:
 
 # 문제 자체에 오류가 있는 문항: {교재: {"번호": "까닭"}}. 정답 값은 바꾸지 않고 안내만 찍는다. 테스트지만들기와 같은 내용.
 PROBLEM_ERRORS_PATH = _PROJECT_ROOT / "data" / "problem_errors.json"
+# 문제 그림의 오류를 이미 바로잡은 문항: {교재: {"번호": "고친 내용"}}. 고친 뒤에는 정상 문제라 팝업 없이 안내만 찍는다. 테스트지만들기·트윈과 같은 내용.
+PROBLEM_CORRECTIONS_PATH = _PROJECT_ROOT / "data" / "problem_corrections.json"
+
+
+def _load_number_notes(path: Path, textbook: str) -> dict[int, str]:
+    """교재의 {번호: 글}. 모양이 맞지 않는 줄은 건너뛰고, 파일이 없거나 깨졌으면 빈 목록."""
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8-sig")).get(textbook) or {}
+        return {int(number): text for number, text in entries.items()
+                if number.isdecimal() and isinstance(text, str) and text.strip()}
+    except Exception as error:
+        print(f"[-] {path.name} skipped:", type(error).__name__)
+        return {}
 
 
 def load_problem_errors(textbook: str) -> dict[int, str]:
-    """교재의 문제 오류 목록 {번호: 까닭}. 모양이 맞지 않는 줄은 건너뛰고, 파일이 없거나 깨졌으면 빈 목록."""
-    try:
-        entries = json.loads(PROBLEM_ERRORS_PATH.read_text(encoding="utf-8-sig")).get(textbook) or {}
-        return {int(number): reason for number, reason in entries.items()
-                if number.isdecimal() and isinstance(reason, str) and reason.strip()}
-    except Exception as error:
-        print("[-] problem errors skipped:", type(error).__name__)
-        return {}
+    """교재의 문제 오류 목록 {번호: 까닭}."""
+    return _load_number_notes(PROBLEM_ERRORS_PATH, textbook)
+
+
+def load_problem_corrections(textbook: str) -> dict[int, str]:
+    """교재의 문제를 고친 문항 목록 {번호: 고친 내용}."""
+    return _load_number_notes(PROBLEM_CORRECTIONS_PATH, textbook)
 
 
 def apply_answer_corrections(textbook: str, answers: dict[int, str]) -> dict[int, str]:
@@ -1119,15 +1131,18 @@ CORRECTION_LINE_HEIGHT = 4.5 * mm
 
 
 def answer_page_notes(textbook: str, numbers: list[int], answers: dict[int, Any]) -> list[str]:
-    """정답표 아래 안내를 문항 차례로: 정답 정정(실제로 바로잡은 값 new 가 찍히는 문항만)과 문제 오류.
+    """정답표 아래 안내를 문항 차례로: 정답 정정(실제로 바로잡은 값 new 가 찍히는 문항만), 문제를 고친 문항, 문제 오류.
     테스트지만들기와 같은 문구. 단 오답노트에는 시험지 순번이 없어 교재 번호만 쓴다."""
     corrections = load_answer_corrections(textbook)
+    fixed_problems = load_problem_corrections(textbook)
     errors = load_problem_errors(textbook)
     notes = []
     for number in sorted(set(numbers)):
         old, new = corrections.get(number, (None, None))
         if new is not None and answers.get(number) == new:
             notes.append(f"※ 교재 {number}번: 교재 정답 오류로 고쳤습니다. (교재 {old} → 바른 답 {new})")
+        if number in fixed_problems:
+            notes.append(f"※ 교재 {number}번: 문제 오류로 고쳤습니다. ({fixed_problems[number]})")
         if number in errors:
             notes.append(f"※ 교재 {number}번: 문제에 오류가 있습니다. ({errors[number]})")
     return notes

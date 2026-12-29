@@ -17,9 +17,9 @@ test('data/problem_errors.json 의 모든 줄을 번호 차례로 읽는다', ()
   }
 });
 
-test('정답만 바로잡은 문항은 문제 오류 목록에 없다(팝업 없음)', () => {
+for (const [title, file] of [['정답만 바로잡은', 'answer_corrections.json'], ['문제를 고친', 'problem_corrections.json']]) test(`${title} 문항은 문제 오류 목록에 없다(팝업 없음)`, () => {
   const books = parseProblemErrors(read('problem_errors.json'));
-  for (const [book, entries] of Object.entries(JSON.parse(read('answer_corrections.json')))) {
+  for (const [book, entries] of Object.entries(JSON.parse(read(file)))) {
     for (const number of Object.keys(entries)) {
       assert.ok(!(books[book] ?? []).some((item) => item.number === Number(number)), `${book} ${number}`);
     }
