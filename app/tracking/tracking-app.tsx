@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS } from '@/lib/tracking/books';
-import { EXAM_KINDS, examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
+import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
+import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, StoreView } from '@/lib/tracking/ops';
@@ -12,7 +13,7 @@ import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
 import { displayName, fullName, nameKey, nameProblem, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
-import { bookOf, call, examOf, Failed, light, loadBooks, loadExams, opened, readStore, supabase, withBooks, writeStore, type Books, type Exams } from './client';
+import { bookOf, call, examOf, Failed, firstStore, light, loadBooks, loadExams, opened, readStore, supabase, withBooks, writeStore, type Books, type Exams } from './client';
 import { Unlinked } from './unlinked';
 import { Pick, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
@@ -56,8 +57,17 @@ function lastBook(view: View, store: StoreView, exams: Exams, books: Books): Vie
   return { ...view, textbook: last && known(last) ? last : known(view.textbook) ? view.textbook : BOOKS[0].textbook };
 }
 
-/** 다음에 열 때 같은 자리에서 시작하게. 이름은 적지 않는다(학생은 id 만) */
-const remember = (view: View) => localStorage.setItem('tracking-view', JSON.stringify(view));
+/** 다음에 열 때 같은 자리에서 시작하게. 이름은 적지 않는다(학생은 id 만). kinds = 이 화면에 필요했던 시험 자료(다음에 미리 부르려고) */
+const remember = (view: View, store: StoreView) => localStorage.setItem('tracking-view', JSON.stringify({ ...view, kinds: kindsIn([view.textbook, ...store.sessions.map((s) => s.textbook)]) }));
+function remembered(): Partial<View> & { kinds?: unknown } {
+  let saved: Partial<View> & { mode?: string; kinds?: unknown } = {};
+  try {
+    saved = (JSON.parse(localStorage.getItem('tracking-view') ?? '{}') ?? {}) as typeof saved;
+    localStorage.removeItem('tracking-practice-3');
+  } catch { /* 처음 */ }
+  // 12-28 에 없앤 연습을 켜 둔 채 나갔던 브라우저: 가짜 학생을 고른 것은 버리고 내 기록을 연다
+  return saved.mode === 'practice' ? {} : saved;
+}
 
 function useScreen(books: Books) {
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -80,25 +90,25 @@ function useScreen(books: Books) {
 
   /** 그 기록을 세는 데 필요한 시험 자료를 받아 둔다. 못 받으면 까닭을 적어 두고 시너지는 그대로 쓴다. */
   const need = useCallback(async (textbooks: string[]): Promise<Exams> => {
-    const kinds = EXAM_KINDS.filter((k) => textbooks.some((t) => kindOf(t) === k));
+    const kinds = kindsIn(textbooks);
     const got: Exams = Object.fromEntries(await Promise.all(kinds.map(async (k) => [k, await loadExams(k).catch((e: Error) => ({ error: e.message }))])));
     setExams((now) => (kinds.every((k) => now[k] === got[k]) ? now : { ...now, ...got }));
     return got;
   }, []);
 
-  const show = (next: Screen) => { remember(next.view); setScreen(next); };
+  const show = (next: Screen) => { remember(next.view, next.store); setScreen(next); };
   /** 학생·학년을 바꾼다. 새 학생의 기록이 온 뒤에 한꺼번에 바꿔 이름과 기록이 어긋나지 않게 한다. */
   const open = useCallback(async (want: Partial<View>) => {
     const mine = ++turn.current;
     setBusy(true);
     try {
-      let store = await readStore(want.studentId);
+      let store = await firstStore.take(want.studentId);
       const view = (picked.current ? settle : settleOpen)(want, store);
       if (view.studentId !== want.studentId) store = await readStore(view.studentId);
       const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
       if (mine !== turn.current) return;
       const shown = lastBook(view, store, got, books);
-      remember(shown);
+      remember(shown, store);
       setScreen({ view: shown, store });
     } finally {
       if (mine === turn.current) setBusy(false);
@@ -138,7 +148,7 @@ function useScreen(books: Books) {
         if (settled.studentId !== view.studentId) next = await readStore(settled.studentId);
         const got = await need(next.sessions.map((s) => s.textbook));
         const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books);
-        if (mine === turn.current) { remember(shown); setScreen({ view: shown, store: next }); }
+        if (mine === turn.current) { remember(shown, next); setScreen({ view: shown, store: next }); }
       })().catch(() => undefined);
     });
   }, [screen, need, books]);
@@ -242,14 +252,7 @@ function Loaded({ books }: { books: Books }) {
   const box = useRef<HTMLDialogElement>(null), tip = useRef<HTMLDivElement>(null);
 
   const start = useCallback(() => {
-    let saved: Partial<View> & { mode?: string } = {};
-    try {
-      saved = (JSON.parse(localStorage.getItem('tracking-view') ?? '{}') ?? {}) as typeof saved;
-      localStorage.removeItem('tracking-practice-3');
-    } catch { /* 처음 */ }
-    // 12-28 에 없앤 연습을 켜 둔 채 나갔던 브라우저: 가짜 학생을 고른 것은 버리고 내 기록을 연다
-    if (saved.mode === 'practice') saved = {};
-    const { year, grade, studentId, textbook } = saved;
+    const { year, grade, studentId, textbook } = remembered();
     open({ year, grade, studentId, textbook }).catch((e: Error) => setProblem(e.message));
   }, [open]);
   useEffect(() => { start(); }, [start]);
@@ -300,7 +303,14 @@ export function TrackingApp() {
   const [login, setLogin] = useState<'checking' | 'yes' | 'no'>('checking');
   const [books, setBooks] = useState<Books | null>(null);
   const [problem, setProblem] = useState('');
-  const load = useCallback(() => { setProblem(''); loadBooks().then(setBooks, (e: Error) => setProblem(e.message)); }, []);
+  const load = useCallback(() => {
+    setProblem('');
+    loadBooks().then(setBooks, (e: Error) => setProblem(e.message));
+    // 지난번 자리의 기록과 시험 자료도 함께 부른다. 안 되면 Loaded 가 차례가 왔을 때 전처럼 알린다
+    const saved = remembered();
+    firstStore.start(saved.studentId);
+    for (const kind of kindsToWarm(saved)) loadExams(kind).catch(() => undefined);
+  }, []);
   useEffect(() => {
     void Promise.resolve(supabase?.auth.getSession()).then((r) => { if (r?.data.session) { setLogin('yes'); load(); } else setLogin('no'); });
   }, [load]);

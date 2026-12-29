@@ -1348,3 +1348,14 @@
 - 요청: 선생님 "올려"(강비 전달). `lib/tracking/books.ts` 한 줄과 시험만. 색인(R2 `tracking/index/common-math-2.json`, 502문항 늘어남·바뀜 0)은 배포 뒤 강비가 올린다. 올리기 전에는 화면에 안 나온다.
 - 검증: 옛 색인·새 색인 둘 다로 시험 86/86, 눌러 보기 27가지. tsc·lint 0, `next build`. R2 문제 그림 724장 모두 있음. 해설 그림 `solutions/gojaengi-common-math-2/` 은 0장(이 저장소 코드는 해설 그림을 쓰지 않음). 운영 데이터는 열지 않음.
 - 주의: main 의 `npm run tracking:index` 는 약점추적 쪽 색인에 이 교재가 없으면 "색인에 없는 교재"로 멈춘다(옛 색인은 그대로). 색인은 가지 `tracking-autoindex-1228` 의 도구로 만든다.
+
+## 2026-12-29 오답추적 여는 시간 줄이기 (가지 perf/tracking-1229, 로컬 커밋까지)
+
+- 요청: 선생님 "온라인 오답추적도 화면로딩이 좀 걸려", "둘다맡겨"(강비 전달). push·배포는 강비가 확인하고 허락받은 뒤.
+- 까닭: 함수가 미국(iad1)에서 돌아 요청마다 태평양을 건넜고, 화면이 색인 → 기록 → 시험 자료를 차례로 기다렸다.
+- 바꿈: ① `vercel.json` regions icn1(따로 커밋, 이것만 되돌릴 수 있음) ② 색인·기록·시험 자료를 함께 부르기(`lib/tracking/early.ts`, PROJECTS.md 6-4절). 화면 모양·글·API·표·R2 는 그대로, 부르는 수도 그대로.
+- 잰 것(로컬, 색인 0.9·기록 1.5·시험 0.8초로 늦춤, 운영 빌드): 전 3.45~3.56초 → 후 1.62~1.63초. 지역을 옮긴 효과는 올린 뒤에만 잴 수 있다.
+- 로그인 확인(lib/admin-auth.ts)은 그대로. records·link·issued 안은 이미 함께 부르고 있어 고치지 않음.
+- 파이썬: 공식 문서에 regions 는 모든 Vercel 함수에 걸린다. cron 이 도는 자리를 따로 적은 글은 없음. R2 버킷은 APAC 이라 PDF 는 느려질 까닭이 없고, 노션 동기화(하루 한 번)는 노션이 미국이라 몇 초 늘 수 있다(한도 300초).
+- 시험: `tests/tracking/early.test.ts`(5) 더해 91/91, `node tests/tracking/open-check.mjs`(여는 차례·늦은 답·실패 안내 10가지, 옛 코드에서도 `--before` 로 같은 안내 확인), 눌러 보기 27가지, tsc·lint 0, `next build`.
+- 테스트지만들기 영향 없음(다른 Vercel 프로젝트, 함께 쓰는 storage_backend.py·표·R2 를 바꾸지 않음).

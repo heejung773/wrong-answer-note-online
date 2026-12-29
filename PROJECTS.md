@@ -176,6 +176,8 @@
 - 저장: 표 `tracking_students`·`tracking_grades`·`tracking_records`(`supabase/tracking.sql`, 선생님이 SQL Editor 에서 실행). 같은 기록은 (학생, 내용 해시) 고유 색인으로 한 번만, 두 창에서 동시에 고치면 `rev` 로 막는다. 맞음은 저장하지 않고 계산. 표가 없으면 화면에 'supabase/tracking.sql 을 실행해 주세요'.
 - API `/api/tracking/{records,index/<과목>,image,issued,link}`: 모두 `requireAdmin` 과 같은 로그인 확인(없으면 401).
 - 문항 색인(정답·처방 포함): 저장소가 공개로 보여 **git 에 넣지 않는다**(`/data/tracking/` 은 gitignore). 서버가 비공개 R2 `tracking/index/<과목>.json` 을 읽음(10분 캐시). 메타가 바뀌면 `npm run tracking:index` → `python scripts/upload_tracking_index.py`(미리보기) → `--apply`(허락 뒤).
+- 여는 차례(12-29, `lib/tracking/early.ts`): 교재 색인 5개·지난번 학생의 기록·지난번에 필요했던 시험 자료를 **함께** 부른다. 시험 자료 종류는 브라우저 `tracking-view` 의 `kinds` 에 적어 둔다(이름은 안 적음). 미리 부른 기록은 **같은 학생일 때 한 번만** 쓰고 아니면 버린다. 실패 안내와 '다시 해 보기'는 전과 같다.
+- 서버 지역(12-29): `vercel.json` `"regions": ["icn1"]`(서울). Next·파이썬 함수·cron 이 부르는 함수 모두. 무료 요금제는 한 곳만 된다(둘 이상이면 배포가 실패).
 - 문제 그림: 색인에 있는 문항만 비공개 R2 짧은 서명 주소로.
 - **오답노트 기록이 저절로 이어짐**(12-28, 가지 `tracking-auto-1228`, `lib/tracking/server/link.ts`): 오답추적을 열 때마다 `POST /api/tracking/link` 가 `wrong_answer_records`(source=fix 만, 2026-03-01 부터, 읽기만)에서 아직 안 이은 것을 오답추적 기록으로 만든다. 오답노트 만들기 쪽은 이 일을 모른다. source=test 는 출제한 번호라 절대 넣지 않는다.
   - 묶음(버튼 한 번)·학생·교재 = 기록 한 줄. id 가 묶음에서 정해져(UUID 8판, 15번째 글자 `8`) 두 창에서 열어도 한 줄. 이은 묶음은 셀 것이 없어도 빈 기록(`solved` 빈 배열)을 남기고 화면에는 숨긴다. 지운 기록도 빈 기록으로 남아 다시 안 생긴다. **빈 기록을 SQL 로 지우면 다시 이어진다.**

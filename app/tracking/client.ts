@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
 import type { Catalog, IndexFile } from '@/lib/tracking/catalog';
+import { early } from '@/lib/tracking/early';
 import { examBase, EXAM_KINDS, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
 import { openSubject } from '@/lib/tracking/more-books';
 import type { Op, StoreView } from '@/lib/tracking/ops';
@@ -80,6 +81,8 @@ export function recentExams(): string[] {
 export const usedExam = (textbook: string) => localStorage.setItem(RECENT, JSON.stringify([...new Set([examBase(textbook), ...recentExams()])].slice(0, 20)));
 
 export const readStore = (student?: string) => call<StoreView>(`records${student ? `?student=${student}` : ''}`);
+/** 화면을 열 때 교재 색인을 기다리지 않고 먼저 부르는 기록 */
+export const firstStore = early(readStore);
 export async function writeStore(op: Op, student?: string): Promise<StoreView> {
   const { view } = await call<{ view: StoreView | null }>(`records${student ? `?student=${student}` : ''}`, op);
   // 저장은 됐는데 새 목록만 못 받은 경우
