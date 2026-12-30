@@ -5,6 +5,7 @@
  */
 import { formatNumbers, parseNumbers } from './numbers.ts';
 import { examBase, keyOf } from './exams.ts';
+import type { SheetKeys } from './sheets.ts';
 import { GRADES, FIRST_SCHOOL_YEAR, RANGE_GAP, SCHOOL_YEAR_START_MONTH, type Grade } from './settings.ts';
 
 export type Student = {
@@ -44,8 +45,8 @@ export type Session = {
 export type Store = { version: 1; rev: number; students: Student[]; sessions: Session[] };
 export type Result = 'right' | 'wrong' | 'retry';
 export type InputMethod = 'typed' | 'pdf';
-/** same = 똑같은 문제가 다른 자료에도 있을 때 둘을 잇는 키(exams.ts linkSame 이 넣는다) */
-export type Event = { date: string; key: string; number: number; result: Result; sessionId: string; same?: string };
+/** same = 똑같은 문제가 다른 자료에도 있을 때 둘을 잇는 키(exams.ts linkSame 이 넣는다). book = 문제지로 푼 것이면 그 문제지('sheet/…'), key·number 는 원래 문항 */
+export type Event = { date: string; key: string; number: number; result: Result; sessionId: string; same?: string; book?: string };
 export type Period = { schoolYear: number; grade: Grade };
 
 export const emptyStore = (): Store => ({ version: 1, rev: 0, students: [], sessions: [] });
@@ -136,6 +137,8 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, wh
 export type EntryHelp = {
   /** 시험: 번호 모두가 푼 범위. 교재는 틀림·세모 번호로 잡는다 */
   whole?: boolean;
+  /** 번호가 없을 때 적는 말: '이 시험', '이 문제지' */
+  where?: string;
   /** 잡힌 범위 말고도 푼 것으로 둘 번호(고치는 기록에 있던 것, 번호 칸을 눌러 본 것) */
   keep?: readonly number[];
   /** 맞음이라고 눌러 준 번호 */
@@ -144,7 +147,7 @@ export type EntryHelp = {
   missed?: ReadonlySet<number>;
 };
 /** 선생님이 쳐 넣은 글자 확인: 범위를 잡고, 읽을 수 없는 글자까지 함께 알려 준다. held = 전에 틀려서 안 푼 것으로 둔 번호 */
-export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, keep = [], right = [], missed }: EntryHelp = {}): EntryCheck & { held: number[] } {
+export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, where, keep = [], right = [], missed }: EntryHelp = {}): EntryCheck & { held: number[] } {
   const parsed = Object.fromEntries(TYPED.map((box) => [box, parseNumbers(text[box])])) as Record<keyof EntryText, ReturnType<typeof parseNumbers>>;
   const unreadable: EntryIssue[] = TYPED.filter((box) => parsed[box].bad.length).map((box) => ({
     box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
@@ -152,7 +155,7 @@ export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole,
   const [wrong, retry, skipped] = TYPED.map((box) => parsed[box].numbers), marked = [...wrong, ...retry];
   const solved = whole ? [...known] : [...new Set([...autoRange(marked, known), ...[...keep, ...right, ...(marked.length || keep.length ? skipped : [])].filter((n) => known.has(n))])];
   const told = new Set([...marked, ...skipped, ...right]), held = solved.filter((n) => missed?.has(n) && !told.has(n)).sort((a, b) => a - b);
-  const check = checkNumbers({ solved, wrong, retry, skipped: [...skipped, ...held] }, known, whole ? '이 시험' : undefined);
+  const check = checkNumbers({ solved, wrong, retry, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined));
   // 번호를 아직 넣지 않은 것은 잘못이 아니다(solved 가 빈 채로 돌아간다)
   const errors = [...unreadable, ...check.errors.filter((e) => solved.length || e.box !== 'solved' && !e.message.endsWith('밖에 있습니다.'))];
   const repeated = TYPED.filter((box) => parsed[box].repeated.length)
@@ -215,15 +218,19 @@ export function saveRecord(
  * (잘못 적은 것은 '고치기'로 그 기록 자체를 바꾼다.)
  * 오답노트에서 이어진 기록은 직접 넣은 기록에 자리를 내준다: 같은 번호의 틀림이 그날이나 그 전에 직접 넣은 기록에 있으면 세지 않고,
  * 범위로 어림한 '맞음'은 직접 넣은 결과가 같은 날 있거나 어느 날이든 틀린 번호로 드러나면 세지 않는다.
+ * sheets = 문제지 번호를 원래 문항으로 바꾸는 표(sheets.ts keysOf). 여기에 없는(지운) 문제지의 기록은 어느 과목에도 들지 않는다.
  */
-export function eventsOf(sessions: Session[]): Event[] {
+export function eventsOf(sessions: Session[], sheets?: SheetKeys): Event[] {
   const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   const out = ordered.flatMap((s) => {
-    const wrong = new Set(s.wrong), retry = new Set(s.retry), skipped = new Set(s.skipped);
-    return s.solved.filter((n) => !skipped.has(n)).sort((a, b) => a - b).map((number): Event => ({
-      date: s.date, key: keyOf(s.textbook, number), number, sessionId: s.id,
-      result: wrong.has(number) ? 'wrong' : retry.has(number) ? 'retry' : 'right',
-    }));
+    const wrong = new Set(s.wrong), retry = new Set(s.retry), skipped = new Set(s.skipped), sheet = sheets?.get(s.textbook);
+    return s.solved.filter((n) => !skipped.has(n)).sort((a, b) => a - b).map((number): Event => {
+      const key = sheet?.get(number) ?? keyOf(s.textbook, number);
+      return {
+        date: s.date, key, number: sheet && !key.startsWith('twin/') ? Number(key.slice(key.lastIndexOf('/') + 1)) : number, sessionId: s.id,
+        result: wrong.has(number) ? 'wrong' : retry.has(number) ? 'retry' : 'right', ...(sheet ? { book: s.textbook } : {}),
+      };
+    });
   });
   if (!sessions.some((s) => fromNote(s.id))) return out;
   /** 문항마다 직접 넣은 날들, 직접 넣은 틀림·세모의 첫날, 어디서든 틀린 문항 */

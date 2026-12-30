@@ -15,6 +15,8 @@ const year = (v: unknown) => { const n = whole(v); return n >= FIRST_SCHOOL_YEAR
 const grade = (v: unknown) => (GRADES.includes(v as Grade) ? (v as Grade) : bad());
 const numbers = (v: unknown) => (Array.isArray(v) && v.length <= 3000 ? v.map(whole) : bad());
 
+export const checkWho = (r: Raw) => ({ schoolYear: year(r.schoolYear), grade: grade(r.grade) });
+
 function input(v: unknown): RecordInput {
   if (!v || typeof v !== 'object') return bad();
   const r = v as Raw;

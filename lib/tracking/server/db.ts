@@ -4,6 +4,7 @@ import { serviceHeaders, type AdminContext } from '../../admin-auth.ts';
 import { applyOp, contentKey, SAME_RECORD, staleMessage, type Count, type Op, type StoreView } from '../ops.ts';
 import { displayName, emptyStore, fromNote, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
 import type { Grade } from '../settings.ts';
+import type { Sheet } from '../sheets.ts';
 import { ApiError } from './api.ts';
 
 export type Ctx = Pick<AdminContext, 'url' | 'secretKey'>;
@@ -103,11 +104,25 @@ async function readCounts(ctx: Ctx): Promise<Count[]> {
   return counts.map((c): Count => ({ studentId: c.student_id, schoolYear: c.school_year, grade: c.grade, records: Number(c.records) - (blank.get(key(c))?.length ?? 0) })).filter((c) => c.records > 0);
 }
 
-/** 학생 모두 + 기록 수 + 고른 학생의 기록 */
+type SheetRow = { id: string; student_id: string; school_year: number; grade: Grade; subject: string; title: string; made_on: string; items: Sheet['items']; created_at: string };
+export const SHEET_COLUMNS = 'id,student_id,school_year,grade,subject,title,made_on,items,created_at';
+export const toSheet = (r: SheetRow): Sheet => ({ id: r.id, studentId: r.student_id, schoolYear: r.school_year, grade: r.grade, subject: r.subject, title: r.title, date: r.made_on, items: r.items, createdAt: new Date(r.created_at).toISOString() });
+/** 문제지 표(supabase/tracking_sheets.sql)가 아직 없으면 null. 오답추적은 전처럼 쓸 수 있어야 한다 */
+export async function readSheets(ctx: Ctx, where: Record<string, string>): Promise<Sheet[] | null> {
+  try {
+    return (await readAll<SheetRow>(ctx, 'tracking_sheets', { select: SHEET_COLUMNS, order: 'created_at,id', ...where })).map(toSheet);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) return null;
+    throw error;
+  }
+}
+
+/** 학생 모두 + 기록 수 + 고른 학생의 기록과 문제지 */
 export async function readView(ctx: Ctx, studentId?: string): Promise<StoreView> {
-  const [{ students }, counts, sessions] = await Promise.all([readStudents(ctx), readCounts(ctx), studentId ? readSessions(ctx, studentId) : []]);
+  const [{ students }, counts, sessions, sheets] = await Promise.all([readStudents(ctx), readCounts(ctx), studentId ? readSessions(ctx, studentId) : [], studentId ? readSheets(ctx, { student_id: `eq.${studentId}` }) : []]);
   // 뺀 학생에게 남은 것은 세지 않는다
-  return { students, sessions: students.some((s) => s.id === studentId) ? sessions : [], counts: counts.filter((c) => students.some((s) => s.id === c.studentId)) };
+  const here = students.some((s) => s.id === studentId);
+  return { students, sessions: here ? sessions : [], sheets: here || !sheets ? sheets : [], counts: counts.filter((c) => students.some((s) => s.id === c.studentId)) };
 }
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');

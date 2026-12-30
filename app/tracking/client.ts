@@ -3,10 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
 import type { Catalog, IndexFile } from '@/lib/tracking/catalog';
 import { early } from '@/lib/tracking/early';
-import { examBase, EXAM_KINDS, openExams, withExams, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
+import { examBase, EXAM_KINDS, openExams, withExams, type Exam, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
 import { openSubject } from '@/lib/tracking/more-books';
-import type { Op, StoreView } from '@/lib/tracking/ops';
+import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { Session, Store } from '@/lib/tracking/records';
+import { openPool, sheetBook, withSheets, type Pool, type PracticeFile, type Sheet } from '@/lib/tracking/sheets';
 
 export type OpenBook = Book & { catalog: Catalog; known: ReadonlySet<number> };
 export type Books = ReadonlyMap<string, OpenBook>;
@@ -67,10 +68,24 @@ export function loadExams(kind: ExamKind): Promise<ExamSet> {
 }
 export const opened = (exams: Exams): ExamSet[] => EXAM_KINDS.flatMap((k) => { const x = exams[k]; return x && !('error' in x) ? [x] : []; });
 export const examOf = (exams: Exams, textbook: string) => opened(exams).map((s) => s.exams.get(textbook)).find(Boolean);
+
+/** 유사문제로 줄 수 있는 문항 목록은 '유사문제 풀기'를 누를 때 받는다 */
+const pools = new Map<string, Promise<Pool>>();
+export function loadPool(file: string): Promise<Pool> {
+  const hit = pools.get(file) ?? call<PracticeFile>(`index/practice-${file}`).then(openPool);
+  pools.set(file, hit);
+  hit.catch(() => pools.delete(file));
+  return hit;
+}
+/** 문제지를 시험처럼 넣는다: 모든 번호가 푼 범위다 */
+export const sheetExam = (sheet: Sheet): Exam => ({
+  textbook: sheetBook(sheet.id), title: { name: sheet.title, short: sheet.title, year: sheet.schoolYear, when: sheet.date, order: 0 }, untyped: [],
+  known: new Set(sheet.items.map((i) => i.no)), subjects: [{ textbook: BOOKS.find((b) => b.subject === sheet.subject)?.textbook ?? '', count: sheet.items.length }],
+});
 /** 시너지 과목마다 받아 둔 시험 문항을 보탠 것. 시험을 받지 않았으면 그대로다. */
-export const withBooks = (books: Books, exams: Exams): Books => {
+export const withBooks = (books: Books, exams: Exams, sheets: Sheet[] = []): Books => {
   const sets = opened(exams);
-  return sets.length ? new Map([...books].map(([t, b]) => [t, { ...b, catalog: withExams(b.catalog, sets) }])) : books;
+  return sets.length || sheets.length ? new Map([...books].map(([t, b]) => [t, { ...b, catalog: withSheets(withExams(b.catalog, sets), sheets) }])) : books;
 };
 
 /** 이 컴퓨터에서 요즘 넣은 시험(이름만). 한 반이 같은 시험을 보므로 다음 학생 때 맨 앞에 보인다. */
@@ -83,7 +98,7 @@ export const usedExam = (textbook: string) => localStorage.setItem(RECENT, JSON.
 export const readStore = (student?: string) => call<StoreView>(`records${student ? `?student=${student}` : ''}`);
 /** 화면을 열 때 교재 색인을 기다리지 않고 먼저 부르는 기록 */
 export const firstStore = early(readStore);
-export async function writeStore(op: Op, student?: string): Promise<StoreView> {
+export async function writeStore(op: Op | SheetOp, student?: string): Promise<StoreView> {
   const { view } = await call<{ view: StoreView | null }>(`records${student ? `?student=${student}` : ''}`, op);
   // 저장은 됐는데 새 목록만 못 받은 경우
   return view ?? readStore(student).catch(() => { throw new Failed(0, '저장했지만 새 목록을 받지 못했습니다. 화면을 새로 고쳐 주세요.'); });

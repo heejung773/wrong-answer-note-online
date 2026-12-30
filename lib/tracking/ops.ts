@@ -7,6 +7,7 @@ import {
   type RecordInput, type Session, type Store, type Student,
 } from './records.ts';
 import type { Grade } from './settings.ts';
+import type { Sheet } from './sheets.ts';
 
 export type Op =
   | { op: 'student-add'; id: string; name: string; tag: string; schoolYear: number; grade: Grade }
@@ -90,5 +91,10 @@ export function applyOp(store: Store, op: Op, knownOf: (textbook: string) => Rea
 
 /** 학생마다 학년도·학년별로 기록이 몇 번인지 */
 export type Count = { studentId: string; schoolYear: number; grade: Grade; records: number };
-/** 화면이 한 번에 받는 것: 학생 모두 + 기록 수 + 고른 학생 한 명의 기록 */
-export type StoreView = { students: Student[]; counts: Count[]; sessions: Session[] };
+/** 유사문제 문제지를 만들고 지우는 일(server/sheets.ts). 문항은 트윈 id 만 보내고 나머지는 서버가 목록에서 채운다 */
+export type SheetOp =
+  | { op: 'sheet-add'; id: string; studentId: string; schoolYear: number; grade: Grade; subject: string; date: string; twins: string[] }
+  | { op: 'sheet-remove'; id: string; studentId: string };
+
+/** 화면이 한 번에 받는 것: 학생 모두 + 기록 수 + 고른 학생 한 명의 기록과 문제지(표가 아직 없으면 null → 문제지 화면을 감춘다) */
+export type StoreView = { students: Student[]; counts: Count[]; sessions: Session[]; sheets: Sheet[] | null };

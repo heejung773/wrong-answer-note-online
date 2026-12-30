@@ -142,6 +142,26 @@
   dialog img { width: 100%; background: #fff; border-radius: 8px; padding: 10px; display: block; }
   dialog .row { justify-content: flex-end; }
 
+  /* 유사문제 문제지 */
+  .pick-type { border: 1px solid var(--soft); border-radius: 10px; background: #111c2c; padding: 10px 14px; }
+  .pick-type > * + * { margin-top: 8px; }
+  .pick-type > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .pick-type > header h3 { font-size: 16px; font-weight: 750; } .pick-type > header .row { margin-left: auto; }
+  .pick-type ol, .sheet ol { list-style: none; margin: 0; padding: 0; }
+  .pick-type li, .sheet li { display: flex; align-items: center; gap: 4px 10px; padding: 5px 0; border-top: 1px solid var(--soft); }
+  .pick-type li .level, .sheet li .level { flex: none; width: 30px; margin: 0; } .no { flex: none; width: 22px; text-align: right; font-weight: 800; }
+  .what { flex: 1; min-width: 0; } .pick-type li > .row { flex: none; flex-wrap: nowrap; }
+  .tag { display: inline-block; border: 1px solid var(--soft); border-radius: 6px; padding: 0 7px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; margin-left: 4px; } .tag.made { border-color: var(--info-line); color: var(--info); }
+  button.what { border: 0; background: none; padding: 4px 0; min-height: 38px; font-size: 15px; color: inherit; text-align: left; } button.what:hover { color: var(--teal2); }
+  .lines li { scroll-margin: 12px 0; } .lines li.at { background: #1b3346; box-shadow: inset 3px 0 0 var(--teal); }
+  /* 왼쪽 = 문항 줄, 오른쪽 = 문제(따라다님). 좁으면 문제가 위에 붙어 있고 아래로 줄이 지나간다 */
+  .with-view { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+  .lines { min-width: 0; } .lines > * + * { margin-top: 12px; }
+  .twin-view { position: sticky; top: 12px; z-index: 2; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: #111c2c; overflow: clip; }
+  .twin-view iframe { display: block; width: 100%; height: 640px; min-height: 240px; max-height: calc(100vh - 60px); border: 0; color-scheme: auto; } .twin-view iframe.yet { visibility: hidden; height: 240px; }
+  .twin-view .ask { padding: 14px 16px; } .twin-view .ask > * + * { margin-top: 10px; } .twin-view p.ask { position: absolute; }
+  .sheet > * + * { margin-top: 8px; } .sheet + .sheet { border-top: 1px solid var(--soft); padding-top: 12px; }
+  a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
   /* 이 사이트에서 더한 것 */
   & main { transition: opacity .15s; } & main[aria-busy=true] { opacity: .6; }
   & fieldset { min-width: 0; }
@@ -150,7 +170,7 @@
   & input.grow { flex: 1; width: auto; min-width: 150px; }
   & .tight { gap: 4px; }
   & .date { white-space: nowrap; }
-  .save { position: sticky; bottom: 0; background: var(--card); padding: 8px 0; margin-bottom: -8px; }
+  .save { background: var(--card); padding: 8px 0; margin-bottom: -8px; } .save.held { position: sticky; bottom: 0; }
   & .bar { width: 100%; height: 14px; display: block; }
   & .off { opacity: .4; }
   & .count { font-weight: 400; opacity: .8; }
@@ -175,12 +195,22 @@
     .card > header .right { margin-left: 0; flex-basis: 100%; }
     .rx-two { grid-template-columns: minmax(0, 1fr); } ol.guide:has(details.rx) { padding-left: 18px; }
     .tiles { grid-template-columns: 1fr 1fr; }
+    .pick-type li { flex-wrap: wrap; } .pick-type li > .what { flex-basis: calc(100% - 80px); } .pick-type li > .row { margin-left: auto; }
     .day { grid-template-columns: 1fr; gap: 2px; } .exam { grid-template-columns: 1fr; gap: 2px; }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
     .stack tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } .stack tr:last-child { border-bottom: 0; }
     .stack td { display: block; border: 0; padding: 2px 0; text-align: left; }
     .stack td[data-name]::before { content: attr(data-name) ' '; color: var(--ink3); }
     .stack td.half { display: inline-block; margin-right: 14px; }
+  }
+}
+
+/* 문항 줄과 문제를 나란히 두기에 좁을 때: 위아래로 */
+@container (max-width: 759px) {
+  .tracking {
+    .with-view { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .twin-view { order: -1; top: 6px; box-shadow: 0 8px 18px rgba(0, 0, 0, .45); } .twin-view iframe { min-height: 0; max-height: 42vh; } .twin-view iframe.yet { height: 42vh; }
+    .lines li { scroll-margin-top: calc(42vh + 20px); }
   }
 }
 
@@ -191,6 +221,6 @@
     .split { grid-template-columns: minmax(0, 1fr); gap: 0; } .side { position: static; max-height: none; }
     .entry { grid-template-columns: 1fr 1fr; } .entry > * { grid-column: 1 / -1 !important; } .entry .f-retry, .entry .f-skipped { grid-column: auto !important; }
     input[type=text], input[type=date], select { font-size: 16px; min-height: 44px; } /* 16px 보다 작으면 아이폰이 화면을 키운다 */
-    .save .main { flex: 1; }
+    .save .main, #save-sheet { flex: 1; } .entry input { scroll-margin-bottom: 90px; }
   }
 }

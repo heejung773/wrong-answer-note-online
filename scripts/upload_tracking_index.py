@@ -6,10 +6,11 @@ fix 사이트 서버(app/api/tracking/index)가 로그인한 화면에만 읽어
   python scripts/upload_tracking_index.py                 # 미리보기: R2 에 접속하지 않음
   python scripts/upload_tracking_index.py --only exams    # 내신·모의고사 두 개만(시너지 다섯은 그대로 둠)
   python scripts/upload_tracking_index.py --only common-math-1             # 과목 하나만
+  python scripts/upload_tracking_index.py --only practice # 유사문제 목록 다섯 개만(먼저 node scripts/tracking_practice.mjs). 이렇게 고를 때만 올린다
   python scripts/upload_tracking_index.py --live output/tracking-r2        # 지금 R2 것을 받아 두고(되돌릴 때 쓸 사본) 문항마다 견줌. 읽기만
   python scripts/upload_tracking_index.py --apply         # 올리기 + 다시 받아 바이트 비교 (선생님 허락 뒤)
 
-이 일곱 키만 쓴다. 지우기 기능 없음. R2 설정은 .env.local / 환경변수(R2_*)에서 storage_backend 가 읽고, 값은 출력하지 않는다.
+이 일곱 키와 유사문제 목록 tracking/index/practice-{과목}.json 다섯 키만 쓴다(--live 는 일곱 키만 견줌). 지우기 기능 없음. R2 설정은 .env.local / 환경변수(R2_*)에서 storage_backend 가 읽고, 값은 출력하지 않는다.
 올린 뒤 10분 안에 사이트가 새 색인을 읽는다(다시 배포하지 않아도 됨).
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FILES = ("common-math-1", "common-math-2", "algebra", "calculus-1", "probability-statistics")
 EXAMS = {"exams-naesin": 100, "exams-mock": 30}  # 이름: 이보다 시험이 적으면 멈춘다
+PRACTICE_LEAST = 3000  # 유사문제 목록이 이보다 적으면 멈춘다
 
 
 def rows(raw: bytes) -> dict:
@@ -62,7 +64,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="실제로 R2 에 올린다(기본은 미리보기)")
-    parser.add_argument("--only", choices=("synergy", "exams", *FILES, *EXAMS), help="시너지 다섯, 시험 두 개, 또는 파일 하나만")
+    parser.add_argument("--only", choices=("synergy", "exams", "practice", *FILES, *EXAMS), help="시너지 다섯, 시험 두 개, 유사문제 목록 다섯, 또는 파일 하나만")
     parser.add_argument("--live", type=Path, help="지금 R2 에 있는 일곱 개를 이 폴더에 받아 두고 새 것과 견준다(읽기만)")
     args = parser.parse_args()
     plan = []
@@ -82,6 +84,16 @@ def main() -> None:
         key = f"tracking/index/{name}.json"
         plan.append((key, raw))
         print(f"{key}: 시험 {len(index['exams'])}개 {sum(len(e['problems']) for e in index['exams'])}문항, {len(raw):,} 바이트, 만든 때 {index['builtAt']}")
+    for name in FILES if args.only == "practice" else ():
+        raw = (ROOT / "data" / "tracking" / f"practice-{name}.json").read_bytes()
+        index = json.loads(raw)
+        subject = json.loads((ROOT / "data" / "tracking" / f"{name}.json").read_bytes())["subject"]
+        items, types = index.get("items") or [], index.get("types") or []
+        if index.get("subject") != subject or len(items) < PRACTICE_LEAST or any(len(item) != 8 or not 0 <= item[2] < len(types) for item in items):
+            raise SystemExit(f"[중단] practice-{name}: 목록 모양이 다름. node scripts/tracking_practice.mjs 를 다시 돌려 주세요")
+        key = f"tracking/index/practice-{name}.json"
+        plan.append((key, raw))
+        print(f"{key}: {subject} {len(items)}문항, 유형 {len(types)}개, {len(raw):,} 바이트, 만든 때 {index['builtAt']}")
     if args.live:
         if args.apply:
             raise SystemExit("[중단] --live 와 --apply 는 따로 해 주세요")

@@ -8,12 +8,13 @@ import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
 import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
-import type { Op, StoreView } from '@/lib/tracking/ops';
+import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
 import { displayName, fullName, nameKey, nameProblem, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
+import { keysOf, sheetIdOf, type Sheet } from '@/lib/tracking/sheets';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
-import { bookOf, call, examOf, Failed, firstStore, light, loadBooks, loadExams, opened, readStore, supabase, withBooks, writeStore, type Books, type Exams } from './client';
+import { bookOf, call, examOf, Failed, firstStore, light, loadBooks, loadExams, opened, readStore, sheetExam, supabase, withBooks, writeStore, type Books, type Exams } from './client';
 import { Unlinked } from './unlinked';
 import { Pick, today } from './parts';
 import { RecordPage, useEntry } from './record-page';
@@ -23,6 +24,9 @@ import { WeakPage } from './weak-page';
 /** textbook = 번호를 넣을 곳. 시너지·고쟁이 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
 export type View = { year: number; grade: Grade; studentId?: string; textbook: string };
 type Screen = { view: View; store: StoreView };
+const NO_SHEETS: Sheet[] = [];
+/** 이 기록들을 세는 데 필요한 자료: 넣은 교재·시험과, 문제지에 든 문항이 온 곳 */
+const sourcesOf = (store: StoreView) => [...store.sessions.map((s) => s.textbook), ...(store.sheets ?? []).flatMap((s) => s.items.flatMap((i) => i.key ?? []))];
 type Toast = { text: string; bad?: boolean; undo?: () => void };
 
 /** 고른 연도·학년·학생이 실제로 있는 것이 되게 맞춘다. */
@@ -52,13 +56,14 @@ function lastBook(view: View, store: StoreView, exams: Exams, books: Books): Vie
     const base = examBase(view.textbook), choice = needsChoice(base) ? choiceOf(store, view.studentId) : undefined;
     return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
   }
-  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => !isExam(kindOf(t)));
+  if (kind === 'sheet' && store.sheets?.some((s) => s.id === sheetIdOf(view.textbook) && s.studentId === view.studentId)) return view;
+  const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => !isExam(kindOf(t)) && kindOf(t) !== 'sheet');
   const known = (t: string) => !!bookOf(books, t);
   return { ...view, textbook: last && known(last) ? last : known(view.textbook) ? view.textbook : BOOKS[0].textbook };
 }
 
 /** 다음에 열 때 같은 자리에서 시작하게. 이름은 적지 않는다(학생은 id 만). kinds = 이 화면에 필요했던 시험 자료(다음에 미리 부르려고) */
-const remember = (view: View, store: StoreView) => localStorage.setItem('tracking-view', JSON.stringify({ ...view, kinds: kindsIn([view.textbook, ...store.sessions.map((s) => s.textbook)]) }));
+const remember = (view: View, store: StoreView) => localStorage.setItem('tracking-view', JSON.stringify({ ...view, kinds: kindsIn([view.textbook, ...sourcesOf(store)]) }));
 function remembered(): Partial<View> & { kinds?: unknown } {
   let saved: Partial<View> & { mode?: string; kinds?: unknown } = {};
   try {
@@ -84,7 +89,10 @@ function useScreen(books: Books) {
   /** 연도·학년을 직접 골랐는지. 고른 뒤에는 비어 있어도 그 자리에 둔다(새 학생을 넣으려고) */
   const picked = useRef(false);
   const entry = useEntry();
-  const full = useMemo(() => withBooks(books, exams), [books, exams]);
+  const sheets = screen?.store.sheets ?? NO_SHEETS;
+  const full = useMemo(() => withBooks(books, exams, sheets), [books, exams, sheets]);
+  /** 문제지 번호 → 원래 문항 */
+  const sheetKeys = useMemo(() => keysOf(sheets), [sheets]);
   /** 똑같은 문제가 시너지와 시험에 함께 있으면 잇는다 */
   const joinSame = useCallback((events: Event[]) => opened(exams).reduce((list, set) => linkSame(list, set.same), events), [exams]);
 
@@ -105,7 +113,7 @@ function useScreen(books: Books) {
       let store = await firstStore.take(want.studentId);
       const view = (picked.current ? settle : settleOpen)(want, store);
       if (view.studentId !== want.studentId) store = await readStore(view.studentId);
-      const got = await need([view.textbook, ...store.sessions.map((s) => s.textbook)]);
+      const got = await need([view.textbook, ...sourcesOf(store)]);
       if (mine !== turn.current) return;
       const shown = lastBook(view, store, got, books);
       remember(shown, store);
@@ -146,7 +154,7 @@ function useScreen(books: Books) {
         let next = await readStore(view.studentId);
         const settled = (picked.current ? settle : settleOpen)(view, next); // 비어 있던 화면이면 새로 이어진 학생이 있는 자리로
         if (settled.studentId !== view.studentId) next = await readStore(settled.studentId);
-        const got = await need(next.sessions.map((s) => s.textbook));
+        const got = await need(sourcesOf(next));
         const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books);
         if (mine === turn.current) { remember(shown, next); setScreen({ view: shown, store: next }); }
       })().catch(() => undefined);
@@ -159,7 +167,7 @@ function useScreen(books: Books) {
   const student = store.students.find((s) => s.id === view.studentId);
   const period: Period = { schoolYear: view.year, grade: view.grade };
   /** 하나를 바꾸고 새로 받은 목록으로 화면을 다시 그린다. 실패하면 화면의 기록은 바뀌지 않는다. */
-  async function write(op: Op, next: Partial<View> = {}) {
+  async function write(op: Op | SheetOp, next: Partial<View> = {}) {
     const mine = ++turn.current;
     const want = { ...view, ...next };
     setBusy(true);
@@ -167,7 +175,7 @@ function useScreen(books: Books) {
       let fresh = await writeStore(op, want.studentId);
       const settled = settle(want, fresh);
       if (settled.studentId !== want.studentId) fresh = await readStore(settled.studentId);
-      await need(fresh.sessions.map((s) => s.textbook));
+      await need(sourcesOf(fresh));
       if (mine === turn.current) show({ view: settled, store: fresh });
     } catch (error) {
       // 다른 창에서 먼저 바꾼 것이면 새 목록을 보여 준다
@@ -196,11 +204,14 @@ function useScreen(books: Books) {
     putHandoff(sessionStorage, { student: student.name, studentId: student.id, grade: view.grade, textbook, numbers });
     location.assign('/');
   });
+  const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook);
   const ready = {
     view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, withRetry, setWithRetry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
-    book: bookOf(books, view.textbook), exam: examOf(exams, view.textbook),
-    subjectOf: shortName,
+    book: bookOf(books, view.textbook), exam: sheet ? sheetExam(sheet) : examOf(exams, view.textbook),
+    /** 이 학생의 문제지. 문제지 표가 아직 없으면 sheetsOn 이 거짓이고 단추도 감춘다 */
+    sheets, sheetsOn: store.sheets !== null, sheetKeys, sheetOf,
+    subjectOf: (textbook: string) => sheetOf(textbook)?.title ?? shortName(textbook),
     setBook: (textbook: string) => show({ view: { ...view, textbook }, store }),
     /** 내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
     openKind: (kind: ExamKind) => guard(async () => {
@@ -219,7 +230,7 @@ export type Tracking = NonNullable<ReturnType<typeof useScreen>['ready']>;
 const Context = createContext<Tracking | null>(null);
 export const useTracking = () => useContext(Context)!;
 
-const PAGES = { record: ['기록 넣기', RecordPage], weak: ['학생 약점', WeakPage], students: ['학생 목록', StudentsPage] } as const;
+const PAGES = { record: ['오답입력', RecordPage], weak: ['오답분석', WeakPage], students: ['학생 목록', StudentsPage] } as const;
 type PageId = keyof typeof PAGES;
 const pageNow = (): PageId => { const id = location.hash.slice(1); return Object.hasOwn(PAGES, id) ? (id as PageId) : 'record'; };
 
@@ -333,7 +344,7 @@ export function Chooser({ students = true, add = false }: { students?: boolean; 
     </div>
     {students && (list.length
       ? <Pick label="학생" value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
-      : !add && <p className="muted">학생이 없습니다. <a href="#record">기록 넣기</a></p>)}
+      : !add && <p className="muted">학생이 없습니다. <a href="#record">오답입력</a></p>)}
     {add && <NewStudent key={`${view.year}${view.grade}`} />}
   </>;
 }

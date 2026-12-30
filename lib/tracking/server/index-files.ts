@@ -10,6 +10,7 @@ import path from 'node:path';
 import { BOOKS, lastNumbers, MORE_BOOKS, type MoreBook } from '../books.ts';
 import { numberKey, type IndexFile } from '../catalog.ts';
 import { examBase, needsChoice, parseExam, type ExamKind, type ExamsFile } from '../exams.ts';
+import { openPool, type Pool, type PracticeFile } from '../sheets.ts';
 import { signedGet } from './r2.ts';
 
 /** text = 화면에 주는 글 */
@@ -82,6 +83,13 @@ export const loadExams = (kind: ExamKind): Promise<LoadedExams> => remember(`exa
   const images = new Map(file.exams.map((e) => [`${kind}/${e.id}`, new Map(e.problems.map((p) => [numberKey(p[0]), e.image && p[8] ? e.image + p[8] : '']))]));
   return { text, etag: etagOf(text), images, texts };
 });
+
+/** 유사문제로 줄 수 있는 문항 목록. 이 과목 파일이 없거나 읽지 못하면 오류 */
+export type LoadedPractice = Loaded & { pool: Pool };
+export function loadPractice(file: string): Promise<LoadedPractice> | null {
+  if (!BOOKS.some((b) => b.file === file)) return null;
+  return remember(`practice-${file}`, async () => { const text = await read(`practice-${file}`); return { text, etag: etagOf(text), pool: openPool(JSON.parse(text) as PracticeFile) }; });
+}
 
 /** 그 교재나 시험에 있는 번호. 오답추적에서 쓰지 않는 이름이면 undefined */
 export async function numbersOf(textbook: string): Promise<ReadonlySet<number> | undefined> {

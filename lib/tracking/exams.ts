@@ -10,10 +10,11 @@ import type { Event } from './records.ts';
 import { DIFFICULTIES } from './settings.ts';
 
 export type ExamKind = 'naesin' | 'mock';
-export type Kind = 'synergy' | 'gojaengi' | ExamKind;
-export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '모의고사' };
+/** sheet = 유사문제 문제지(sheets.ts) */
+export type Kind = 'synergy' | 'gojaengi' | ExamKind | 'sheet';
+export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '모의고사', sheet: '문제지' };
 export const EXAM_KINDS: ExamKind[] = ['naesin', 'mock'];
-export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? (textbook.startsWith('gojaengi-') ? 'gojaengi' : 'synergy');
+export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? (textbook.startsWith('gojaengi-') ? 'gojaengi' : /^(sheet|twin)(\/|$)/.test(textbook) ? 'sheet' : 'synergy');
 /** 시험(내신·모의고사)인지. 아니면 오답노트로 뽑을 수 있는 번호 교재다 */
 export const isExam = (kind: Kind): kind is ExamKind => kind === 'naesin' || kind === 'mock';
 
@@ -169,8 +170,8 @@ export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Ev
 
 const SUBJECT = new Map([...BOOKS.map((b) => [b.textbook, b.subject] as const), ...MORE_BOOKS.map((b) => [b.textbook, b.name] as const)]);
 /** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 고쟁이 공통수학1 / 동화고2 2026 1중간 / 고3 2026 9월 모평 */
-export const shortName = (textbook: string) => SUBJECT.get(textbook) ?? examName(textbook)?.short ?? textbook;
+export const shortName = (textbook: string) => SUBJECT.get(textbook) ?? examName(textbook)?.short ?? (kindOf(textbook) === 'sheet' ? '유사문제' : textbook);
 /** 어느 자료의 몇 번인지: 대수 328번 / 고3 2026 9월 모평 12번 */
-export const problemName = (p: Pick<Problem, 'textbook' | 'number'>) => `${shortName(p.textbook)} ${p.number}번`;
+export const problemName = (p: Pick<Problem, 'textbook' | 'number'> & { label?: string }) => (p.textbook === 'twin' && p.label ? p.label : `${shortName(p.textbook)} ${p.number}번`);
 /** 같은 문제 키 → 이름 */
 export const keyName = (key: string) => { const cut = key.lastIndexOf('/'); return `${shortName(key.slice(0, cut))} ${Number(key.slice(cut + 1))}번`; };

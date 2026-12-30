@@ -10,7 +10,7 @@ import path from 'node:path';
 import { LOCAL_TOKEN, startFakeSupabase } from './fake_supabase.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const SITE = Number(process.env.TRACKING_LOCAL_PORT ?? 4320), DB = SITE + 1, PDF = SITE + 2;
+const SITE = Number(process.env.TRACKING_LOCAL_PORT ?? 4320), SIDE = Number(process.env.TRACKING_LOCAL_SIDE ?? SITE + 1), DB = SIDE, PDF = SIDE + 1;
 const FILE = process.env.TRACKING_LOCAL_DB ?? path.join(ROOT, 'output', 'tracking-local', 'db.json');
 const START = `http://127.0.0.1:${SITE}/local-login`;
 

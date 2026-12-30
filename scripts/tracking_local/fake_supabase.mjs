@@ -10,17 +10,19 @@ import path from 'node:path';
 
 export const LOCAL_TOKEN = 'local-session';
 const USER = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'local@localhost', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-const TABLES = ['tracking_students', 'tracking_grades', 'tracking_records', 'wrong_answer_records', 'usage_events', 'solution_links'];
+const TABLES = ['tracking_students', 'tracking_grades', 'tracking_records', 'tracking_sheets', 'wrong_answer_records', 'usage_events', 'solution_links'];
 const UNIQUE = {
   tracking_students: [['id'], ['name_key', 'tag_key']],
   tracking_grades: [['student_id', 'school_year']],
   tracking_records: [['id'], ['student_id', 'content_hash']],
+  tracking_sheets: [['id']],
   wrong_answer_records: [['source', 'student_key', 'textbook', 'problem_key', 'recorded_on']],
 };
 const now = () => new Date().toISOString();
 const DEFAULTS = {
   tracking_students: () => ({ tag: '', tag_key: '', rev: 1, created_at: now(), updated_at: null }),
   tracking_records: () => ({ rev: 1, created_at: now(), updated_at: null }),
+  tracking_sheets: () => ({ created_at: now() }),
   wrong_answer_records: () => ({ id: randomUUID(), created_at: now() }),
   usage_events: () => ({ id: randomUUID(), created_at: now() }),
 };
@@ -45,7 +47,7 @@ export function openDb({ file, tracking = true } = {}) {
     const list = table(name), added = [];
     for (const raw of rows) {
       const row = { ...DEFAULTS[name]?.(), ...raw };
-      if (['tracking_grades', 'tracking_records'].includes(name) && !data.tracking_students.some((s) => s.id === row.student_id)) throw new Refused(409, '23503');
+      if (['tracking_grades', 'tracking_records', 'tracking_sheets'].includes(name) && !data.tracking_students.some((s) => s.id === row.student_id)) throw new Refused(409, '23503');
       const clash = (columns) => [...list, ...added].some((x) => same(x, row, columns));
       if (ignore && clash(ignore)) continue; // on_conflict 에 적힌 색인만 눈감아 준다
       if ((UNIQUE[name] ?? []).some(clash)) throw new Refused(409, '23505');

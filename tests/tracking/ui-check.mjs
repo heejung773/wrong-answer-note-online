@@ -109,7 +109,7 @@ try {
   };
   const setDate = async (d) => { await js(`(() => { const e = document.getElementById('date'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '${d}'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await wait(80); };
   const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: await js('({x:0,y:0,width:innerWidth,height:Math.min(document.documentElement.scrollHeight,4200),scale:1})') }); writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64')); };
-  const tab = async (hash, words) => { await click({ record: '기록 넣기', weak: '학생 약점', students: '학생 목록' }[hash], 'header nav a'); await has(words); };
+  const tab = async (hash, words) => { await click({ record: '오답입력', weak: '오답분석', students: '학생 목록' }[hash], 'header nav a'); await has(words); };
   const open = async (url, words, sel = 'main') => { await cdp('Page.navigate', { url: `${SITE}${url}` }); if (words) await has(words, sel); };
   /** 머리말: 어느 폭에서나 글자와 단추가 테두리 안에 있고, 제목·메뉴·단추 묶음 사이가 8px 넘게 떨어지는지(세 탭 모두) */
   const header = async (mode) => {
@@ -211,7 +211,7 @@ try {
   await until('올라감', async () => { const t = await text('main table'); return ['나시험', '나시험(평내)', '라시험'].every((x) => t.includes(x)); });
   ok('2026 이 연도에 보이고, 모두 2027로 올리기가 됨');
 
-  // ── 새 학생: 기록 넣기에서 바로 ──
+  // ── 새 학생: 오답입력에서 바로 ──
   await tab('record', '새 학생'); await pick('학년', '고2');
   await type('input[aria-label="새 학생 이름"]', '가상 하나'); await click('넣기', '.side form button'); await until('골라짐', async () => (await picked('학생')) === '가상 하나'); await has('가상 하나 · ');
   await student('라시험'); await type('input[aria-label="새 학생 이름"]', '가상하나'); await click('넣기', '.side form button'); await until('있는 학생', async () => (await picked('학생')) === '가상 하나');
@@ -222,7 +222,7 @@ try {
   await type('input[aria-label="구분할 말"]', '도농'); await click('고2에 넣기'); await has('가상하나(도농)', 'main table');
   const row = () => js(`(() => { const tr = [...document.querySelectorAll('main tbody tr')].find((x) => x.innerText.includes('도농')); [...tr.querySelectorAll('button')].find((b) => b.innerText === '빼기').click(); })()`);
   await row(); await click('빼기'); await until('빠짐', async () => !(await text('main table')).includes('도농'));
-  ok('기록 넣기에서 새 학생: 만들면 바로 골라지고, 있는 이름이면 그 학생. 학생 목록에서는 구분할 말, 빼기');
+  ok('오답입력에서 새 학생: 만들면 바로 골라지고, 있는 이름이면 그 학생. 학생 목록에서는 구분할 말, 빼기');
 
   // ── 내 기록: 번호 ──
   await tab('record', '새 학생'); await student('가상 하나'); await header('내 기록'); await has('가상 하나 ·');
@@ -233,7 +233,7 @@ try {
   assert.equal(await js('document.getElementById("save").disabled'), true);
   await type('input[name=wrong]', '1, 2, 3, 7, 12, 60, 700'); await has('이 범위로 셉니다: 1-12, 60, 700');
   await type('input[name=wrong]', '1, 2, 3, 7, 20'); await type('input[name=retry]', '5, 9'); await has('이 범위로 셉니다: 1-20');
-  await layout('33_기록넣기', true);
+  await layout('33_오답입력', true);
   for (let i = 0; i < 3; i++) await click('', '.cell[aria-label^="20번"]'); assert.equal(await js('document.querySelectorAll(".cell").length'), 20); // 끝 번호를 눌러 봐도 칸이 사라지지 않는다
   assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-3, 7'); await click('', '.cell[aria-label^="20번"]'); await click('', '.cell[aria-label^="12번"]');
   assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-3, 7, 12, 20');
@@ -250,7 +250,7 @@ try {
   ok('저장이 안 되면 실패라고 말하고 번호가 남으며, 다시 누르면 한 번만 저장됨');
   await both('08_저장뒤');
 
-  // ── 학생 약점 → 오답노트 만들기 ──
+  // ── 오답분석 → 오답노트 만들기 ──
   await tab('weak', '다시 풀 문제'); await has('아직 오답노트로 뽑은 문제가 없습니다');
   await both('09_약점_내기록');
   await click('', '#redo .check input');
@@ -493,7 +493,7 @@ try {
   await wait(1500);
   await open('/', '오답추적', 'body'); await both('14_첫화면메뉴');
   await open('/admin/downloads', '오답추적', 'nav'); await size(1440, 900); await shot('15_관리자메뉴');
-  await click('오답추적', 'nav a'); await has('기록 넣기', 'header');
+  await click('오답추적', 'nav a'); await has('오답입력', 'header');
   ok('첫 화면·만들기 화면·관리자 화면 메뉴에서 오답추적으로');
 
   assert.deepEqual(errors, []);
