@@ -71,6 +71,8 @@ class AnswerCorrectionTest(unittest.TestCase):
         for book, items in json.loads(self.original.read_text(encoding="utf-8")).items():
             for item in items.values():
                 self.assertNotEqual(item["old"], item["new"])
+            if book == "synergy-algebra":  # 정답이 그림이라 견줄 표가 없다 → test_algebra_corrected_answer_is_text
+                continue
             if book not in generate.VERIFIED_ANSWER_FILES:  # 정답표 json 없이 빠른정답 PDF 를 읽는 교재
                 self.assertIn("answer_pages", generate.TEXTBOOKS[book])
                 continue
@@ -143,7 +145,7 @@ class AnswerCorrectionTest(unittest.TestCase):
             with redirect_stdout(log):
                 result = generate.apply_answer_corrections("synergy-calculus", {657: value})
             self.assertEqual(result, {657: value})
-            self.assertEqual("not applied" in log.getvalue(), logged)
+            self.assertEqual("synergy-calculus 657)" in log.getvalue(), logged)
         with redirect_stdout(StringIO()):
             self.assertEqual(generate.apply_answer_corrections("synergy-calculus", {1: "4"}), {1: "4"})
         self.assertEqual(generate.apply_answer_corrections("olympus-calculus", {657: "4"}), {657: "4"})
@@ -153,16 +155,44 @@ class AnswerCorrectionTest(unittest.TestCase):
         self.assertEqual(lines(make([656, 657], {656: "②", 657: "3"}, "synergy-calculus")).count(note), 1)
         self.assertNotIn("고쳤습니다", "\n".join(lines(make([656, 658], {656: "②", 658: "③"}, "synergy-calculus"))))
 
+    def test_calculus_1222_from_pdf(self):
+        """빠른정답 PDF 에서 읽은 ③ 이 48 로 바뀌고, 옆 문항은 그대로."""
+        read = {1221: "②", 1222: "③", 1223: "③"}
+        fixed = generate.apply_answer_corrections("synergy-calculus", {657: "4", **read})
+        self.assertEqual(fixed, {657: "3", **read, 1222: "48"})
+        found = [line for line in lines(make([1221, 1222, 1223], fixed, "synergy-calculus")) if line.startswith("※")]
+        self.assertEqual(found, ["※ 교재 1222번: 교재 정답 오류로 고쳤습니다. (교재 ③ → 바른 답 48)"])
+
+    def test_algebra_corrected_answer_is_text(self):
+        """대수는 정정한 문항만 바른 답을 글자로 찍고(그림은 받지 않음), 나머지는 전처럼 그림이다."""
+        book, asked = "synergy-algebra", []
+        with mock.patch.object(generate, "_load_single_algebra_answer", side_effect=lambda url, key, bucket, n: asked.append(n) or (n, PNG)):
+            self.assertEqual(generate.load_synergy_algebra_answers("", "", "", [102]), {102: "26"})
+            self.assertEqual(asked, [])
+            answers = generate.load_synergy_algebra_answers("", "", "", [101, 102, 103])
+            self.assertEqual(answers, {101: PNG, 102: "26", 103: PNG})
+            self.assertEqual(sorted(asked), [101, 103])
+            self.assertEqual(generate.load_synergy_algebra_answers("", "", "", []), {})
+            generate.ANSWER_CORRECTIONS_PATH = Path(self.folder.name) / "none.json"
+            self.assertEqual(generate.load_synergy_algebra_answers("", "", "", [102]), {102: PNG})
+            generate.ANSWER_CORRECTIONS_PATH = self.original
+        found = lines(make([101, 102, 103], answers, book))
+        self.assertEqual([line for line in found if line.startswith("※")], ["※ 교재 102번: 교재 정답 오류로 고쳤습니다. (교재 25 → 바른 답 26)"])
+        self.assertEqual(found.count("26"), 1)
+        self.assertNotIn("고쳤습니다", "\n".join(lines(make([101, 103], answers, book))))
+
     def test_common_math_notes(self):
         expected = {
             "synergy-common-math-1": {
                 248: "※ 교재 248번: 교재 정답 오류로 고쳤습니다. (교재 6 → 바른 답 1)",
+                1341: "※ 교재 1341번: 교재 정답 오류로 고쳤습니다. (교재 8 → 바른 답 5)",
                 1550: "※ 교재 1550번: 교재 정답 오류로 고쳤습니다. (교재 2640 → 바른 답 432)",
             },
             "synergy-common-math-2": {
                 330: "※ 교재 330번: 교재 정답 오류로 고쳤습니다. (교재 ④ → 바른 답 ⑤)",
                 504: "※ 교재 504번: 교재 정답 오류로 고쳤습니다. (교재 -12/25 → 바른 답 -24)",
                 533: "※ 교재 533번: 교재 정답 오류로 고쳤습니다. (교재 1 → 바른 답 -1)",
+                1538: "※ 교재 1538번: 교재 정답 오류로 고쳤습니다. (교재 ② → 바른 답 ④)",
             },
             "gojaengi-common-math-1": {
                 355: "※ 교재 355번: 교재 정답 오류로 고쳤습니다. (교재 ⑤ → 바른 답 ③)",
@@ -263,18 +293,18 @@ class AnswerCorrectionTest(unittest.TestCase):
     def test_common_math_1_copies_agree(self):
         """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 바로잡은 문항이 같은 값."""
         full = json.loads((ROOT / "data" / "synergy_common_math_1_answers.json").read_text(encoding="utf-8"))
-        for number, new in (("248", "1"), ("1550", "432")):
+        for number, new in (("248", "1"), ("1341", "5"), ("1550", "432")):
             padded = number.zfill(4)
             problem = [item["answer"] for item in full["problems"] if item["num_str"] == padded]
             self.assertEqual([full["answers"][number], full["answers_padded"][padded], *problem], [new] * 3)
 
     def test_storage_table_with_old_answer(self):
-        """저장소 answers.json 에 옛 정답(공수1 248: 6)이 남아 있어도 바른 답으로, 다른 문항은 그대로."""
-        book = "synergy-common-math-1"
-        table = json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8"))
-        for value in ("6", "1"):
+        """저장소 answers.json 에 옛 정답(공수1 248·1341, 공수2 1538)이 남아 있어도 바른 답으로, 다른 문항은 그대로."""
+        for book, number, value in (("synergy-common-math-1", "248", "6"), ("synergy-common-math-1", "248", "1"),
+                                    ("synergy-common-math-1", "1341", "8"), ("synergy-common-math-2", "1538", "②")):
+            table = json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8"))
             generate.clear_caches()
-            data = json.dumps({**table, "248": value}, ensure_ascii=False).encode("utf-8")
+            data = json.dumps({**table, number: value}, ensure_ascii=False).encode("utf-8")
             with mock.patch.object(generate, "fetch_storage_answer_json", return_value=data):
                 self.assertEqual(generate.load_quick_answers("", "", "", book), {int(k): v for k, v in table.items()})
         generate.clear_caches()

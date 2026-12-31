@@ -684,17 +684,19 @@ def _load_single_algebra_answer(supabase_url: str, secret_key: str, bucket: str,
     return (number, None)
 
 
-def load_synergy_algebra_answers(supabase_url: str, secret_key: str, bucket: str, numbers: list[int]) -> dict[int, bytes]:
-    """Loads and returns cropped answer image bytes for synergy-algebra."""
+def load_synergy_algebra_answers(supabase_url: str, secret_key: str, bucket: str, numbers: list[int]) -> dict[int, bytes | str]:
+    """정답 {번호: 빠른정답 그림에서 자른 바이트}. 정정 목록에 있는 문항만 그림 대신 바른 답(글자)."""
+    corrected = {num: new for num, (_, new) in load_answer_corrections("synergy-algebra").items() if num in numbers}
+    numbers = [num for num in numbers if num not in corrected]
     if not numbers:
-        return {}
+        return corrected
     max_workers = min(12, max(len(numbers), 1))
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         pairs = list(executor.map(
             lambda num: _load_single_algebra_answer(supabase_url, secret_key, bucket, num),
             numbers,
         ))
-    return {num: data for num, data in pairs if data is not None}
+    return corrected | {num: data for num, data in pairs if data is not None}
 
 
 def append_ssen_selected_answers(pdf_data: bytes, numbers: list[int]) -> bytes:
