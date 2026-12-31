@@ -264,8 +264,11 @@ class AnswerCorrectionTest(unittest.TestCase):
             "※ 교재 822번: 문제 오류로 고쳤습니다. (빠진 조건을 보탰습니다: a, b는 유리수)",
             "※ 교재 1409번: 문제에 오류가 있습니다. (x²의 계수가 2(a-3)이어야 교재 정답이 나옵니다)",
             "※ 교재 1752번: 문제 오류로 고쳤습니다. (교재 xy+2 → 고친 문제 xy+3)",
+            "※ 교재 1796번: 문제 오류로 고쳤습니다. (교재 값에 맞는 행렬이 없어 A³+B³의 값을 고쳤습니다)",
+            "※ 교재 1835번: 문제 오류로 고쳤습니다. (교재 값에 맞는 행렬이 없어 A²+B²의 값을 고쳤습니다)",
+            "※ 교재 1836번: 문제 오류로 고쳤습니다. (교재 값에 맞는 행렬이 없어 (A+B)²의 값을 고쳤습니다)",
         ]
-        found = lines(make([1752, 1, 822, 1409, 497, 248], answers, book))
+        found = lines(make([1836, 1752, 1, 822, 1409, 1796, 497, 1835, 248], answers, book))
         self.assertEqual([line for line in found if line.startswith("※")], notes)
         self.assertNotIn("※", "\n".join(lines(make([496, 823, 1751], answers, book))))
         # 다른 교재의 같은 번호, 내신(순번)에는 나오지 않는다
