@@ -187,6 +187,7 @@
   - 학생 빼기는 줄을 지우지 않고 `tag_key` 를 `~removed~` 로 바꿔 숨긴다. 다운목록에서 지워도 오답추적 기록은 남는다(지난 기록에서 지우기).
   - 뽑은 날은 그 학생에게 이어진 묶음에서 읽는다(같은 이름이 둘이어도 제 것만).
 - 푼 범위는 넣지 않는다(12-28): 틀림·세모 번호 사이가 40 넘게 벌어지면 끊고 덩어리마다 처음부터 끝까지 푼 것으로 센다(`RANGE_GAP`, `autoRange`). 전에 틀린 번호가 새 범위 안에 들면 안 푼 것으로 두고 알린다. 다 맞은 교재 기록은 넣지 않는다. 시험(내신·모의)은 모든 번호가 범위. 잰 것은 `D:\약점추적\sim\autorange.ts`.
+- **안 푼 번호 입력 칸 없음, 세모 = 틀림**(선생님 2026-12-31, 가지 `feat/tracking-retry-as-wrong-1231`): 오답입력은 유형별로 자꾸 틀리는 것을 추적하려는 것이라 칸은 '틀린 번호'·'세모 번호' 둘뿐이다. 안 풂은 번호 칸을 눌러서만 바꾸고(저장 칸 skipped, held 는 전과 같음), 개수와 번호는 번호 칸이 접혀 있어도 보인다. 틀림·세모로 다시 적은 번호는 적은 쪽이 이긴다(`checkEntry`). 판정에서는 세모를 틀림과 똑같이 센다(`retryWeight` 1: 점수, 틀린 개수, 학생 전체 수준, 단원 요약). ╱ 와 △ 개수는 화면에 따로 보여 준다. 같은 판정이 `D:\약점추적\lib` 에도 있어 함께 고친다.
 - 넘기기: `sessionStorage` 한 번(`lib/tracking/handoff.ts`), 주소에 학생 이름 없음. 100문항이 넘으면 나눠 보냄.
 - 로컬에서 써 보기: `오답추적_로컬열기.cmd`(= `node scripts/tracking_local/start.mjs --open`) → http://127.0.0.1:4320/local-login . 4321 가짜 Supabase(`output/tracking-local/db.json`), 4322 PDF(R2 읽기만). 진짜 Supabase·노션 설정은 넘기지 않아 운영 기록·사용량에 쓰이지 않는다. 자동 로그인 주소는 `next dev` 에서만 있다. 로컬 PDF 에는 손풀이 QR 이 안 나온다(가짜 표가 비어 있음).
 - 자료 셋(12-26, 가지 `tracking-sources-1226`): 시너지 + 내신(160시험 3,566문항) + 모의고사(70회 2,100문항: 고3 35회, 12-28 에 고1 15회·고2 20회 더함. 고1 3월은 중학교 범위라 없음). 표 모양은 그대로, `tracking_records.textbook` 에 시험 이름이 들어간다: `naesin/동화고2_2026_1학기중간`, `mock/고3_2026-09_모평/확통`(고3은 선택과목까지), `mock/고1_2026-06_학평`(고1·고2는 선택과목 없음). 화면에서는 학년 → 연도 → 회차로 고른다. 이름·합치기 규칙은 모두 `lib/tracking/exams.ts`.
@@ -207,7 +208,7 @@
   - 문제 미리보기: 트윈 `preview.html` 을 iframe 으로 두고 쪽지로 이야기한다(`lib/tracking/preview.ts` 약속과 검사, `app/tracking/twin-view.tsx` 화면). 문제·수식·인쇄 틀은 트윈 것만 쓴다. 보내는 것은 번호·트윈 문항 id·과목뿐, 받는 것은 트윈 주소의 그 iframe 것만. 5초 안에 답이 없으면 트윈 로그인 안내가 나오고 고르기·저장은 그대로 된다. 트윈 주소는 `NEXT_PUBLIC_TWIN_URL`(없으면 https://twin.kangmath.com).
   - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다.
   - 가상 학생 시험판: `node scripts/tracking_demo/start.mjs --처음부터`(5191, 트윈 시험판은 5192). 바깥에 쓰지 않는다.
-- 시험: `npm run test:tracking`(86개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 27가지, 같은 폴더의 로컬 서버를 끄고 실행). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
+- 시험: `npm run test:tracking`(108개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 27가지, 같은 폴더의 로컬 서버를 끄고 실행). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지

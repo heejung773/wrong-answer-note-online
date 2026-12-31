@@ -5,7 +5,7 @@ import { SETTINGS, type Settings } from './settings.ts';
 export function reason(t: TypeResult, set: Settings = SETTINGS): string {
   const last = t.events.slice(-10);
   const wrong = last.filter((e) => e.result === 'wrong'), retry = last.filter((e) => e.result === 'retry');
-  const easy = wrong.filter((e) => e.problem.difficulty === '하').length;
+  const easy = [...wrong, ...retry].filter((e) => e.problem.difficulty === '하').length;
   const what = [wrong.length && `틀림 ${wrong.length}`, retry.length && `세모 ${retry.length}`].filter(Boolean).join(', ') || '모두 맞음';
   const base = `${t.events.length > 10 ? '최근 10문항' : `${last.length}문항`} 중 ${what}${easy ? `(쉬운 문제 ${easy}개 포함)` : ''}.`;
   if (t.state === 'weak') {

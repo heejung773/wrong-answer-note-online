@@ -4,7 +4,7 @@ import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { formatNumbers, parseNumbers } from '../../lib/tracking/numbers.ts';
 import {
-  autoRange, changeGrade, checkEntry, emptyStore, eventsOf, fixEntry, isDate, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
+  autoRange, changeGrade, checkEntry, checkNumbers, emptyStore, eventsOf, fixEntry, isDate, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
   openAt, sessionsFor, studentsIn, textbooksOf, type EntryText, type Period, type RecordInput, type Session, type Store, type Student,
 } from '../../lib/tracking/records.ts';
 
@@ -34,8 +34,8 @@ test('푼 범위는 넣은 번호로 저절로 잡는다: 가까운 번호끼리
   assert.equal(formatNumbers(autoRange([10, 50, 91], known)), '10-50, 91', '40 까지는 잇고 41 부터 끊는다');
   assert.deepEqual(autoRange([3, 6], new Set([1, 3, 4, 6])), [3, 4, 6], '책에 없는 번호는 넣지 않는다');
   assert.deepEqual(autoRange([], known), []);
-  const check = checkEntry(entry({ wrong: '12, 20', retry: '15', skipped: '13, 30' }), known);
-  assert.deepEqual([formatNumbers(check.solved), check.wrong, check.retry, check.skipped, check.errors], ['12-20, 30', [12, 20], [15], [13, 30], []]);
+  const check = checkEntry(entry({ wrong: '12, 20', retry: '15', skipped: '13, 30' }), known); // 30 은 범위 밖
+  assert.deepEqual([formatNumbers(check.solved), check.wrong, check.retry, check.skipped, check.errors], ['12-20', [12, 20], [15], [13], []]);
   assert.deepEqual(checkEntry(entry({}), known).solved, []); assert.deepEqual(checkEntry(entry({ skipped: '3' }), known).solved, []);
   assert.deepEqual(checkEntry(entry({ wrong: '3' }), known, { keep: [1, 2, 3], right: [9] }).solved, [1, 2, 3, 9]);
   assert.equal(checkEntry(entry({ wrong: '3' }), new Set([1, 2, 3, 4]), { whole: true }).solved.length, 4);
@@ -56,8 +56,7 @@ test('겹침·없는 번호는 저장 전에 막고, 고치기 단추로 풀린�
   assert.deepEqual(boxes(entry({ wrong: '3, 7', retry: '12' })), []);
   const both = entry({ wrong: '3, 7', retry: '7, 9' });
   assert.deepEqual(boxes(both), ['overlap-wrong']);
-  assert.equal(fixEntry(both, 'overlap-wrong').retry, '9');
-  assert.deepEqual(boxes(entry({ wrong: '3', skipped: '3' })), ['overlap-skipped']);
+  assert.equal(fixEntry(both).retry, '9');
   assert.deepEqual(boxes(entry({ wrong: '1960-1970' })), ['wrong']);
   assert.deepEqual(boxes(entry({ skipped: '1-3' }), { keep: [1, 2, 3] }), ['skipped']);
   assert.match(checkEntry(entry({}), known, { keep: [1, 2] }).notices[0], /2문항을 모두 맞음/);
@@ -172,4 +171,19 @@ test('화면을 열 때: 전에 보던 자리에 아무도 없으면 학생이 �
   assert.deepEqual(at(of({ 2025: '고1' }, { 2026: '고3' }, { 2027: '고2' })), [2026, '고3']); // 올해 먼저
   assert.deepEqual(at(of({ 2024: '고1' }, { 2025: '고2' })), [2025, '고2']); // 올해가 없으면 가장 최근
   assert.deepEqual(at(of()), [2027, '고1']); assert.deepEqual(at(of({ 2026: '고1' }), {}), [2026, '고1']);
+});
+
+test('안 푼 번호는 칸이 없으므로 어떤 경우에도 그것 때문에 저장이 막히지 않는다', () => {
+  // 눌러서 안 풂으로 해 둔 7, 9 가운데 7 을 틀린 번호에, 9 를 세모에 또 적음 → 적은 쪽으로 센다
+  const pressed = entry({ wrong: '3, 12', skipped: '5, 7, 9' }), typedToo = { ...pressed, wrong: '3, 7, 12', retry: '9' };
+  const both = checkEntry(typedToo, known, { keep: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12] });
+  assert.deepEqual([both.errors, both.wrong, both.retry, both.skipped], [[], [3, 7, 12], [9], [5]]);
+  assert.deepEqual(checkEntry(pressed, known).skipped, [5, 7, 9], '다시 지우면 안 풂으로 돌아온다');
+  // 교재나 시험을 바꿔 그 번호가 없어졌을 때, 범위가 줄어 밖으로 나갔을 때도 막히지 않는다
+  const exam = checkEntry(entry({ wrong: '2', skipped: '3, 25' }), new Set([1, 2, 3, 4]), { whole: true });
+  assert.deepEqual([exam.errors, exam.solved, exam.skipped], [[], [1, 2, 3, 4], [3]]);
+  const moved = checkEntry(entry({ wrong: '103', skipped: '5' }), known);
+  assert.deepEqual([moved.errors, moved.solved, moved.skipped], [[], [103], []]);
+  // 화면 말고 다른 길(PDF 읽기, 서버)로 들어온 겹침은 전처럼 막는다
+  assert.equal(checkNumbers({ solved: [1, 2], wrong: [1], retry: [], skipped: [1] }, known).errors.length, 1);
 });

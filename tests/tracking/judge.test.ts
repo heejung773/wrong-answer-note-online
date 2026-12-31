@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
+import { reason } from '../../lib/tracking/explain.ts';
 import { judge, points } from '../../lib/tracking/judge.ts';
 import { practiceFor, redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Event, type Result, type Session } from '../../lib/tracking/records.ts';
@@ -27,13 +28,28 @@ test('쉬운 문제를 틀리면 더 크고, 어려운 문제를 맞히면 더 �
   const p = (n: number, result: Result) => points({ result, repeat: false, problem: catalog.problems[n - 1] }, 1);
   assert.ok(p(1, 'wrong') > p(5, 'wrong') && p(5, 'wrong') > p(17, 'wrong') && p(17, 'wrong') > 0);
   assert.ok(p(17, 'right') < p(5, 'right') && p(5, 'right') < p(1, 'right') && p(1, 'right') < 0);
-  assert.ok(p(5, 'retry') > 0 && p(5, 'retry') < p(5, 'wrong'), '세모는 맞음이 아니고 틀림보다 약하다');
+  assert.ok(p(5, 'retry') > 0 && p(5, 'retry') === p(5, 'wrong'), '세모는 틀림과 똑같이 센다');
 });
 
-test('세모만으로도 쌓이면 약함이 되지만 틀림의 두 배가 필요하다', () => {
+test('세모는 틀림과 똑같이 센다: 같은 번호를 세모로 바꿔도 판정·점수·학생 수준·단원 요약이 모두 같다', () => {
   const marks = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [5 + i, 'retry' as const]));
-  assert.equal(stateOf(day('2027-01-05', marks(5))).state, 'watch');
-  assert.equal(stateOf(day('2027-01-05', marks(6))).state, 'weak');
+  assert.equal(stateOf(day('2027-01-05', marks(2))).state, 'watch');
+  assert.equal(stateOf(day('2027-01-05', marks(3))).state, 'weak');
+  // 약함 → 나아짐 → 해결 → 다시 약함을 모두 지나는 기록에, 다른 유형의 틀림(학생 수준)과 한 단원 15문항(단원 요약)까지
+  const make = (miss: Result) => [
+    ...day('2027-01-05', { 1: miss, 5: miss, 6: miss, 7: miss }), ...day('2027-01-12', { 8: 'right', 9: 'right', 10: 'right' }),
+    ...day('2027-01-19', { 11: 'right', 12: 'right', 13: 'right', 14: 'right' }), ...day('2027-01-26', { 15: miss, 16: miss }),
+    ...day('2027-02-02', Object.fromEntries(Array.from({ length: 20 }, (_, i) => [21 + i, i % 2 ? miss : 'right']))),
+  ];
+  const [a, b] = [judge(catalog, make('wrong')), judge(catalog, make('retry'))];
+  const shape = (j: typeof a) => ({
+    types: j.types.map((t) => [t.code, t.state, t.relapsed, t.score, t.recovery, t.changes, t.steps]),
+    units: j.units.map((u) => [u.unit, u.heavy, u.weak, u.watch, u.wrong + u.retry]), timeline: j.timeline,
+  });
+  assert.deepEqual(shape(b), shape(a));
+  assert.ok(a.units.some((u) => u.heavy), '단원 전체에서 많이 틀림이 붙는 기록으로 견준다');
+  assert.deepEqual([a.wrong, a.retry, b.wrong, b.retry], [16, 0, 0, 16], '개수는 따로 남는다');
+  assert.equal(reason(b.types[0]).includes('쉬운 문제'), reason(a.types[0]).includes('쉬운 문제'));
 });
 
 test('약함 → 나아지는 중 → 해결 → 다시 틀리면 되돌아감', () => {

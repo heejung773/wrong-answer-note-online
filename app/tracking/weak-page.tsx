@@ -253,11 +253,11 @@ function Changes({ result }: { result: Judged }) {
 }
 
 function Units({ result }: { result: Judged }) {
-  const top = Math.max(...result.units.map((u) => Math.max(u.wrong, u.expectedWrong)), 1), at = (v: number) => ((v / top) * 98).toFixed(1);
+  const top = Math.max(...result.units.map((u) => Math.max(u.wrong + u.retry, u.expectedWrong)), 1), at = (v: number) => ((v / top) * 98).toFixed(1);
   return <Card title="단원으로 묶어 보기" right="흰 줄 = 보통(난이도로 어림)">
-    <table className="stack"><thead><tr><th>단원</th><th className="n">푼 문항</th><th style={{ width: '32%' }}>틀림</th><th>유형 상태</th></tr></thead><tbody>
+    <table className="stack"><thead><tr><th>단원</th><th className="n">푼 문항</th><th style={{ width: '32%' }}>틀림·세모</th><th>유형 상태</th></tr></thead><tbody>
       {result.units.map((u) => <tr key={u.unit}><td><b>{shortUnit(u.unit)}</b>{u.heavy && <> <span className="badge s-weak">단원 전체에서 많이 틀림</span></>}</td><td className="n" data-name="푼 문항">{u.attempts}</td>
-        <td data-tip={`틀림 ${u.wrong}, 보통이면 ${u.expectedWrong.toFixed(0)}쯤`}><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect y="1" width={at(u.wrong)} height="12" fill="#3f9fa5" /><path d={`M${at(u.expectedWrong)} 0v14`} stroke="#e6edf5" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg><span className="muted">{u.wrong}개 (보통 {u.expectedWrong.toFixed(0)}개)</span></td>
+        <td data-tip={`틀림 ${u.wrong}, 세모 ${u.retry}, 보통이면 ${u.expectedWrong.toFixed(0)}쯤`}><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect y="1" width={at(u.wrong + u.retry)} height="12" fill="#3f9fa5" /><path d={`M${at(u.expectedWrong)} 0v14`} stroke="#e6edf5" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg><span className="muted">╱ {u.wrong} · △ {u.retry} (보통 {u.expectedWrong.toFixed(0)}개)</span></td>
         <td><div className="row tight">{(['weak', 'improving', 'watch', 'resolved'] as const).some((k) => u[k]) ? (['weak', 'improving', 'watch', 'resolved'] as const).map((k) => u[k] > 0 && <span key={k} className={`badge s-${k}`}>{STATE_NAME[k]} {u[k]}</span>) : <span className="muted">{u.judged ? '괜찮음' : '아직 모름'}</span>}</div></td></tr>)}</tbody></table>
   </Card>;
 }

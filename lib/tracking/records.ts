@@ -91,9 +91,10 @@ export function missedIn(sessions: Session[], textbook: string, date: string, ex
 
 // ── 저장 전 확인 ─────────────────────────────────────────────
 
+/** 번호 글자. skipped 는 화면에 입력 칸이 없고 번호 칸을 눌러서만 바뀐다(선생님 2026-12-31) */
 export type EntryText = { wrong: string; retry: string; skipped: string };
 export type EntryNumbers = Record<keyof EntryText | 'solved', number[]>;
-export type EntryIssue = { box: keyof EntryNumbers | 'date' | 'student'; message: string; fix?: 'overlap-wrong' | 'overlap-skipped' };
+export type EntryIssue = { box: keyof EntryNumbers | 'date' | 'student'; message: string; fix?: 'overlap-wrong' };
 export type EntryCheck = EntryNumbers & {
   errors: EntryIssue[]; // 고치기 전에는 저장할 수 없음
   notices: string[]; // 알려만 줌
@@ -125,7 +126,7 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, wh
   const both = retry.filter((n) => wrongSet.has(n));
   if (both.length) errors.push({ box: 'retry', message: `${formatNumbers(both)}번이 틀림과 세모에 모두 있습니다.`, fix: 'overlap-wrong' });
   const clash = [...wrong, ...retry].filter((n) => skippedSet.has(n));
-  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀림·세모에도 있습니다.`, fix: 'overlap-skipped' });
+  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀림·세모에도 있습니다.` });
   if (!errors.length) {
     const left = solved.length - skipped.length;
     if (left === 0) errors.push({ box: 'skipped', message: '푼 문항이 하나도 남지 않았습니다.' });
@@ -146,14 +147,19 @@ export type EntryHelp = {
   /** 전에 틀린 번호(missedIn)처럼 저절로 맞음이 되면 안 되는 것. 이번에 틀림·세모·맞음으로 넣지 않았으면 안 푼 것으로 둔다 */
   missed?: ReadonlySet<number>;
 };
-/** 선생님이 쳐 넣은 글자 확인: 범위를 잡고, 읽을 수 없는 글자까지 함께 알려 준다. held = 전에 틀려서 안 푼 것으로 둔 번호 */
+/**
+ * 선생님이 쳐 넣은 글자 확인: 범위를 잡고, 읽을 수 없는 글자까지 함께 알려 준다. held = 전에 틀려서 안 푼 것으로 둔 번호.
+ * 안 푼 번호(skipped)는 칸이 보이지 않으므로 그것 때문에 저장이 막히면 풀 길이 없다: 틀림·세모로도 적은 번호는 적은 쪽이 이기고,
+ * 푼 범위 밖이거나 이 교재에 없는 번호는 없는 것으로 본다. 글자에는 그대로 남아 틀린 번호를 지우면 다시 안 푼 것이 된다.
+ */
 export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, where, keep = [], right = [], missed }: EntryHelp = {}): EntryCheck & { held: number[] } {
   const parsed = Object.fromEntries(TYPED.map((box) => [box, parseNumbers(text[box])])) as Record<keyof EntryText, ReturnType<typeof parseNumbers>>;
   const unreadable: EntryIssue[] = TYPED.filter((box) => parsed[box].bad.length).map((box) => ({
     box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
   }));
-  const [wrong, retry, skipped] = TYPED.map((box) => parsed[box].numbers), marked = [...wrong, ...retry];
-  const solved = whole ? [...known] : [...new Set([...autoRange(marked, known), ...[...keep, ...right, ...(marked.length || keep.length ? skipped : [])].filter((n) => known.has(n))])];
+  const { wrong: { numbers: wrong }, retry: { numbers: retry } } = parsed, marked = [...wrong, ...retry], typed = new Set(marked);
+  const solved = whole ? [...known] : [...new Set([...autoRange(marked, known), ...[...keep, ...right].filter((n) => known.has(n))])];
+  const inRange = new Set(solved), skipped = parsed.skipped.numbers.filter((n) => inRange.has(n) && !typed.has(n));
   const told = new Set([...marked, ...skipped, ...right]), held = solved.filter((n) => missed?.has(n) && !told.has(n)).sort((a, b) => a - b);
   const check = checkNumbers({ solved, wrong, retry, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined));
   // 번호를 아직 넣지 않은 것은 잘못이 아니다(solved 가 빈 채로 돌아간다)
@@ -163,11 +169,10 @@ export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole,
   return { ...check, errors, held, notices: [...repeated, ...(errors.length ? [] : check.notices)] };
 }
 
-/** 확인 칸의 단추를 누르면 글자를 고쳐 준다. */
-export function fixEntry(text: EntryText, fix: NonNullable<EntryIssue['fix']>): EntryText {
-  const [wrong, retry, skipped] = TYPED.map((box) => parseNumbers(text[box]).numbers);
-  if (fix === 'overlap-wrong') return { ...text, retry: formatNumbers(retry.filter((x) => !wrong.includes(x))) };
-  return { ...text, skipped: formatNumbers(skipped.filter((x) => !wrong.includes(x) && !retry.includes(x))) };
+/** 틀림과 세모에 모두 적은 번호의 단추(틀림으로 하기)를 누르면 글자를 고쳐 준다. */
+export function fixEntry(text: EntryText): EntryText {
+  const wrong = new Set(parseNumbers(text.wrong).numbers);
+  return { ...text, retry: formatNumbers(parseNumbers(text.retry).numbers.filter((x) => !wrong.has(x))) };
 }
 
 // ── 저장(화면과 상관없음) ─────────────────────────────────────

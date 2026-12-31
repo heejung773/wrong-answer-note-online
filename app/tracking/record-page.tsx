@@ -31,11 +31,9 @@ export function useEntry() {
 const BOXES = [
   ['wrong', '╱ 틀린 번호', '예) 3, 7, 12-15'],
   ['retry', '△ 세모 번호', ''],
-  ['skipped', '안 푼 번호', ''],
 ] as const;
-/** 번호 칸이 이보다 많으면 접어 둔다 */
+/** 번호 칸이 이보다 많으면 접어 둔다. 안 풂은 입력 칸이 없어 이 칸을 눌러서만 바꾼다 */
 const FOLD = 100;
-const FIX = { 'overlap-wrong': '틀림으로 하기', 'overlap-skipped': '푼 것으로 하기' } as const;
 const ORDER = ['wrong', 'retry', 'skipped'] as const;
 
 export function RecordPage() {
@@ -137,14 +135,14 @@ function EntryCards() {
       ))}</div>
       <div aria-live="polite">{active && <>
         {dateBad && <div className="msg bad">푼 날짜를 넣어 주세요.</div>}
-        {check.errors.map((e) => <Issue key={e.message} issue={e} onFix={(fix) => change({ text: fixEntry(text, fix) })} />)}
+        {check.errors.map((e) => <Issue key={e.message} issue={e} onFix={() => change({ text: fixEntry(text) })} />)}
         {notes.map((n) => <div className="msg note" key={n}>{n}</div>)}
       </>}</div>
       {!exam && (check.solved.length > 0 ? <p className="muted range">이 범위로 셉니다: <b>{formatNumbers(check.solved)}</b></p>
         : <p className="muted">틀린 번호나 세모만 넣으면 푼 범위는 저절로 잡힙니다. 다 맞은 것은 넣지 않아도 됩니다.</p>)}
       {check.solved.length > 0 && <div>
-        <p className="counts">{(Object.keys(count) as (keyof typeof count)[]).filter((m) => count[m] || m !== 'skip').map((m) => <span key={m}>{MARK[m][0]} {MARK[m][1]} {count[m]}</span>)}</p>
-        <details className="fold" open={unfold ?? check.solved.length <= FOLD}><summary onClick={(e) => { e.preventDefault(); setUnfold(!(unfold ?? check.solved.length <= FOLD)); }}>번호 칸 {check.solved.length}개</summary><div className="grid" title="누를 때마다 맞음 → 틀림 → 세모 → 안 풂">{check.solved.map((n) => { const m = mark(n); return <button type="button" key={n} className={`cell r-${m}`} aria-label={`${n}번 ${MARK[m][1]}`} onClick={() => cycle(n)}><b>{n}</b>{MARK[m][0]} {MARK[m][1]}</button>; })}</div></details></div>}
+        <p className="counts">{(Object.keys(count) as (keyof typeof count)[]).filter((m) => count[m] || m !== 'skip').map((m) => <span key={m}>{MARK[m][0]} {MARK[m][1]} {count[m]}{m === 'skip' && <small> ({formatNumbers(check.skipped)}번)</small>}</span>)}</p>
+        <details className="fold" open={unfold ?? check.solved.length <= FOLD}><summary onClick={(e) => { e.preventDefault(); setUnfold(!(unfold ?? check.solved.length <= FOLD)); }}>번호 칸 {check.solved.length}개 <small>누르면 틀림 → 세모 → 안 풂</small></summary><div className="grid">{check.solved.map((n) => { const m = mark(n); return <button type="button" key={n} className={`cell r-${m}`} aria-label={`${n}번 ${MARK[m][1]}`} onClick={() => cycle(n)}><b>{n}</b>{MARK[m][0]} {MARK[m][1]}</button>; })}</div></details></div>}
       {failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
       {/* 넣은 것이 있을 때만 화면 아래에 붙는다. 처음 화면에서는 번호 칸을 가리지 않게 */}
       <div className={`row save ${dirty || editing ? 'held' : ''}`}>
@@ -159,8 +157,8 @@ function EntryCards() {
 /** 고치는 기록에서 저절로 잡히는 범위 밖에 있는 번호(전에 범위를 손으로 적은 기록). 고쳐도 사라지지 않게 */
 const extraOf = (x: Session, known: ReadonlySet<number>) => { const auto = new Set(autoRange([...x.wrong, ...x.retry], known)); return x.solved.filter((n) => !auto.has(n)); };
 
-const Issue = ({ issue, onFix }: { issue: EntryIssue; onFix: (fix: NonNullable<EntryIssue['fix']>) => void }) => (
-  <div className="msg bad"><span>{issue.message}</span>{issue.fix && <button type="button" className="btn small plain" onClick={() => onFix(issue.fix!)}>{FIX[issue.fix]}</button>}</div>
+const Issue = ({ issue, onFix }: { issue: EntryIssue; onFix: () => void }) => (
+  <div className="msg bad"><span>{issue.message}</span>{issue.fix && <button type="button" className="btn small plain" onClick={onFix}>틀림으로 하기</button>}</div>
 );
 
 /** 방금 넣은 기록에서 바로 오답노트로 */
@@ -185,7 +183,7 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
     if (!await leaveEntry()) return;
     setBook(x.textbook);
     onEdit?.();
-    entry.set({ id: x.id, date: x.date, editing: x, keep: at ? extraOf(x, at.known) : [], text: Object.fromEntries(BOXES.map(([b]) => [b, formatNumbers(x[b])])) as EntryText });
+    entry.set({ id: x.id, date: x.date, editing: x, keep: at ? extraOf(x, at.known) : [], text: Object.fromEntries(ORDER.map((b) => [b, formatNumbers(x[b])])) as EntryText });
     setTimeout(() => document.getElementById('entry')?.scrollIntoView());
   });
   const remove = (x: Session) => guard(async () => {

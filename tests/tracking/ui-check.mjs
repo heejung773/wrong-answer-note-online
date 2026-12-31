@@ -229,6 +229,7 @@ try {
   await pick('과목', '대수');
   await setDate('2027-01-05');
   assert.equal(await js('!!document.querySelector("input[name=solved]")'), false); await has('푼 범위는 저절로 잡힙니다');
+  assert.deepEqual(await js('[...document.querySelectorAll(".entry input")].map((e) => e.name || e.id)'), ['date', 'wrong', 'retry']); // 안 푼 번호 칸은 없다
   await type('input[name=wrong]', '3, 7, 12, 9999'); await has('9999번은 이 교재에 없습니다');
   assert.equal(await js('document.getElementById("save").disabled'), true);
   await type('input[name=wrong]', '1, 2, 3, 7, 12, 60, 700'); await has('이 범위로 셉니다: 1-12, 60, 700');
@@ -310,6 +311,8 @@ try {
   // ── 100문항 나누기, 적던 번호 지키기 ──
   await tab('record', '번호 넣기'); await student('가상하나(도농)'); await has('가상하나(도농) ·');
   await setDate('2027-02-01'); await type('input[name=wrong]', '1-130'); await has('번호 칸 130개'); assert.equal(await js('document.querySelector(".fold").open'), false); await click('번호 칸 130개'); await until('펼침', () => js('document.querySelector(".fold").open')); await shot('07_번호칸접힘');
+  for (let i = 0; i < 2; i++) await click('', '.cell[aria-label^="130번"]'); await click('번호 칸 130개'); await until('접힘', () => js('!document.querySelector(".fold").open')); assert.match(await text('.counts'), /안 풂 1 \(130번\)/); // 접혀 있어도 보인다
+  await type('input[name=wrong]', '1-130'); assert.ok(!(await text('.counts')).includes('안 풂')); // 다시 적으면 적은 쪽
   await student('가상 하나'); await has('적던 번호가 있습니다', 'dialog'); await click('그만두기');
   assert.equal(await js('document.querySelector("input[name=wrong]").value'), '1-130');
   await click('저장', '#save'); await has('방금 저장한 기록');
@@ -332,7 +335,10 @@ try {
   await pick('시험', '고2 2026 1중간'); await has('동화고2 2026 1중간 번호 넣기');
   assert.equal(await js('document.querySelectorAll(".cell").length'), 20); assert.equal(await js('!!document.querySelector(".range")'), false);
   await setDate('2027-04-26'); await type('input[name=wrong]', '9, 16, 21'); await has('21번은 이 시험에 없습니다(1-20번)');
-  await type('input[name=wrong]', '9, 16'); await type('input[name=retry]', '12'); await both('17_내신번호');
+  await type('input[name=wrong]', '9, 16'); await type('input[name=retry]', '12');
+  for (let i = 0; i < 3; i++) await click('', '.cell[aria-label^="5번"]'); await has('안 풂 1 (5번)', '.counts'); await both('17_내신번호');
+  await type('input[name=wrong]', '5, 9, 16'); assert.deepEqual([await js('document.querySelectorAll("#entry .msg.bad").length'), await js('document.getElementById("save").disabled'), await js('document.querySelector(\'.cell[aria-label^="5번"]\').ariaLabel')], [0, false, '5번 틀림']); // 눌러 둔 안 풂 때문에 막히지 않는다
+  await type('input[name=wrong]', '9, 16'); await has('안 풂 1 (5번)', '.counts'); await click('', '.cell[aria-label^="5번"]'); assert.ok(!(await text('.counts')).includes('안 풂'));
   await click('동화고2 2026 1중간 저장'); await has('방금 저장한 기록'); await has('시험 문항은 오답노트로 뽑지 못합니다');
   assert.equal(records().length, count2 + 1);
   const exam = records().at(-1);

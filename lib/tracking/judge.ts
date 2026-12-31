@@ -53,18 +53,21 @@ export function points(event: Pick<TypeEvent, 'result' | 'repeat' | 'problem'>, 
   return Math.log((1 - weak) / (1 - normal)) * (event.repeat ? set.repeatRightWeight : 1);
 }
 
-/** 학생 전체 수준(1 = 보통). 기록이 적을 때는 보통 학생에 가깝게 둔다. */
-export function levelOf(attempts: number, wrong: number, expected: number, set: Settings = SETTINGS): number {
+/** 틀린 개수로 셀 때의 크기: 틀림 1, 세모 retryWeight, 맞음 0. 틀린 개수를 세는 자리는 모두 이것을 쓴다. */
+const missOf = (result: Event['result'], set: Settings) => (result === 'wrong' ? 1 : result === 'retry' ? set.retryWeight : 0);
+
+/** 학생 전체 수준(1 = 보통). missed = 틀린 개수(세모까지, missOf). 기록이 적을 때는 보통 학생에 가깝게 둔다. */
+export function levelOf(attempts: number, missed: number, expected: number, set: Settings = SETTINGS): number {
   if (!attempts) return 1;
   const usual = expected / attempts;
-  const seen = (wrong + set.levelPrior * usual) / (attempts + set.levelPrior);
+  const seen = (missed + set.levelPrior * usual) / (attempts + set.levelPrior);
   const ratio = (seen / (1 - seen)) / (usual / (1 - usual));
   return Math.min(set.levelMax, Math.max(set.levelMin, ratio));
 }
 
 type Track = {
   result: TypeResult; signals: number; confirmed: 'none' | 'weak' | 'improving' | 'resolved';
-  rightDays: Set<string>; day: number; expected: number;
+  rightDays: Set<string>; day: number; expected: number; missed: number;
 };
 
 export function judge(catalog: Catalog, events: Event[], set: Settings = SETTINGS): Judgement {
@@ -72,7 +75,7 @@ export function judge(catalog: Catalog, events: Event[], set: Settings = SETTING
   const seen = new Set<string>();
   const timeline: Judgement['timeline'] = [];
   const units = new Map<string, UnitResult>();
-  let attempts = 0, wrong = 0, retry = 0, expected = 0, untyped = 0;
+  let attempts = 0, wrong = 0, retry = 0, missed = 0, expected = 0, untyped = 0;
 
   const days = new Map<string, Event[]>();
   for (const e of events) {
@@ -88,7 +91,7 @@ export function judge(catalog: Catalog, events: Event[], set: Settings = SETTING
       const te: TypeEvent = { ...e, problem, repeat: seen.has(e.same ?? e.key) };
       seen.add(e.same ?? e.key);
       const p = set.normalWrong[problem.difficulty];
-      attempts++; expected += p;
+      attempts++; expected += p; missed += missOf(e.result, set);
       if (e.result === 'wrong') wrong++;
       if (e.result === 'retry') retry++;
       const u = units.get(problem.unit) ?? newUnit(problem.unit);
@@ -102,12 +105,12 @@ export function judge(catalog: Catalog, events: Event[], set: Settings = SETTING
       const track = tracks.get(problem.typeCode) ?? newTrack(problem, date);
       tracks.set(problem.typeCode, track);
       const r = track.result;
-      r.attempts++; r[e.result]++; r.events.push(te); r.lastDate = date; track.expected += p;
+      r.attempts++; r[e.result]++; r.events.push(te); r.lastDate = date; track.expected += p; track.missed += missOf(e.result, set);
     }
     for (const [code, list] of today) {
       const track = tracks.get(code)!;
       // 이 유형을 뺀 나머지 기록으로 본 학생 전체 수준
-      const level = levelOf(attempts - track.result.attempts, wrong - track.result.wrong, expected - track.expected, set);
+      const level = levelOf(attempts - track.result.attempts, missed - track.missed, expected - track.expected, set);
       step(track, date, list, level, set);
     }
     const count = (s: State) => [...tracks.values()].filter((t) => t.result.state === s).length;
@@ -121,7 +124,7 @@ export function judge(catalog: Catalog, events: Event[], set: Settings = SETTING
     if (t.state !== 'unknown') u.judged++;
     if (t.state === 'weak' || t.state === 'improving' || t.state === 'watch' || t.state === 'resolved') u[t.state]++;
   }
-  for (const u of units.values()) u.heavy = u.attempts >= set.unitMinAttempts && u.wrong >= u.expectedWrong * set.unitRatio;
+  for (const u of units.values()) u.heavy = u.attempts >= set.unitMinAttempts && u.wrong + u.retry * set.retryWeight >= u.expectedWrong * set.unitRatio;
   const urgency: Record<State, number> = { weak: 0, improving: 1, watch: 2, resolved: 3, unknown: 4, fine: 5 };
   types.sort((a, b) => urgency[a.state] - urgency[b.state] || b.score - a.score || a.code.localeCompare(b.code));
   return {
@@ -139,11 +142,10 @@ const newTrack = (p: Problem, date: string): Track => ({
     code: p.typeCode, name: p.typeName, unit: p.unit, state: 'unknown', relapsed: false, score: 0, recovery: 0,
     attempts: 0, right: 0, wrong: 0, retry: 0, lastDate: date, events: [], steps: [], changes: [],
   },
-  signals: 0, confirmed: 'none', rightDays: new Set(), day: dayNumber(date), expected: 0,
+  signals: 0, confirmed: 'none', rightDays: new Set(), day: dayNumber(date), expected: 0, missed: 0,
 });
 
-const signalsOf = (list: TypeEvent[], set: Settings) =>
-  list.reduce((total, e) => total + (e.result === 'wrong' ? 1 : e.result === 'retry' ? set.retryWeight : 0), 0);
+const signalsOf = (list: TypeEvent[], set: Settings) => list.reduce((total, e) => total + missOf(e.result, set), 0);
 
 /** 하루치를 한꺼번에 더한다(같은 날 안에서는 번호 순서가 뜻이 없으므로). */
 function step(track: Track, date: string, list: TypeEvent[], level: number, set: Settings) {
