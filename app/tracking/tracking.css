@@ -65,23 +65,27 @@
   .r-wrong { background: var(--bad-bg) !important; border-color: var(--bad-line) !important; color: #ffc5c8 !important; }
   .r-skip { opacity: .55; border-style: dashed !important; }
 
-  /* 오답분석: 얇은 요약 줄 → 과목 탭 → 고른 과목. --subject 는 그 과목의 색(subject-color.ts) */
-  .total { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; padding: 7px 16px; margin-bottom: 10px; } .total h2 { font-size: 16px; font-weight: 750; } .total > p { color: var(--ink2); font-size: 14.5px; } .total b { color: var(--ink); font-size: 18px; font-weight: 800; margin-left: 3px; } .total > .muted { margin-left: auto; }
+  /* 오답분석: 학생 줄 → 과목 탭(틀린 문제 수) → 고른 과목. --subject 는 그 과목의 색(subject-color.ts) */
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 16px; margin-bottom: 10px; } .who h2 { font-size: 18px; font-weight: 750; } .who span { color: var(--ink2); font-size: 15px; }
+  .subjects { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 10px; } .subjects > span { color: var(--ink2); font-size: 14.5px; font-weight: 700; } .subjects .tabs { flex: 1; margin: 0; } .subjects .tabs span { font-size: 17px; font-weight: 800; }
   .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .tabs button { border: 1px solid var(--line); border-top: 4px solid var(--subject); border-radius: 10px; background: #111c2c; color: var(--ink2); min-height: 44px; padding: 4px 12px 6px; font-size: 13.5px; white-space: nowrap; }
   .tabs b { font-size: 15.5px; font-weight: 750; margin-right: 5px; }
   .tabs button:hover { color: var(--ink); background: #1a2a3f; }
   .tabs button[aria-selected=true] { border-color: var(--subject); background: var(--subject); color: #08111f; font-weight: 700; }
   .subject > .card { margin-bottom: 10px; } .subject > .card > .body { padding: 10px 16px; } .subject > .card > header { padding: 6px 16px; box-shadow: inset 4px 0 0 var(--subject); }
-  .subject > .card:first-child { border-color: var(--subject); } .subject > .card:first-child > header { background: color-mix(in srgb, var(--subject) 24%, var(--card)); border-color: var(--subject); }
+  .subject > .card:first-child { border-color: var(--subject); }
   .subject > .card > header:last-child { border-bottom: 0; }
+  /* 제목 줄을 누르면 접히는 카드: 줄 전체가 단추, 오른쪽 끝에 화살표 */
+  .subject > .fold-card > header { padding: 0; } .fold-card h2 { flex: 1; } .fold-card h2 button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 42px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .fold-card h2 button:hover { background: rgba(255, 255, 255, .05); } .fold-card h2 button:focus-visible { outline-offset: -3px; }
+  .fold-card h2 span { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--teal2); font-size: 13.5px; font-weight: 700; } .fold-card h2 span::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .fold-card h2 [aria-expanded=true] span::after { transform: translateY(2px) rotate(225deg); }
 
   /* 단원마다 막대 하나, 낮은 줄 */
   .units { list-style: none; margin: 0; padding: 0; } .units li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 4px 12px; align-items: center; min-height: 28px; }
   .units div { display: flex; align-items: center; gap: 8px; } .units i { flex: none; height: 14px; border-radius: 3px; background: var(--subject, var(--teal)); } .units b { white-space: nowrap; font-size: 15.5px; }
 
-  /* 오답 기록: 날짜 · 자료 · 틀린 번호 · 개수 */
-  .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 92px 150px minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 0; } .log li + li { border-top: 1px solid var(--soft); } .log li > span { color: var(--ink2); font-size: 14.5px; }
+  /* 오답 기록: 날짜 · 자료 · 틀린 번호 */
+  .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 92px 150px minmax(0, 1fr); gap: 2px 12px; padding: 6px 0; } .log li + li { border-top: 1px solid var(--soft); } .log li > span { color: var(--ink2); font-size: 14.5px; }
   .log small { color: var(--ink3); font-size: 13px; margin-left: 10px; } .log .twice { color: #ffd479; }
 
   /* 틀린 유형마다 낮은 칸 하나. 누르면 그 아래에 유사문제 */
@@ -106,10 +110,9 @@
   .katex { font-size: 1.15em; } .stick { white-space: nowrap; } h3 .katex:has(.mfrac), h4 .katex:has(.mfrac) { display: inline-block; padding-bottom: 3px; }
   .item { border: 1px solid #304057; background: var(--field); border-radius: 8px; min-height: 38px; padding: 3px 9px; font-size: 14px; color: var(--ink2); }
   .numbers { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 9px 12px; font-size: 15.5px; }
-  .numbers + .row { margin-top: 8px; }
+  .numbers + .row { margin-top: 8px; } .numbers p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .numbers small { color: var(--ink3); font-size: 13px; white-space: nowrap; }
   /* 틀린 번호와 오답노트 단추는 한 줄에 */
   .redo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; } .redo .numbers { flex: 1 1 320px; } .redo .row { margin: 0; } .redo > p { flex-basis: 100%; margin: 0; }
-  .missed { font-size: 16px; font-weight: 750; } .missed b { font-size: 20px; } .missed + div { margin-top: 6px; }
   .level { color: var(--ink3); font-size: 13.5px; margin-right: 6px; }
   .gap { margin-top: 12px; }
   .fold > summary { cursor: pointer; color: var(--ink2); font-weight: 700; padding: 6px 0; }
@@ -166,7 +169,6 @@
   & .count { font-weight: 400; opacity: .8; }
   & .check { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 4px; cursor: pointer; color: var(--ink2); }
   & .check input { width: 18px; height: 18px; accent-color: #14a394; }
-  & .issued { margin-top: 8px; color: var(--ink3); font-size: 14px; } .issued span + span::before { content: ' · '; }
   & .wait { min-height: 160px; }
   & .exam { display: grid; grid-template-columns: 190px 1fr; gap: 8px; padding: 5px 0; align-items: start; } & .exam > span { color: var(--ink2); font-size: 14px; padding-top: 7px; } & .exam > .row { gap: 6px; }
   & .problem { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 12px 14px; max-height: 50vh; overflow: auto; } & .problem p + p { margin-top: 8px; }
@@ -184,10 +186,10 @@
   .tracking {
     .card > header .right { margin-left: 0; flex-basis: 100%; }
     .rx-two { grid-template-columns: minmax(0, 1fr); }
-    .log li { grid-template-columns: auto minmax(0, 1fr) auto; } .log p { grid-column: 1 / -1; order: 1; }
+    .log li { grid-template-columns: auto minmax(0, 1fr); } .log p { grid-column: 1 / -1; order: 1; }
     .units li { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); } .type-box { padding: 7px 10px; } .type-head { flex-wrap: wrap; } .type-head > div { flex-basis: 100%; }
-    /* 좁으면 이름 아래에 틀린 문제 수: 다섯 과목이 두 줄에 들어간다 */
-    .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
+    /* 좁으면 이름 아래에 수: 다섯 과목이 두 줄에 들어간다 */
+    .subjects .tabs { flex-basis: 100%; } .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
     .exam { grid-template-columns: 1fr; gap: 2px; }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
     .stack tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } .stack tr:last-child { border-bottom: 0; }

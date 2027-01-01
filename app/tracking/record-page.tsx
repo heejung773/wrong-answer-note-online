@@ -160,7 +160,7 @@ function SavedCard({ session: s }: { session: Session }) {
     {!s.wrong.length ? <p className="muted">{fromExam ? '틀린 번호가 없습니다.' : '틀린 번호가 없어 오답노트로 만들 번호가 없습니다.'}</p> : <>
       <div className="numbers"><span className="level">틀린 문제 {s.wrong.length}개</span>{formatNumbers(s.wrong)}</div>
       {fromExam ? <p className="muted">{kind === 'sheet' ? '원래 문항으로 바꿔 오답분석에 더했습니다.' : '시험 문항은 오답노트로 뽑지 못합니다.'} <a href="#weak">오답분석 보기</a></p>
-        : <div className="row"><NoteButtons textbook={s.textbook} numbers={s.wrong} /></div>}</>}
+        : <div className="row"><NoteButtons textbook={s.textbook} numbers={s.wrong} count /></div>}</>}
   </Card>;
 }
 

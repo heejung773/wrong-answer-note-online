@@ -33,6 +33,15 @@ export function saveUse(box: Pick<Storage, 'setItem'>, use: Use) {
   try { box.setItem(KEY, JSON.stringify(use)); } catch { /* 저장소를 못 쓰는 브라우저: 이 창에서만 */ }
 }
 
+/** 단원별 오답분석을 펴 두었나. 학생·과목과 상관없이 하나 */
+const UNITS = 'tracking-units';
+export function readUnitsOpen(box: Pick<Storage, 'getItem'>): boolean {
+  try { return box.getItem(UNITS) !== 'closed'; } catch { return true; }
+}
+export function saveUnitsOpen(box: Pick<Storage, 'setItem'>, open: boolean) {
+  try { box.setItem(UNITS, open ? 'open' : 'closed'); } catch { /* 저장소를 못 쓰는 브라우저: 이 화면에서만 */ }
+}
+
 export const counted = (sessions: Session[], { off }: Use) => (off.length ? sessions.filter((s) => !off.includes(partOf(s.textbook))) : sessions);
 export const inSubject = ({ byKey, loose }: Catalog, { key }: Event) => byKey.has(key) || !!loose?.has(key);
 /** 이 과목에 기록이 있는 자료. 여기에 없는 자료의 단추는 보이지 않는다 */
