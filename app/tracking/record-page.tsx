@@ -7,7 +7,7 @@ import { formatNumbers, parseNumbers } from '@/lib/tracking/numbers';
 import { FIRST_DATE, FIRST_SCHOOL_YEAR } from '@/lib/tracking/settings';
 import { autoRange, checkEntry, fromNote, fullName, isDate, missedIn, sameDayOverlap, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
 import { sheetBook } from '@/lib/tracking/sheets';
-import { bookOf, examOf, moreIn, usedExam } from './client';
+import { bookOf, examOf, moreIn } from './client';
 import { ExamPicker } from './exam-picker';
 import { Card, MARK, Pick, shortDate, Split, today } from './parts';
 import { Chooser, NoteButtons, useTracking } from './tracking-app';
@@ -42,7 +42,7 @@ export function RecordPage() {
     <Chooser add />
     {student && <Pick label="자료" value={kind} options={KINDS.filter((k) => (k !== 'gojaengi' || more.length > 0) && (k !== 'sheet' || mine.length > 0)).map((k) => ({ value: k, label: KIND_NAME[k] }))} onChange={(k) => choose(k as Kind)} />}
     {/* 과목을 바꿔도 적던 번호는 그대로 두고 새로 고른 책 기준으로 다시 확인한다 */}
-    {student && (isExam(kind) ? <ExamPicker key={kind} kind={kind} onPick={setBook} />
+    {student && (isExam(kind) ? <ExamPicker key={`${kind} ${student.id}`} kind={kind} onPick={setBook} />
       : kind === 'sheet' ? <Pick label="문제지" value={view.textbook} options={mine.map((s) => ({ value: sheetBook(s.id), label: `${s.title} · ${shortDate(s.date)}` }))} onChange={setBook} />
       : <Pick label="과목" value={view.textbook} options={(kind === 'synergy' ? BOOKS : more).map((b) => ({ value: b.textbook, label: b.subject }))} onChange={setBook} />)}
   </>}>
@@ -110,7 +110,6 @@ function EntryCards() {
     try {
       await write(editing ? { op: 'record-edit', id: editing.id, rev: editing.rev, input } : { op: 'record-add', id: entry.id, input });
       setSaved({ ...input, id: editing?.id ?? entry.id, skipped: check.skipped, createdAt: '' });
-      if (exam && !sheet) usedExam(exam.textbook);
       clear(entry.date);
       scrollTo(0, 0);
       say(`${fullName(student!)} ${subject} ${shortDate(entry.date)} ${check.solved.length - check.skipped.length}문항을 저장했습니다.`);

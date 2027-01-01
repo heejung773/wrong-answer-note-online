@@ -431,7 +431,7 @@ try {
   await tab('record', '지난 기록'); await has('내신 자료를 읽지 못했습니다'); await shot('22_시험자료없음_기록');
   await pick('자료', '시너지'); await pick('과목', '대수'); await setDate('2027-05-20'); await type('input[name=wrong]', '60'); await click('대수 저장'); await has('방금 저장한 기록');
   await cdp('Network.setBlockedURLs', { urls: [] }); errors.length = 0; // 일부러 끊은 것
-  await pick('자료', '내신'); await has('요즘 넣은 시험');
+  await pick('자료', '내신'); await until('이 학생이 마지막에 넣은 학교', async () => (await picked('학교')) === '와부고'); assert.equal(await picked('시험'), '고르기');
   ok('시험 자료를 못 받아도 시너지 기록·약점은 그대로 쓰고, 까닭을 적음');
 
   // 고1·고2 모의고사: 학년 → 연도 → 회차, 선택과목 없음, 한 번 넣으면 과목마다 나뉘고 학년마다 켜고 끔
@@ -443,6 +443,11 @@ try {
     await setDate(date); await type('input[name=wrong]', wrong); if (grade === '고1') await both('27_고1모의번호');
     await click(`${grade} 2025 ${month}월 학평 저장`); await has('방금 저장한 기록'); assert.equal(records().at(-1).textbook, `mock/${grade}_2025-0${month}_학평`);
   };
+  // 시험을 넣은 적 없는 학생: 다른 학생에게 넣은 시험으로 맞추지 않고, '요즘 넣은 시험' 칸도 없다
+  await pick('자료', '내신'); await until('학교 고르기', async () => (await picked('학교')) === '고르기'); assert.ok(!await picked('시험'));
+  await student('가상 하나'); await until('그 학생의 학교', async () => (await picked('학교')) === '와부고'); await both('34_요즘칸없음_내신');
+  await student('가상 셋'); await until('다시 비어 있음', async () => (await picked('학교')) === '고르기');
+  await pick('자료', '모의고사'); await has('회차'); await both('34_요즘칸없음_모의'); assert.ok(!(await text('main')).includes('요즘 넣은'));
   await mockOf('고1', 9, '2027-05-02', '3, 28'); await mockOf('고2', 3, '2027-05-03', '5, 27');
   const mockFile = JSON.parse(readFileSync('data/tracking/exams-mock.json', 'utf8')), tally = (grade, subject) => mockFile.exams.find((e) => e.id === `${grade}_2025-0${grade === '고1' ? 9 : 3}_학평`).problems.filter((p) => p[2] >= 0 && mockFile.subjects[p[1]] === subject).length;
   await tab('weak', '셀 자료'); const seen = [];

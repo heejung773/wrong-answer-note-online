@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { BOOKS, type Book } from '@/lib/tracking/books';
 import type { Catalog, IndexFile } from '@/lib/tracking/catalog';
 import { early } from '@/lib/tracking/early';
-import { examBase, EXAM_KINDS, openExams, withExams, type Exam, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
+import { EXAM_KINDS, openExams, withExams, type Exam, type ExamKind, type ExamSet, type ExamsFile } from '@/lib/tracking/exams';
 import { openSubject } from '@/lib/tracking/more-books';
 import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { Session, Store } from '@/lib/tracking/records';
@@ -87,13 +87,6 @@ export const withBooks = (books: Books, exams: Exams, sheets: Sheet[] = []): Boo
   const sets = opened(exams);
   return sets.length || sheets.length ? new Map([...books].map(([t, b]) => [t, { ...b, catalog: withSheets(withExams(b.catalog, sets), sheets) }])) : books;
 };
-
-/** 이 컴퓨터에서 요즘 넣은 시험(이름만). 한 반이 같은 시험을 보므로 다음 학생 때 맨 앞에 보인다. */
-const RECENT = 'tracking-recent-exams';
-export function recentExams(): string[] {
-  try { const list: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []; } catch { return []; }
-}
-export const usedExam = (textbook: string) => localStorage.setItem(RECENT, JSON.stringify([...new Set([examBase(textbook), ...recentExams()])].slice(0, 20)));
 
 export const readStore = (student?: string) => call<StoreView>(`records${student ? `?student=${student}` : ''}`);
 /** 화면을 열 때 교재 색인을 기다리지 않고 먼저 부르는 기록 */

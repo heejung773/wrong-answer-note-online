@@ -1,24 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { CHOICE_NAME, CHOICES, examBase, examName, KIND_NAME, kindOf, needsChoice, parseExam, type ExamKind, type ExamSet } from '@/lib/tracking/exams';
+import { CHOICE_NAME, CHOICES, examBase, examName, KIND_NAME, needsChoice, parseExam, type ExamKind, type ExamSet } from '@/lib/tracking/exams';
 import { GRADES } from '@/lib/tracking/settings';
-import { recentExams } from './client';
 import { Pick } from './parts';
 import { choiceOf, useTracking } from './tracking-app';
 
 type Item = ExamSet['list'][number];
 const option = (label: string) => ({ value: label, label });
 
-/** 시험 고르기. 요즘 넣은 시험이 맨 앞. 내신은 학교 → 시험, 모의고사는 학년 → 연도 → 회차, 고3만 선택과목(그 학생에게 한 번 고르면 다음부터 저절로) */
+/** 시험 고르기. 내신은 학교 → 시험, 모의고사는 학년 → 연도 → 회차, 고3만 선택과목(그 학생에게 한 번 고르면 다음부터 저절로) */
 export function ExamPicker({ kind, onPick }: { kind: ExamKind; onPick: (textbook: string) => void }) {
   const { exams, view, store, period, openKind } = useTracking(), set = exams[kind];
   const base = examBase(view.textbook), now = parseExam(view.textbook);
   const list = set && !('error' in set) ? set.list : [];
-  // 이 컴퓨터에서 넣은 시험 + 이 학생이 전에 본 시험
-  const used = [...recentExams(), ...store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map((s) => examBase(s.textbook))].filter((t) => kindOf(t) === kind);
-  const recent = [...new Set(used)].flatMap((t) => list.find((e) => e.textbook === t) ?? []).slice(0, 4);
-  const start = examName(now ? base : recent[0]?.textbook ?? '');
+  // 처음에 골라지는 학교·학년·연도: 이 학생이 마지막에 넣은 시험의 것
+  const last = store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map((s) => examBase(s.textbook)).find((t) => list.some((e) => e.textbook === t));
+  const start = examName(now ? base : last ?? '');
   const [own, setOwn] = useState({ school: start?.school ?? '', grade: (kind === 'mock' && start?.grade ? start.grade : period.grade) as string, year: start?.year });
   // 시험이 골라져 있으면 그 시험의 학교·학년·연도를, 아니면 고르던 것을 보인다
   const chosen = list.find((e) => e.textbook === base)?.title, school = chosen?.school ?? own.school, grade = kind === 'mock' && chosen?.grade ? chosen.grade : own.grade;
@@ -33,7 +31,6 @@ export function ExamPicker({ kind, onPick }: { kind: ExamKind; onPick: (textbook
   const mine = list.filter((e) => e.title.school === school).toSorted((a, b) => Number(b.title.grade === period.grade) - Number(a.title.grade === period.grade) || a.title.grade!.localeCompare(b.title.grade!));
 
   return <>
-    {recent.length > 0 && <Pick label="요즘 넣은 시험" value={base} options={items(recent, (e) => e.title.short)} onChange={pick} />}
     {kind === 'naesin' ? <>
       <Pick label="학교" value={school} options={[...new Set(list.map((e) => e.title.school!))].sort((a, b) => a.localeCompare(b, 'ko')).map(option)} onChange={(s) => narrow({ school: s })} />
       {school && <Pick label="시험" value={base} options={items(mine, (e) => `${e.title.grade} ${e.title.when}`, (e) => `${school} ${e.title.grade}`)} onChange={pick} />}
