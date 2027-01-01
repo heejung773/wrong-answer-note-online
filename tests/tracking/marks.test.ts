@@ -46,9 +46,9 @@ test('번호 글자: 끊긴 것은 잇고, 못 읽은 것은 자리를 짐작해
   assert.deepEqual(readings.map((r) => [r.number, r.mark, r.sure]), [[101, 'right', true], [102, 'right', false], [103, 'right', true], [104, 'right', true]]);
 });
 
-test('저장: ✓ 였던 번호는 세모와 함께 넣고 따로 표시, 없으면 칸도 없음', () => {
+test('저장: ✓ 였던 번호는 틀림에 넣고 따로 표시, 없으면 칸도 없음', () => {
   const store: Store = { ...emptyStore(), students: [{ id: 'a', name: '가상', key: '가상', grades: { 2027: '고2' } }] };
-  const input = { studentId: 'a', schoolYear: 2027, grade: '고2' as const, date: '2027-01-05', textbook: 'synergy-calculus', solved: [1, 2, 3], wrong: [], retry: [2, 3], method: 'pdf' as const };
+  const input = { studentId: 'a', schoolYear: 2027, grade: '고2' as const, date: '2027-01-05', textbook: 'synergy-calculus', solved: [1, 2, 3], wrong: [2, 3], method: 'pdf' as const };
   const known = new Set([1, 2, 3]);
   const a = saveRecord(store, { ...input, ticked: [3, 1] }, known), b = saveRecord(store, input, known);
   assert.ok(a.ok && b.ok);

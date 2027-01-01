@@ -14,7 +14,7 @@ import { counted, drawFrom, FROM_NAME, inSubject, PART_NAME, partOf, partsIn, ty
 import { call, light, type Books } from './client';
 import { Badge, Card, Checks, MARK, MathText, Pick, PrescriptionBody, shortDate, Split, StepChart, Tile } from './parts';
 import { SheetMaker, SheetList } from './sheet-maker';
-import { Chooser, CopyButton, NoteButtons, RetryToggle, useTracking } from './tracking-app';
+import { Chooser, CopyButton, NoteButtons, useTracking } from './tracking-app';
 
 /** events = 보고 있는 학년, mine = 모든 학년(둘 다 켜 둔 자료만). all = 끈 자료까지 모두(안 푼 문제를 고를 때만) */
 type Scope = { catalog: Catalog; events: Event[]; mine: Event[]; all: Event[] };
@@ -81,7 +81,7 @@ function Overview({ list, events, mine, onPick }: { list: string[]; events: Even
     </Card>
     {rows.map((x) => <Card key={x.t} title={subjectOf(x.t)} right={`${x.result.attempts}문항 풂 · 다시 풀 문제 ${x.redo}개`}>
       <div className="row"><span className={`badge s-${x.weak.length ? 'weak' : 'fine'}`}>약함 {x.weak.length}</span>{x.improving > 0 && <span className="badge s-improving">나아지는 중 {x.improving}</span>}{x.result.attempts < 100 && <span className="muted">기록이 적어 아직은 후보로 봐 주세요</span>}</div>
-      {x.weak.length ? <><ol className="guide">{x.weak.slice(0, 3).map((t) => <li key={t.code}><b><MathText>{t.name}</MathText></b> <span className="muted">{shortUnit(t.unit)} · {t.attempts}문항 중 ╱ {t.wrong}{t.retry ? `, △ ${t.retry}` : ''}</span><Rx type={t} /></li>)}</ol>
+      {x.weak.length ? <><ol className="guide">{x.weak.slice(0, 3).map((t) => <li key={t.code}><b><MathText>{t.name}</MathText></b> <span className="muted">{shortUnit(t.unit)} · {t.attempts}문항 중 틀림 {t.wrong}</span><Rx type={t} /></li>)}</ol>
         {x.weak.length > 3 && <p className="muted">외 {x.weak.length - 3}개</p>}</> : <p className="muted">지금 약함으로 나온 유형이 없습니다.</p>}
       <button type="button" className="btn small" onClick={() => onPick(x.t)}>{subjectOf(x.t)} 자세히 보기</button>
     </Card>)}
@@ -103,7 +103,7 @@ function Subject({ textbook, events, mine, all }: { textbook: string; events: Ev
   const from = mixed ? used.map((k) => PART_NAME[k]).join('·') : name;
   return <>
     <Card title={`${fullName(student!)} · ${subjectOf(textbook)}`} right={`${view.year} ${view.grade} · ${from} · ${result.days}일 기록`}>
-      <div className="tiles"><Tile n={weak.length}>지금 약한 유형</Tile><Tile n={improving.length}>나아지는 중</Tile><Tile n={watch.length}>지켜보기</Tile><Tile n={result.attempts}>푼 문항 (╱ {result.wrong}, △ {result.retry})</Tile></div>
+      <div className="tiles"><Tile n={weak.length}>지금 약한 유형</Tile><Tile n={improving.length}>나아지는 중</Tile><Tile n={watch.length}>지켜보기</Tile><Tile n={result.attempts}>푼 문항 (틀림 {result.wrong})</Tile></div>
       <p className="muted">판정한 유형 {result.types.length - unknown.length}/{result.types.length}{result.attempts < 100 && ` · 기록이 적어(${result.attempts}문항) 아직은 후보로 봐 주세요`}</p>
     </Card>
     <Card title="지금 약한 유형" right={`${weak.length}개 · 급한 것부터`}>
@@ -155,16 +155,13 @@ function RedoCard({ at: { catalog, events, mine } }: { at: Scope }) {
 
 /** 교재 하나의 다시 풀 번호와 오답노트로 뽑은 날 */
 function RedoBook({ textbook, title, id, list }: { textbook: string; title: string; id: string; list: Redo }) {
-  const { withRetry } = useTracking(), issued = useIssued(textbook);
-  const part = (result: 'wrong' | 'retry') => list.filter((r) => r.result === result).map((r) => r.problem.number);
-  const send = list.filter((r) => withRetry || r.result === 'wrong').map((r) => r.problem);
+  const issued = useIssued(textbook);
   const dates = issued && 'dates' in issued ? issued.dates : {};
-  const byDate = Map.groupBy(send, (p) => dates[p.problemKey] ?? ''), left = (byDate.get('') ?? []).map((p) => p.number);
-  const line = (result: 'wrong' | 'retry') => { const n = part(result); return n.length > 0 && <div className={result === 'retry' && !withRetry ? 'off' : ''}><span className="level">{MARK[result][0]} {MARK[result][1]} {n.length}</span>{formatNumbers(n)}</div>; };
-  const numbers = send.map((p) => p.number), some = left.length > 0 && left.length < numbers.length;
+  const byDate = Map.groupBy(list.map((r) => r.problem), (p) => dates[p.problemKey] ?? ''), left = (byDate.get('') ?? []).map((p) => p.number);
+  const numbers = list.map((r) => r.problem.number), some = left.length > 0 && left.length < numbers.length;
   return <div>{title && <p className="strong">{title}</p>}
-      <div className="numbers">{line('wrong')}{line('retry')}</div>
-      <div className="row"><NoteButtons textbook={textbook} numbers={numbers} />{some && <NoteButtons textbook={textbook} numbers={left} label="안 뽑은 것만 만들기" />}{part('wrong').length > 0 && <RetryToggle count={part('retry').length} />}<CopyButton numbers={numbers} /></div>
+      <div className="numbers"><span className="level">{MARK.wrong[0]} {MARK.wrong[1]} {numbers.length}</span>{formatNumbers(numbers)}</div>
+      <div className="row"><NoteButtons textbook={textbook} numbers={numbers} />{some && <NoteButtons textbook={textbook} numbers={left} label="안 뽑은 것만 만들기" />}<CopyButton numbers={numbers} /></div>
       <div className="issued" id={id}><p className="strong">오답노트로 뽑은 날</p>
         {!issued ? <p className="muted">읽는 중입니다.</p>
           : 'error' in issued ? <p className="muted">뽑은 날을 읽지 못했습니다. {issued.error}</p>
@@ -184,7 +181,7 @@ function ExamItems({ list }: { list: { problem: Problem; result: Result }[] }) {
 function TypeCard({ type: t, at, first }: { type: TypeResult; at: Scope; first: boolean }) {
   const [open, setOpen] = useState(false);
   return <div className="type-box"><details className="type" onToggle={(e) => setOpen(e.currentTarget.open)}>
-    <summary><Badge state={t.state} /><h3><MathText>{t.name}</MathText><small>{shortUnit(t.unit)} · {t.attempts}문항 풂 · ╱ {t.wrong} · △ {t.retry}</small></h3><span className="more" /><p className="why">{reason(t)}</p></summary>
+    <summary><Badge state={t.state} /><h3><MathText>{t.name}</MathText><small>{shortUnit(t.unit)} · {t.attempts}문항 풂 · 틀림 {t.wrong}</small></h3><span className="more" /><p className="why">{reason(t)}</p></summary>
     <div className="inner">{open && <TypeDetail type={t} at={at} />}</div></details><Rx type={t} first={first} /></div>;
 }
 
@@ -253,11 +250,11 @@ function Changes({ result }: { result: Judged }) {
 }
 
 function Units({ result }: { result: Judged }) {
-  const top = Math.max(...result.units.map((u) => Math.max(u.wrong + u.retry, u.expectedWrong)), 1), at = (v: number) => ((v / top) * 98).toFixed(1);
+  const top = Math.max(...result.units.map((u) => Math.max(u.wrong, u.expectedWrong)), 1), at = (v: number) => ((v / top) * 98).toFixed(1);
   return <Card title="단원으로 묶어 보기" right="흰 줄 = 보통(난이도로 어림)">
-    <table className="stack"><thead><tr><th>단원</th><th className="n">푼 문항</th><th style={{ width: '32%' }}>틀림·세모</th><th>유형 상태</th></tr></thead><tbody>
+    <table className="stack"><thead><tr><th>단원</th><th className="n">푼 문항</th><th style={{ width: '32%' }}>틀림</th><th>유형 상태</th></tr></thead><tbody>
       {result.units.map((u) => <tr key={u.unit}><td><b>{shortUnit(u.unit)}</b>{u.heavy && <> <span className="badge s-weak">단원 전체에서 많이 틀림</span></>}</td><td className="n" data-name="푼 문항">{u.attempts}</td>
-        <td data-tip={`틀림 ${u.wrong}, 세모 ${u.retry}, 보통이면 ${u.expectedWrong.toFixed(0)}쯤`}><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect y="1" width={at(u.wrong + u.retry)} height="12" fill="#3f9fa5" /><path d={`M${at(u.expectedWrong)} 0v14`} stroke="#e6edf5" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg><span className="muted">╱ {u.wrong} · △ {u.retry} (보통 {u.expectedWrong.toFixed(0)}개)</span></td>
+        <td data-tip={`틀림 ${u.wrong}, 보통이면 ${u.expectedWrong.toFixed(0)}쯤`}><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect y="1" width={at(u.wrong)} height="12" fill="#3f9fa5" /><path d={`M${at(u.expectedWrong)} 0v14`} stroke="#e6edf5" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg><span className="muted">틀림 {u.wrong} (보통 {u.expectedWrong.toFixed(0)}개)</span></td>
         <td><div className="row tight">{(['weak', 'improving', 'watch', 'resolved'] as const).some((k) => u[k]) ? (['weak', 'improving', 'watch', 'resolved'] as const).map((k) => u[k] > 0 && <span key={k} className={`badge s-${k}`}>{STATE_NAME[k]} {u[k]}</span>) : <span className="muted">{u.judged ? '괜찮음' : '아직 모름'}</span>}</div></td></tr>)}</tbody></table>
   </Card>;
 }

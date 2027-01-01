@@ -116,7 +116,7 @@ export function SheetList({ subject }: { subject: string }) {
   return <Card id="sheets" title="유사문제 문제지" right={`${list.length}개`}>
     {list.map((s) => {
       const done = doneOn(s, store.sessions);
-      return <div className="sheet" key={s.id}><div><b>{s.title}</b> <span className="muted">{shortDate(s.date)} · {s.items.length}문항 · {done ? `${shortDate(done.date)} 채점: ╱ ${done.wrong.length}, △ ${done.retry.length}` : '아직 채점 전'}</span></div>
+      return <div className="sheet" key={s.id}><div><b>{s.title}</b> <span className="muted">{shortDate(s.date)} · {s.items.length}문항 · {done ? `${shortDate(done.date)} 채점: 틀림 ${done.wrong.length}` : '아직 채점 전'}</span></div>
         <div className="row"><a className="btn small" href={printUrl(s.id)} target="_blank" rel="noreferrer">인쇄</a><button type="button" className="btn small" onClick={() => enter(s)}>{done ? '다시 푼 번호 넣기' : '틀린 번호 넣기'}</button>{!done && <button type="button" className="btn small danger" onClick={() => remove(s)}>지우기</button>}</div>
         <details className="fold" open={opened === s.id}><summary onClick={(e) => { e.preventDefault(); setAt(null); setOpened(opened === s.id ? '' : s.id); }}>문항 보기</summary>{opened === s.id && <WithView items={s.items} at={at} onPick={(twin) => { setAt({ twin }); toLine(`made-${twin}`); }}>
           <ol>{s.items.map((i) => <li key={i.no} id={`made-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}><b className="no">{i.no}</b><span className="level">{i.level}</span><button type="button" className="what" aria-pressed={at?.twin === i.twin} onClick={() => setAt({ twin: i.twin })}>{i.label}</button></li>)}</ol></WithView>}</details></div>;

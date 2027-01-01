@@ -5,7 +5,7 @@ import { MACROS, splitMath, type Prescription } from '@/lib/tracking/prescriptio
 import { STATE_NAME, type State } from '@/lib/tracking/judge';
 import { renderToString } from '@/lib/tracking/katex/katex.min.js';
 
-export const MARK = { right: ['○', '맞음'], wrong: ['╱', '틀림'], retry: ['△', '세모'], skip: ['–', '안 풂'] } as const;
+export const MARK = { right: ['○', '맞음'], wrong: ['╱', '틀림'], skip: ['–', '안 풂'] } as const;
 export const shortDate = (d: string) => `${d.split('-').map(Number).join('. ')}.`;
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 

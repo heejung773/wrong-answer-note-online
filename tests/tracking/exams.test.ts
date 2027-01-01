@@ -22,8 +22,8 @@ const sets = [naesin, mock], A = withExams(algebra, sets), C = withExams(calculu
 const link = (sessions: Session[]) => sets.reduce((e, s) => linkSame(e, s.same), eventsOf(sessions));
 
 let made = 0;
-const session = (textbook: string, date: string, solved: number[], wrong: number[] = [], retry: number[] = []): Session =>
-  ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2027, grade: '고2', textbook, solved, wrong, retry, skipped: [], method: 'typed', createdAt: `${date}T00:00:${String(made).padStart(2, '0')}Z` });
+const session = (textbook: string, date: string, solved: number[], wrong: number[] = []): Session =>
+  ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2027, grade: '고2', textbook, solved, wrong, skipped: [], method: 'typed', createdAt: `${date}T00:00:${String(made).padStart(2, '0')}Z` });
 const NAESIN = 'naesin/가상고2_2026_1학기중간', all = [1, 2, 3, 4, 5, 6, 7];
 
 test('시험 이름은 id 만으로 짧게, 모르는 이름은 받지 않는다', () => {
@@ -40,9 +40,9 @@ test('시험 이름은 id 만으로 짧게, 모르는 이름은 받지 않는다
 test('두 과목이 섞인 시험은 한 번만 넣고 과목마다 나뉘며, 유형 없는 번호는 빠진다', () => {
   assert.deepEqual(naesin.exams.get(NAESIN)!.untyped, [7]);
   assert.deepEqual(naesin.exams.get(NAESIN)!.subjects.map((s) => s.count), [4, 2]);
-  const events = link([session(NAESIN, '2027-04-20', all, [1, 5, 7], [2])]), a = judge(A, events), c = judge(C, events);
-  assert.deepEqual([a.attempts, a.wrong, a.retry], [4, 1, 1]);
-  assert.deepEqual([c.attempts, c.wrong, c.retry], [2, 1, 0]);
+  const events = link([session(NAESIN, '2027-04-20', all, [1, 2, 5, 7])]), a = judge(A, events), c = judge(C, events);
+  assert.deepEqual([a.attempts, a.wrong], [4, 2]);
+  assert.deepEqual([c.attempts, c.wrong], [2, 1]);
   assert.deepEqual(redoList(A, events).map((r) => [r.problem.textbook, r.problem.number]), [[NAESIN, 1], [NAESIN, 2]]);
 });
 
@@ -95,6 +95,6 @@ test('고1·고2 학평: 선택과목 없이 30번까지 그 문항의 과목에
 });
 
 test('시험에 없는 번호는 시험이라고 말한다', () => {
-  const check = checkEntry({ wrong: '9', retry: '', skipped: '' }, naesin.exams.get(NAESIN)!.known, { whole: true });
+  const check = checkEntry({ wrong: '9', skipped: '' }, naesin.exams.get(NAESIN)!.known, { whole: true });
   assert.equal(check.errors[0].message, '틀린 번호: 9번은 이 시험에 없습니다(1-7번).');
 });

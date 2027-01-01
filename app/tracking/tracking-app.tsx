@@ -82,7 +82,6 @@ function useScreen(books: Books) {
   const [links, setLinks] = useState<{ left: LinkResult['left']; otherBooks: number; at: number }>({ left: [], otherBooks: 0, at: 0 });
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
-  const [withRetry, setWithRetry] = useState(true);
   const [exams, setExams] = useState<Exams>({});
   const [use, setUse] = useState<Use>(() => readUse(localStorage));
   const turn = useRef(0);
@@ -206,7 +205,7 @@ function useScreen(books: Books) {
   });
   const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook);
   const ready = {
-    view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, withRetry, setWithRetry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
+    view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
     book: bookOf(books, view.textbook), exam: sheet ? sheetExam(sheet) : examOf(exams, view.textbook),
     /** 이 학생의 문제지. 문제지 표가 아직 없으면 sheetsOn 이 거짓이고 단추도 감춘다 */
@@ -389,10 +388,4 @@ export function NoteButtons({ textbook, numbers, label = '오답노트 만들기
 export function CopyButton({ numbers }: { numbers: number[] }) {
   const { say, guard } = useTracking();
   return <button type="button" className="btn small plain" onClick={() => guard(async () => { await navigator.clipboard.writeText(formatNumbers(numbers)); say('번호를 복사했습니다.'); })}>번호 복사</button>;
-}
-
-/** 틀림·세모 가운데 오답노트로 보낼 것 고르기 */
-export function RetryToggle({ count }: { count: number }) {
-  const { withRetry, setWithRetry } = useTracking();
-  return count > 0 && <label className="check"><input type="checkbox" checked={withRetry} onChange={(e) => setWithRetry(e.target.checked)} /> △ 세모 {count}개도 넣기</label>;
 }

@@ -26,9 +26,12 @@ const STALE = '다른 창에서 먼저 고쳤거나 지웠습니다. 새로 읽�
 export const staleMessage = STALE;
 export const SAME_RECORD = '같은 날 똑같은 기록이 이미 있어 저장하지 않았습니다. 아래 지난 기록을 봐 주세요.';
 
-type Content = Pick<Session, 'studentId' | 'date' | 'textbook' | 'solved' | 'wrong' | 'retry' | 'skipped'>;
-/** 내용이 같으면 같은 글자. 같은 기록이 두 번 들어가는 것을 막는 데 쓴다(표에도 고유 색인이 있음) */
-export const contentKey = (s: Content) => JSON.stringify([s.date, s.textbook, s.solved, s.wrong, s.retry, s.skipped]);
+type Content = Pick<Session, 'studentId' | 'date' | 'textbook' | 'solved' | 'wrong' | 'skipped'>;
+/**
+ * 내용이 같으면 같은 글자. 같은 기록이 두 번 들어가는 것을 막는 데 쓴다(표에도 고유 색인이 있음).
+ * 다섯째 칸은 세모가 있던 자리다. 늘 비우되 자리는 남겨 두어야 이미 저장된 기록의 값(content_hash)과 계속 같다.
+ */
+export const contentKey = (s: Content) => JSON.stringify([s.date, s.textbook, s.solved, s.wrong, [], s.skipped]);
 
 const no = (error: string): OpResult => ({ ok: false, error });
 const changed = (now: { rev?: number }, seen: number | undefined) => now.rev !== undefined && now.rev !== seen;

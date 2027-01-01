@@ -144,12 +144,12 @@ export async function linkNotes(ctx: Ctx, knownOf: KnownOf, choice?: LinkChoice)
         const skipped = new Set(x.skipped);
         for (const n of x.solved) if (!skipped.has(n)) seen.add(n);
         // 같은 번호는 먼저 틀린 날에 한 번만. 직접 넣은 기록은 이 오답노트보다 뒤의 것이면 다시 틀린 것이다
-        if (fromNote(x.id) || x.date <= b.date) for (const n of [...x.wrong, ...x.retry]) missed.add(n);
+        if (fromNote(x.id) || x.date <= b.date) for (const n of x.wrong) missed.add(n);
       }
       const book = known.get(b.textbook)!, wrong = isHanded(b.batchId) ? [] : b.numbers.filter((n) => book.has(n) && !missed.has(n)).sort((x, y) => x - y), bad = new Set(wrong);
       const solved = autoRange(wrong, book).filter((n) => bad.has(n) || !seen.has(n)), id = picked ? b.ids.chosen : b.ids.auto;
       rowsToAdd.push(row(b, id, student!.id, at, grade!, solved, wrong));
-      had.push({ id, studentId: student!.id, date: b.date, schoolYear: at, grade: grade!, textbook: b.textbook, solved, wrong, retry: [], skipped: [], method: 'typed', createdAt: b.at });
+      had.push({ id, studentId: student!.id, date: b.date, schoolYear: at, grade: grade!, textbook: b.textbook, solved, wrong, skipped: [], method: 'typed', createdAt: b.at });
     }
     if (!rowsToAdd.length) continue;
     const added = await call<{ id: string }[]>(ctx, 'tracking_records?on_conflict=id&select=id', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation', body: rowsToAdd });

@@ -37,7 +37,7 @@ function note(name: string, date: string, numbers: number[], { grade = '1학년'
 }
 const only = async () => { const { students } = await view(); assert.equal(students.length, 1); return (await view(students[0].id)); };
 const add = async (name: string, more = {}) => { const student = id(); await send({ op: 'student-add', id: student, name, tag: '', schoolYear: 2026, grade: '고1', ...more }); return student; };
-const typed = (studentId: string, date: string, solved: number[], wrong: number[], more: Partial<RecordInput> = {}): RecordInput => ({ studentId, schoolYear: 2026, grade: '고1', date, textbook: CM1, solved, wrong, retry: [], skipped: [], method: 'typed', ...more });
+const typed = (studentId: string, date: string, solved: number[], wrong: number[], more: Partial<RecordInput> = {}): RecordInput => ({ studentId, schoolYear: 2026, grade: '고1', date, textbook: CM1, solved, wrong, skipped: [], method: 'typed', ...more });
 const wrongs = (sessions: Session[]) => eventsOf(sessions).filter((e) => e.result === 'wrong').map((e) => `${e.date.slice(5)} ${e.number}`);
 
 test('아무것도 하지 않아도 학생과 기록이 생기고, 몇 번을 열어도 한 번만 이어진다', { skip }, async () => {
@@ -46,7 +46,7 @@ test('아무것도 하지 않아도 학생과 기록이 생기고, 몇 번을 �
   assert.deepEqual(await link(), { linked: 1, left: [], otherBooks: 0 });
   const { students: [s], sessions: [r], counts } = await only();
   assert.deepEqual([s.name, s.grades, counts[0].records], ['나시험', { 2026: '고1' }, 1]);
-  assert.deepEqual([r.date, r.schoolYear, r.grade, r.wrong, r.retry, r.solved, fromNote(r.id)], ['2026-11-20', 2026, '고1', [9, 12, 688, 700], [], [...range(9, 12), ...range(688, 700)], true]);
+  assert.deepEqual([r.date, r.schoolYear, r.grade, r.wrong, r.solved, fromNote(r.id)], ['2026-11-20', 2026, '고1', [9, 12, 688, 700], [...range(9, 12), ...range(688, 700)], true]);
   assert.equal((await link()).linked, 0);
   assert.equal((await only()).sessions.length, 1);
   assert.ok(fake.log.filter((x) => x.path.includes('wrong_answer_records')).every((x) => x.method === 'GET'), '오답노트 표는 읽기만');
@@ -129,11 +129,11 @@ test('손으로 넣은 학생에게 이어진다: 이름만 같으면, 그해 �
 
 test('직접 넣은 기록과 겹치면 두 번 세지 않는다(먼저 넣었든 나중에 넣었든)', { skip }, async () => {
   const s = await add('나시험');
-  await send({ op: 'record-add', id: id(), input: typed(s, '2026-12-10', range(1, 20), [3, 7], { retry: [9] }) }, s);
+  await send({ op: 'record-add', id: id(), input: typed(s, '2026-12-10', range(1, 20), [3, 7, 9]) }, s);
   note('나시험', '2026-12-10', [3, 7, 9]); note('나시험', '2026-12-11', [3, 12]);
   assert.equal((await link()).linked, 1);
   const got = (await view(s)).sessions;
-  assert.deepEqual(wrongs(got), ['12-10 3', '12-10 7', '12-11 12']);
+  assert.deepEqual(wrongs(got), ['12-10 3', '12-10 7', '12-10 9', '12-11 12']);
   assert.deepEqual(eventsOf(got).filter((e) => e.date === '2026-12-11').length, 1);
   note('나시험', '2026-12-20', [300, 310]); await link();
   await send({ op: 'record-add', id: id(), input: typed(s, '2026-12-20', range(300, 312), [300, 305, 310]) }, s);

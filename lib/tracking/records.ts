@@ -1,6 +1,7 @@
 /**
- * 기록 모양과 규칙. 한 번 저장 = Session 하나(푼 범위 + 틀림 + 세모 + 안 푼 것). 맞음은 저장하지 않고 계산한다.
- * 선생님 채점 표시: 맞음 ○ / 세모 △(애매해서 다시 풀어야 함) / 틀림 ╱
+ * 기록 모양과 규칙. 한 번 저장 = Session 하나(푼 범위 + 틀림 + 안 푼 것). 맞음은 저장하지 않고 계산한다.
+ * 틀림과 세모(애매해서 다시 풀어야 함)를 나누지 않는다(선생님 2027-01-01). 표에 남은 옛 세모는 읽을 때 틀림에 합치고(server/db.ts toSession),
+ * 세모를 나눠 보내는 것(나중의 채점 PDF 읽기)은 저장할 때 틀림으로 모은다(server/parse-op.ts).
  * 학년도·학년은 학생뿐 아니라 기록마다 그때 값을 남긴다 → 학년이 올라가도 지난 학년 기록이 그대로 따로 보인다.
  */
 import { formatNumbers, parseNumbers } from './numbers.ts';
@@ -31,10 +32,9 @@ export type Session = {
   grade: Grade;
   textbook: string;
   solved: number[]; // 푼 범위(안 푼 것 빼기 전)
-  wrong: number[];
-  retry: number[];
+  wrong: number[]; // 틀림(옛 세모까지)
   skipped: number[];
-  /** retry 가운데 △ 가 아니라 ✓(다시 볼 문제)로 채점한 것. 지금은 △ 와 똑같이 세고, 나중에 나눌 수 있게 남긴다. 없으면 칸도 없음 */
+  /** wrong 가운데 ✓(다시 볼 문제)로 채점한 것. 틀림과 똑같이 세고, 나중에 나눌 수 있게 남긴다. 없으면 칸도 없음 */
   ticked?: number[];
   /** 어떻게 넣었는지: typed = 선생님이 번호를 넣음, pdf = 채점한 PDF 에서 읽음 */
   method: InputMethod;
@@ -43,7 +43,7 @@ export type Session = {
 };
 
 export type Store = { version: 1; rev: number; students: Student[]; sessions: Session[] };
-export type Result = 'right' | 'wrong' | 'retry';
+export type Result = 'right' | 'wrong';
 export type InputMethod = 'typed' | 'pdf';
 /** same = 똑같은 문제가 다른 자료에도 있을 때 둘을 잇는 키(exams.ts linkSame 이 넣는다). book = 문제지로 푼 것이면 그 문제지('sheet/…'), key·number 는 원래 문항 */
 export type Event = { date: string; key: string; number: number; result: Result; sessionId: string; same?: string; book?: string };
@@ -71,9 +71,12 @@ export const samePeriod = (a: Period, b: Period) => a.schoolYear === b.schoolYea
 /** 오답노트를 만들 때 저절로 이어진 기록인지. 그 기록의 id 만 UUID 8판이다(server/link.ts noteId). 화면에서 넣은 것은 4판 */
 export const fromNote = (id: string) => id[14] === '8';
 
+/** 틀림과 옛 세모를 하나로: 번호 차례, 겹침 없이 */
+export const allWrong = (wrong: readonly number[], retry: readonly number[]) => [...new Set([...wrong, ...retry])].sort((a, b) => a - b);
+
 // ── 범위 잡기 ────────────────────────────────────────────────
 
-/** 교재는 범위를 묻지 않는다: 틀림·세모 번호가 가까이 이어진 덩어리마다 첫 번호~끝 번호가 푼 범위다. known = 그 교재에 있는 번호 */
+/** 교재는 범위를 묻지 않는다: 틀린 번호가 가까이 이어진 덩어리마다 첫 번호~끝 번호가 푼 범위다. known = 그 교재에 있는 번호 */
 export function autoRange(marked: Iterable<number>, known: ReadonlySet<number>): number[] {
   const at = [...new Set(marked)].filter((n) => known.has(n)).sort((a, b) => a - b), out: number[] = [];
   for (const [i, n] of at.entries()) {
@@ -83,7 +86,7 @@ export function autoRange(marked: Iterable<number>, known: ReadonlySet<number>):
   return out;
 }
 
-/** 그 교재에서 이 날짜까지 마지막 결과가 틀림·세모인 번호. 범위 안에 있다고 저절로 '다시 맞힘'이 되지 않게 한다 */
+/** 그 교재에서 이 날짜까지 마지막 결과가 틀림인 번호. 범위 안에 있다고 저절로 '다시 맞힘'이 되지 않게 한다 */
 export function missedIn(sessions: Session[], textbook: string, date: string, exceptId?: string): Set<number> {
   const last = new Map(eventsOf(sessions.filter((s) => s.textbook === textbook && s.id !== exceptId && s.date <= date)).map((e) => [e.number, e.result]));
   return new Set([...last].filter(([, result]) => result !== 'right').map(([n]) => n));
@@ -92,16 +95,16 @@ export function missedIn(sessions: Session[], textbook: string, date: string, ex
 // ── 저장 전 확인 ─────────────────────────────────────────────
 
 /** 번호 글자. skipped 는 화면에 입력 칸이 없고 번호 칸을 눌러서만 바뀐다(선생님 2026-12-31) */
-export type EntryText = { wrong: string; retry: string; skipped: string };
+export type EntryText = { wrong: string; skipped: string };
 export type EntryNumbers = Record<keyof EntryText | 'solved', number[]>;
-export type EntryIssue = { box: keyof EntryNumbers | 'date' | 'student'; message: string; fix?: 'overlap-wrong' };
+export type EntryIssue = { box: keyof EntryNumbers | 'date' | 'student'; message: string };
 export type EntryCheck = EntryNumbers & {
   errors: EntryIssue[]; // 고치기 전에는 저장할 수 없음
   notices: string[]; // 알려만 줌
 };
 
-const BOX_NAME: Record<keyof EntryNumbers, string> = { solved: '푼 범위', wrong: '틀린 번호', retry: '세모 번호', skipped: '안 푼 번호' };
-const BOXES = Object.keys(BOX_NAME) as (keyof EntryNumbers)[], TYPED = ['wrong', 'retry', 'skipped'] as const;
+const BOX_NAME: Record<keyof EntryNumbers, string> = { solved: '푼 범위', wrong: '틀린 번호', skipped: '안 푼 번호' };
+const BOXES = Object.keys(BOX_NAME) as (keyof EntryNumbers)[], TYPED = ['wrong', 'skipped'] as const;
 
 /** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재(시험)에 있는 번호 */
 export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, where = '이 교재'): EntryCheck {
@@ -115,28 +118,25 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, wh
     if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${formatNumbers(missing)}번은 ${where}에 없습니다(1-${last}번).` });
     out[box] = numbers.filter((n) => known.has(n));
   }
-  const { solved, wrong, retry, skipped } = out;
-  if (!solved.length && !errors.some((e) => e.box === 'solved')) errors.push({ box: 'solved', message: '틀린 번호나 세모 번호를 넣어 주세요.' });
+  const { solved, wrong, skipped } = out;
+  if (!solved.length && !errors.some((e) => e.box === 'solved')) errors.push({ box: 'solved', message: '틀린 번호를 넣어 주세요.' });
   const inRange = new Set(solved);
-  for (const box of ['wrong', 'retry', 'skipped'] as const) {
+  for (const box of TYPED) {
     const outside = solved.length ? out[box].filter((n) => !inRange.has(n)) : [];
     if (outside.length) errors.push({ box, message: `${BOX_NAME[box]} ${formatNumbers(outside)}번이 푼 범위 밖에 있습니다.` });
   }
-  const wrongSet = new Set(wrong), skippedSet = new Set(skipped);
-  const both = retry.filter((n) => wrongSet.has(n));
-  if (both.length) errors.push({ box: 'retry', message: `${formatNumbers(both)}번이 틀림과 세모에 모두 있습니다.`, fix: 'overlap-wrong' });
-  const clash = [...wrong, ...retry].filter((n) => skippedSet.has(n));
-  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀림·세모에도 있습니다.` });
+  const skippedSet = new Set(skipped), clash = wrong.filter((n) => skippedSet.has(n));
+  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀린 번호에도 있습니다.` });
   if (!errors.length) {
     const left = solved.length - skipped.length;
     if (left === 0) errors.push({ box: 'skipped', message: '푼 문항이 하나도 남지 않았습니다.' });
-    else if (!wrong.length && !retry.length) notices.push(`틀린 번호와 세모가 없어 ${left}문항을 모두 맞음으로 저장합니다.`);
+    else if (!wrong.length) notices.push(`틀린 번호가 없어 ${left}문항을 모두 맞음으로 저장합니다.`);
   }
   return { ...out, errors, notices };
 }
 
 export type EntryHelp = {
-  /** 시험: 번호 모두가 푼 범위. 교재는 틀림·세모 번호로 잡는다 */
+  /** 시험: 번호 모두가 푼 범위. 교재는 틀린 번호로 잡는다 */
   whole?: boolean;
   /** 번호가 없을 때 적는 말: '이 시험', '이 문제지' */
   where?: string;
@@ -144,12 +144,12 @@ export type EntryHelp = {
   keep?: readonly number[];
   /** 맞음이라고 눌러 준 번호 */
   right?: readonly number[];
-  /** 전에 틀린 번호(missedIn)처럼 저절로 맞음이 되면 안 되는 것. 이번에 틀림·세모·맞음으로 넣지 않았으면 안 푼 것으로 둔다 */
+  /** 전에 틀린 번호(missedIn)처럼 저절로 맞음이 되면 안 되는 것. 이번에 틀림·맞음으로 넣지 않았으면 안 푼 것으로 둔다 */
   missed?: ReadonlySet<number>;
 };
 /**
  * 선생님이 쳐 넣은 글자 확인: 범위를 잡고, 읽을 수 없는 글자까지 함께 알려 준다. held = 전에 틀려서 안 푼 것으로 둔 번호.
- * 안 푼 번호(skipped)는 칸이 보이지 않으므로 그것 때문에 저장이 막히면 풀 길이 없다: 틀림·세모로도 적은 번호는 적은 쪽이 이기고,
+ * 안 푼 번호(skipped)는 칸이 보이지 않으므로 그것 때문에 저장이 막히면 풀 길이 없다: 틀린 번호에도 적었으면 틀림이 이기고,
  * 푼 범위 밖이거나 이 교재에 없는 번호는 없는 것으로 본다. 글자에는 그대로 남아 틀린 번호를 지우면 다시 안 푼 것이 된다.
  */
 export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, where, keep = [], right = [], missed }: EntryHelp = {}): EntryCheck & { held: number[] } {
@@ -157,22 +157,16 @@ export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole,
   const unreadable: EntryIssue[] = TYPED.filter((box) => parsed[box].bad.length).map((box) => ({
     box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
   }));
-  const { wrong: { numbers: wrong }, retry: { numbers: retry } } = parsed, marked = [...wrong, ...retry], typed = new Set(marked);
-  const solved = whole ? [...known] : [...new Set([...autoRange(marked, known), ...[...keep, ...right].filter((n) => known.has(n))])];
+  const { numbers: wrong } = parsed.wrong, typed = new Set(wrong);
+  const solved = whole ? [...known] : [...new Set([...autoRange(wrong, known), ...[...keep, ...right].filter((n) => known.has(n))])];
   const inRange = new Set(solved), skipped = parsed.skipped.numbers.filter((n) => inRange.has(n) && !typed.has(n));
-  const told = new Set([...marked, ...skipped, ...right]), held = solved.filter((n) => missed?.has(n) && !told.has(n)).sort((a, b) => a - b);
-  const check = checkNumbers({ solved, wrong, retry, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined));
+  const told = new Set([...wrong, ...skipped, ...right]), held = solved.filter((n) => missed?.has(n) && !told.has(n)).sort((a, b) => a - b);
+  const check = checkNumbers({ solved, wrong, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined));
   // 번호를 아직 넣지 않은 것은 잘못이 아니다(solved 가 빈 채로 돌아간다)
   const errors = [...unreadable, ...check.errors.filter((e) => solved.length || e.box !== 'solved' && !e.message.endsWith('밖에 있습니다.'))];
   const repeated = TYPED.filter((box) => parsed[box].repeated.length)
     .map((box) => `${BOX_NAME[box]}에 ${formatNumbers(parsed[box].repeated)}번이 두 번 적혀 있어 한 번만 셉니다.`);
   return { ...check, errors, held, notices: [...repeated, ...(errors.length ? [] : check.notices)] };
-}
-
-/** 틀림과 세모에 모두 적은 번호의 단추(틀림으로 하기)를 누르면 글자를 고쳐 준다. */
-export function fixEntry(text: EntryText): EntryText {
-  const wrong = new Set(parseNumbers(text.wrong).numbers);
-  return { ...text, retry: formatNumbers(parseNumbers(text.retry).numbers.filter((x) => !wrong.has(x))) };
 }
 
 // ── 저장(화면과 상관없음) ─────────────────────────────────────
@@ -185,10 +179,9 @@ export type RecordInput = {
   date: string;
   textbook: string;
   solved: number[]; // 푼 번호
-  retry: number[]; // 세모
   wrong: number[]; // 틀림
   skipped?: number[];
-  /** retry 가운데 ✓ 였던 것 */
+  /** wrong 가운데 ✓ 였던 것 */
   ticked?: number[];
   method: InputMethod;
 };
@@ -198,7 +191,7 @@ export function saveRecord(
   store: Store, input: RecordInput, known: ReadonlySet<number>,
   { replaceId, id = crypto.randomUUID(), now = new Date().toISOString() }: { replaceId?: string; id?: string; now?: string } = {},
 ): { ok: true; store: Store; session: Session } | { ok: false; errors: EntryIssue[] } {
-  const check = checkNumbers({ solved: input.solved, wrong: input.wrong, retry: input.retry, skipped: input.skipped ?? [] }, known);
+  const check = checkNumbers({ solved: input.solved, wrong: input.wrong, skipped: input.skipped ?? [] }, known);
   const errors = [...check.errors];
   if (!store.students.some((s) => s.id === input.studentId)) errors.push({ box: 'student', message: '학생을 골라 주세요.' });
   if (!GRADES.includes(input.grade) || !Number.isInteger(input.schoolYear)) errors.push({ box: 'student', message: '학년을 골라 주세요.' });
@@ -206,10 +199,10 @@ export function saveRecord(
   const old = replaceId ? store.sessions.find((s) => s.id === replaceId) : undefined;
   if (replaceId && !old) errors.push({ box: 'date', message: '고치려던 기록이 없어졌습니다.' });
   if (errors.length) return { ok: false, errors };
-  const ticked = (input.ticked ?? []).filter((n) => check.retry.includes(n)).sort((a, b) => a - b);
+  const ticked = (input.ticked ?? []).filter((n) => check.wrong.includes(n)).sort((a, b) => a - b);
   const session: Session = {
     id: old?.id ?? id, studentId: input.studentId, date: input.date, schoolYear: input.schoolYear, grade: input.grade, textbook: input.textbook,
-    solved: check.solved, wrong: check.wrong, retry: check.retry, skipped: check.skipped, ...(ticked.length ? { ticked } : {}), method: input.method,
+    solved: check.solved, wrong: check.wrong, skipped: check.skipped, ...(ticked.length ? { ticked } : {}), method: input.method,
     createdAt: old?.createdAt ?? now, ...(old ? { updatedAt: now } : {}),
   };
   const sessions = old ? store.sessions.map((s) => (s.id === old.id ? session : s)) : [...store.sessions, session];
@@ -228,17 +221,17 @@ export function saveRecord(
 export function eventsOf(sessions: Session[], sheets?: SheetKeys): Event[] {
   const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   const out = ordered.flatMap((s) => {
-    const wrong = new Set(s.wrong), retry = new Set(s.retry), skipped = new Set(s.skipped), sheet = sheets?.get(s.textbook);
+    const wrong = new Set(s.wrong), skipped = new Set(s.skipped), sheet = sheets?.get(s.textbook);
     return s.solved.filter((n) => !skipped.has(n)).sort((a, b) => a - b).map((number): Event => {
       const key = sheet?.get(number) ?? keyOf(s.textbook, number);
       return {
         date: s.date, key, number: sheet && !key.startsWith('twin/') ? Number(key.slice(key.lastIndexOf('/') + 1)) : number, sessionId: s.id,
-        result: wrong.has(number) ? 'wrong' : retry.has(number) ? 'retry' : 'right', ...(sheet ? { book: s.textbook } : {}),
+        result: wrong.has(number) ? 'wrong' : 'right', ...(sheet ? { book: s.textbook } : {}),
       };
     });
   });
   if (!sessions.some((s) => fromNote(s.id))) return out;
-  /** 문항마다 직접 넣은 날들, 직접 넣은 틀림·세모의 첫날, 어디서든 틀린 문항 */
+  /** 문항마다 직접 넣은 날들, 직접 넣은 틀림의 첫날, 어디서든 틀린 문항 */
   const typed = new Set<string>(), typedMiss = new Map<string, string>(), missed = new Set<string>();
   for (const e of out) {
     if (e.result !== 'right') missed.add(e.key);

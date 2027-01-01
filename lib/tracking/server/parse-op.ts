@@ -1,6 +1,6 @@
 /** 브라우저가 보낸 것을 믿지 않고 모양부터 다시 확인한다. 뜻(번호가 교재에 있는지 등)은 applyOp 이 본다. */
 import type { Op } from '../ops.ts';
-import type { RecordInput } from '../records.ts';
+import { allWrong, type RecordInput } from '../records.ts';
 import { FIRST_SCHOOL_YEAR, GRADES, type Grade } from '../settings.ts';
 import { ApiError } from './api.ts';
 
@@ -22,7 +22,8 @@ function input(v: unknown): RecordInput {
   const r = v as Raw;
   return {
     studentId: id(r.studentId), schoolYear: year(r.schoolYear), grade: grade(r.grade), date: text(r.date, 10), textbook: text(r.textbook, 60),
-    solved: numbers(r.solved), wrong: numbers(r.wrong), retry: numbers(r.retry), skipped: numbers(r.skipped ?? []),
+    // 세모(retry)를 따로 보내도(고치기 전에 열어 둔 창, 나중의 채점 PDF 읽기) 틀림으로 모은다
+    solved: numbers(r.solved), wrong: allWrong(numbers(r.wrong), numbers(r.retry ?? [])), skipped: numbers(r.skipped ?? []),
     ...(r.ticked === undefined ? {} : { ticked: numbers(r.ticked) }), method: r.method === 'typed' || r.method === 'pdf' ? r.method : bad(),
   };
 }

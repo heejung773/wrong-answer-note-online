@@ -18,8 +18,8 @@ const skip = existsSync(path.join(DATA, 'common-math-1.json')) ? false : 'data/t
 const index: IndexFile = skip ? null : read(path.join(DATA, 'common-math-1.json')), old = skip ? null! : openCatalog(index, CM1), now = skip ? null! : openSubject(index, CM1), go = now?.more?.[0];
 
 let made = 0;
-const session = (textbook: string, date: string, solved: number[], wrong: number[] = [], retry: number[] = []): Session =>
-  ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2026, grade: '고1', textbook, solved, wrong, retry, skipped: [], method: 'typed', createdAt: `${date}T00:00:${String(made).padStart(2, '0')}Z` });
+const session = (textbook: string, date: string, solved: number[], wrong: number[] = []): Session =>
+  ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2026, grade: '고1', textbook, solved, wrong, skipped: [], method: 'typed', createdAt: `${date}T00:00:${String(made).padStart(2, '0')}Z` });
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 test('이름과 자료: 고쟁이는 시험이 아니라 번호 교재', () => {
@@ -52,7 +52,7 @@ test('고쟁이 공통수학2: 색인에 없으면 화면에 없고, 들어오�
 test('시너지 기록만 있으면 판정·다시 풀 문제·추천이 전과 똑같다', { skip }, () => {
   assert.deepEqual([now.problems, [...now.byType]], [old.problems, [...old.byType]]);
   for (let seed = 1; seed <= 20; seed++) {
-    const sessions = range(1, 5).map((d) => { const from = 1 + ((seed * 197 + d * 311) % 1700), solved = range(from, from + 60); return session(CM1, `2026-0${d + 2}-1${seed % 10}`, solved, solved.filter((n) => (n * 7 + seed) % 5 === 0), solved.filter((n) => (n * 7 + seed) % 5 === 1 && n % 3 === 0)); });
+    const sessions = range(1, 5).map((d) => { const from = 1 + ((seed * 197 + d * 311) % 1700), solved = range(from, from + 60); return session(CM1, `2026-0${d + 2}-1${seed % 10}`, solved, solved.filter((n) => (n * 7 + seed) % 5 === 0 || ((n * 7 + seed) % 5 === 1 && n % 3 === 0))); });
     const events = eventsOf(sessions), a = judge(old, events), b = judge(now, events), codes = a.types.filter((t) => t.state === 'weak').map((t) => t.code);
     assert.deepEqual(b, a); assert.deepEqual(redoList(now, events), redoList(old, events)); assert.deepEqual(pickSet(now, events, codes, 4), pickSet(old, events, codes, 4));
   }

@@ -20,7 +20,7 @@ const sets = rawExams.map(openExams), catalog = skip ? null! : withExams(openSub
 const known = (t: string) => [...sets.map((s) => s.exams.get(t)).find(Boolean)!.known];
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 let made = 0;
-const session = (textbook: string, date: string, solved: number[], wrong: number[]): Session => ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2026, grade: '고1', textbook, solved, wrong, retry: [], skipped: [], method: 'typed', createdAt: `${date}T00:00:00Z` });
+const session = (textbook: string, date: string, solved: number[], wrong: number[]): Session => ({ id: `s${++made}`, studentId: 'a', date, schoolYear: 2026, grade: '고1', textbook, solved, wrong, skipped: [], method: 'typed', createdAt: `${date}T00:00:00Z` });
 const by = (n: number, k: number) => (n * 7 + k) % 3 === 0;
 const sessions = skip ? [] : [
   session(CM1, '2026-04-01', range(1, 160), range(1, 160).filter((n) => by(n, 0))), session(GO, '2026-04-08', range(29, 140), range(29, 140).filter((n) => by(n, 1))),

@@ -27,7 +27,7 @@ create table if not exists public.tracking_grades (
   primary key (student_id, school_year)
 );
 
--- 한 줄 = 한 번 저장한 것. 맞음은 저장하지 않고 '푼 범위 - 틀림 - 세모 - 안 푼 것'으로 계산한다.
+-- 한 줄 = 한 번 저장한 것. 맞음은 저장하지 않고 '푼 범위 - 틀림 - 안 푼 것'으로 계산한다.
 create table if not exists public.tracking_records (
   id           uuid primary key,                   -- 화면이 만든 값: 같은 저장이 두 번 와도 한 줄
   student_id   uuid not null references public.tracking_students (id) on delete restrict, -- 기록이 있는 학생은 지워지지 않음
@@ -37,9 +37,9 @@ create table if not exists public.tracking_records (
   textbook     text not null,                      -- 'synergy-algebra' 등(wrong_answer_records.textbook 과 같음)
   solved       integer[] not null,                 -- 푼 범위(안 푼 것 빼기 전)
   wrong        integer[] not null default '{}',
-  retry        integer[] not null default '{}',    -- 세모
+  retry        integer[] not null default '{}',    -- 옛 세모. 2027-01-01 부터 늘 빈 목록(모두 wrong 에 넣음)이고, 옛 줄은 읽을 때 wrong 에 합친다
   skipped      integer[] not null default '{}',
-  ticked       integer[],                          -- retry 가운데 ✓ 로 채점한 것(채점 PDF 에서 읽을 때만)
+  ticked       integer[],                          -- wrong 가운데 ✓ 로 채점한 것(채점 PDF 에서 읽을 때만. 옛 줄은 retry 가운데)
   method       text not null check (method in ('typed', 'pdf')),
   content_hash text not null,                      -- 날짜·교재·번호로 만든 값
   rev          integer not null default 1,

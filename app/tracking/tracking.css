@@ -37,7 +37,7 @@
   input::placeholder { color: #7e90a8; }
   input[aria-invalid=true] { border-color: var(--bad); }
   .pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 8px; } .side select { padding: 6px 7px; }
-  .entry { display: grid; grid-template-columns: 170px 1fr; gap: 10px; } .entry .f-retry { grid-column: 2; }
+  .entry { display: grid; grid-template-columns: 170px 1fr; gap: 10px; }
 
   /* 왼쪽 = 고르기(따라다님), 오른쪽 = 내용. 오른쪽 칸의 폭에 따라 표·묶음을 접는다 */
   .split { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -64,7 +64,6 @@
   .cell { border: 1px solid #304057; background: var(--field); border-radius: 8px; min-height: 46px; padding: 2px; font-size: 13px; line-height: 1.3; color: var(--ink2); }
   .cell b { display: block; font-size: 15px; font-weight: 700; }
   .r-wrong { background: var(--bad-bg) !important; border-color: var(--bad-line) !important; color: #ffc5c8 !important; }
-  .r-retry { background: var(--warn-bg) !important; border-color: var(--warn-line) !important; color: var(--warn) !important; }
   .r-skip { opacity: .55; border-style: dashed !important; }
 
   .badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid; border-radius: 999px; padding: 2px 11px; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
@@ -172,7 +171,6 @@
   & .date { white-space: nowrap; }
   .save { background: var(--card); padding: 8px 0; margin-bottom: -8px; } .save.held { position: sticky; bottom: 0; }
   & .bar { width: 100%; height: 14px; display: block; }
-  & .off { opacity: .4; }
   & .count { font-weight: 400; opacity: .8; }
   & .check { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 4px; cursor: pointer; color: var(--ink2); }
   & .check input { width: 18px; height: 18px; accent-color: #14a394; }
@@ -219,7 +217,7 @@
   .tracking {
     & .wide { display: none; }
     .split { grid-template-columns: minmax(0, 1fr); gap: 0; } .side { position: static; max-height: none; }
-    .entry { grid-template-columns: 1fr; } .entry .f-retry { grid-column: auto; }
+    .entry { grid-template-columns: 1fr; }
     input[type=text], input[type=date], select { font-size: 16px; min-height: 44px; } /* 16px 보다 작으면 아이폰이 화면을 키운다 */
     .save .main, #save-sheet { flex: 1; } .entry input { scroll-margin-bottom: 90px; }
   }

@@ -69,9 +69,9 @@ test('이름: 문제지와 트윈 문항은 시너지로 새지 않는다', () =
 });
 
 test('문제지 번호 밖의 숫자는 어느 칸에 있어도 막고, 까닭에 문제지라고 적는다', () => {
-  const known = new Set([1, 2, 3]), check = checkEntry({ wrong: '2, 9', retry: '', skipped: '' }, known, { whole: true, where: '이 문제지' });
+  const known = new Set([1, 2, 3]), check = checkEntry({ wrong: '2, 9', skipped: '' }, known, { whole: true, where: '이 문제지' });
   assert.equal(check.errors[0].message, '틀린 번호: 9번은 이 문제지에 없습니다(1-3번).');
-  assert.deepEqual(checkEntry({ wrong: '2', retry: '', skipped: '' }, known, { whole: true }).solved, [1, 2, 3]);
+  assert.deepEqual(checkEntry({ wrong: '2', skipped: '' }, known, { whole: true }).solved, [1, 2, 3]);
 });
 
 // ── 저장부터 판정까지(진짜 목록, 가짜 표) ─────────────────────
@@ -93,7 +93,7 @@ async function send(op: object, student: string) { const res = await records.POS
 const add = async (name: string) => { const student = crypto.randomUUID(); await send({ op: 'student-add', id: student, name, tag: '', schoolYear: 2026, grade: '고2' }, student); return student; };
 const open = async (id: string, token: string | null = LOCAL_TOKEN) => { const res = await sheet.GET(at(`sheet/${id}`, undefined, token)); return { status: res.status, body: (await res.json()) as SheetOut & { error?: string } }; };
 const make = (student: string, list: string[], id = newSheetId()) => send({ op: 'sheet-add', id, studentId: student, schoolYear: 2026, grade: '고2', subject: '대수', date: '2026-12-31', twins: list }, student);
-const enter = (student: string, sheetId: string, more: object = {}) => send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-31', textbook: sheetBook(sheetId), solved: [1, 2, 3], wrong: [2], retry: [], skipped: [], method: 'typed', ...more } }, student);
+const enter = (student: string, sheetId: string, more: object = {}) => send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-31', textbook: sheetBook(sheetId), solved: [1, 2, 3], wrong: [2], skipped: [], method: 'typed', ...more } }, student);
 const algebra = () => ({ pool: openPool(JSON.parse(readFileSync(file('practice-algebra'), 'utf8'))) as Pool, catalog: openSubject(JSON.parse(readFileSync(file('algebra'), 'utf8')), 'synergy-algebra') as Catalog });
 const TYPE = '대-수합-08';
 /** 원본 하나, 변형 하나, 교과서 하나 */
@@ -156,7 +156,7 @@ test('문제지 번호 밖 숫자, 지운 문제지, 다른 학생의 문제지�
 test('원래 문항으로 바꿔 판정: 원본은 시너지 기록과 이어지고, 변형·교과서도 유형과 난이도로 센다. 옛 기록은 그대로', { skip }, async () => {
   const { pool: p, catalog } = algebra(), student = await add('가상 하나'), list = three(p), id = newSheetId(), first = p.byId.get(list[0])!, n = Number(first.key!.slice(-4));
   await make(student, list, id);
-  await send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-01', textbook: 'synergy-algebra', solved: [n], wrong: [n], retry: [], skipped: [], method: 'typed' } }, student);
+  await send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-01', textbook: 'synergy-algebra', solved: [n], wrong: [n], skipped: [], method: 'typed' } }, student);
   const { view } = await enter(student, id), keys = keysOf(view.sheets!), events = eventsOf(view.sessions, keys), full = withSheets(catalog, view.sheets!);
   const type = judge(full, events).types.find((t) => t.code === TYPE)!;
   assert.deepEqual([type.attempts, type.wrong, type.right], [4, 2, 2]);

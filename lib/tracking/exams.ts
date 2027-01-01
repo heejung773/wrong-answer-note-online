@@ -148,9 +148,8 @@ export function withExams(base: Catalog, sets: ExamSet[]): Catalog {
   return { ...base, byKey, types, units };
 }
 
-const WORSE = { right: 0, retry: 1, wrong: 2 };
 /**
- * 시험 문항과 시너지(또는 다른 시험)에 똑같은 문제가 있을 때: 다른 날 풀었으면 그 문제를 다시 푼 것으로 보고, 같은 날이면 한 번만 센다(더 나쁜 쪽).
+ * 시험 문항과 시너지(또는 다른 시험)에 똑같은 문제가 있을 때: 다른 날 풀었으면 그 문제를 다시 푼 것으로 보고, 같은 날이면 한 번만 센다(틀림이 맞음을 이긴다).
  * 시너지 기록만 있으면 아무것도 바꾸지 않는다.
  */
 export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Event[] {
@@ -159,7 +158,7 @@ export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Ev
   for (const e of events) {
     const twin = same.get(e.key), next = twin ? { ...e, same: twin } : e, id = `${e.date}|${twin ?? e.key}`, i = at.get(id);
     if (i !== undefined && out[i].key !== e.key) {
-      if (WORSE[e.result] > WORSE[out[i].result]) out[i] = next;
+      if (e.result === 'wrong' && out[i].result === 'right') out[i] = next;
       continue;
     }
     at.set(id, out.length);

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { serviceHeaders, type AdminContext } from '../../admin-auth.ts';
 import { applyOp, contentKey, SAME_RECORD, staleMessage, type Count, type Op, type StoreView } from '../ops.ts';
-import { displayName, emptyStore, fromNote, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
+import { allWrong, displayName, emptyStore, fromNote, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
 import type { Grade } from '../settings.ts';
 import type { Sheet } from '../sheets.ts';
 import { ApiError } from './api.ts';
@@ -12,7 +12,7 @@ type StudentRow = { id: string; name: string; tag: string; name_key: string; tag
 type GradeRow = { student_id: string; school_year: number; grade: Grade };
 type RecordRow = {
   id: string; student_id: string; rev: number; solved_on: string; school_year: number; grade: Grade; textbook: string;
-  solved: number[]; wrong: number[]; retry: number[]; skipped: number[]; ticked: number[] | null;
+  solved: number[]; wrong: number[]; /** 옛 세모. 새로 저장할 때는 늘 빈 목록 */ retry: number[]; skipped: number[]; ticked: number[] | null;
   method: InputMethod; created_at: string; updated_at: string | null;
 };
 type CountRow = { student_id: string; school_year: number; grade: Grade; records: number };
@@ -63,9 +63,10 @@ export async function readAll<T>(ctx: Ctx, table: string, params: Record<string,
   }
 }
 
+/** 표의 줄 → 기록. 옛 세모(retry)를 틀림에 합치는 자리는 여기 하나다: 표는 그대로 두고, 이 뒤로는 모두 틀림만 본다(선생님 2027-01-01) */
 const toSession = (r: RecordRow): Session => ({
   id: r.id, rev: r.rev, studentId: r.student_id, date: r.solved_on, schoolYear: r.school_year, grade: r.grade, textbook: r.textbook,
-  solved: r.solved, wrong: r.wrong, retry: r.retry, skipped: r.skipped, ...(r.ticked?.length ? { ticked: r.ticked } : {}), method: r.method,
+  solved: r.solved, wrong: r.retry.length ? allWrong(r.wrong, r.retry) : r.wrong, skipped: r.skipped, ...(r.ticked?.length ? { ticked: r.ticked } : {}), method: r.method,
   // 표의 시각 글자는 자릿수가 들쭉날쭉해(…44+00:00, …44.5+00:00) 차례를 글자로 견줄 수 있게 맞춘다
   createdAt: new Date(r.created_at).toISOString(), ...(r.updated_at ? { updatedAt: new Date(r.updated_at).toISOString() } : {}),
 });
@@ -129,7 +130,7 @@ export const sha = (text: string) => createHash('sha256').update(text).digest('h
 /** 오답노트에서 이어진 기록의 content_hash. 화면에서 넣은 기록의 것과 겹치지 않는다 */
 export const noteHash = (id: string) => sha(`note|${id}`);
 const contentRow = (s: Session) => ({
-  solved_on: s.date, textbook: s.textbook, solved: s.solved, wrong: s.wrong, retry: s.retry, skipped: s.skipped, ticked: s.ticked ?? null,
+  solved_on: s.date, textbook: s.textbook, solved: s.solved, wrong: s.wrong, retry: [], skipped: s.skipped, ticked: s.ticked ?? null,
   method: s.method, content_hash: sha(contentKey(s)),
 });
 

@@ -104,7 +104,7 @@ const FROM = 'BNMTG';
 export function candidates(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[], taken: PracticeItem[] = []): Candidate[] {
   const last = lastEvents(events), resultOf = (i: PracticeItem) => (last.get(i.same || keyOf(i)) ?? last.get(keyOf(i)))?.result;
   const given = new Set(sheets.flatMap((s) => s.items.map((i) => i.twin))), all = pool.byType.get(typeCode) ?? [];
-  const missed = all.filter((i) => { const r = resultOf(i); return r === 'wrong' || r === 'retry'; }), near = new Set(missed.map((i) => i.parent));
+  const missed = all.filter((i) => resultOf(i) === 'wrong'), near = new Set(missed.map((i) => i.parent));
   // 틀린 문항이 가장 많은 난이도(같으면 쉬운 쪽). 목록에 없는 교재에서만 틀렸으면 '중'
   const count = DIFFICULTIES.map((d) => missed.filter((i) => i.level === d).length), most = Math.max(...count), base = most ? count.indexOf(most) : 1;
   const left: Candidate[] = all.flatMap((i) => { const r = resultOf(i); return r === 'right' ? [] : [{ ...i, fresh: r ? 'missed' as const : given.has(i.twin) ? 'given' as const : 'new' as const }]; });

@@ -5,7 +5,7 @@ import type { Event, Result } from './records.ts';
 import { DIFFICULTIES } from './settings.ts';
 
 export type Practice = {
-  /** 마지막으로 풀었을 때 틀림이나 세모였던 문항. 다시 풀어 맞음이 들어오면 저절로 빠진다(처음 기록은 그대로 남음). */
+  /** 마지막으로 풀었을 때 틀린 문항. 다시 풀어 맞음이 들어오면 저절로 빠진다(처음 기록은 그대로 남음). */
   redo: { problem: Problem; result: Result }[];
   /** redo 와 같은데 내신·모의고사에서 틀린 것(오답노트로는 보내지 못함) */
   exams: { problem: Problem; result: Result }[];
