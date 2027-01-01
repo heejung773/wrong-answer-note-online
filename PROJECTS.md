@@ -177,6 +177,7 @@
 - 저장: 표 `tracking_students`·`tracking_grades`·`tracking_records`(`supabase/tracking.sql`, 선생님이 SQL Editor 에서 실행). 같은 기록은 (학생, 내용 해시) 고유 색인으로 한 번만, 두 창에서 동시에 고치면 `rev` 로 막는다. 맞음은 저장하지 않고 계산. 표가 없으면 화면에 'supabase/tracking.sql 을 실행해 주세요'.
 - API `/api/tracking/{records,index/<과목>,image,issued,link}`: 모두 `requireAdmin` 과 같은 로그인 확인(없으면 401).
 - 문항 색인(정답·처방 포함): 저장소가 공개로 보여 **git 에 넣지 않는다**(`/data/tracking/` 은 gitignore). 서버가 비공개 R2 `tracking/index/<과목>.json` 을 읽음(10분 캐시). 메타가 바뀌면 `npm run tracking:index` → `python scripts/upload_tracking_index.py`(미리보기) → `--apply`(허락 뒤).
+- **새 내신·교재는 색인과 유사문제 목록이 저절로 늘어난다**(선생님 2027-01-01): `scripts/tracking_auto.py`(`npm run tracking:auto`, 기본 미리보기)를 트윈 자동 올리기(`D:\변형문제\scripts\자동올리기.py`)가 트윈 배포 뒤에 부른다. 내신 `--더하기만 --파일 exams-naesin practice`, 교재 `--더하기만 --교재 <트윈 교재키>`. 도는 자리는 `D:\오답노트_추적고쟁이`(다른 일에 쓰지 않음). 늘 '추가만': 운영에 있던 문항의 값은 그대로 두고 바뀐 것·없어진 것은 결과 목록으로만. 트윈 자료는 작업 폴더가 아니라 운영에 올라간 커밋에서 읽는다. 새 책은 `lib/tracking/books.ts` 에 한 줄(twin·folder 까지) 넣고 허락받은 뒤 `--새교재허락`.
 - 여는 차례(12-29, `lib/tracking/early.ts`): 교재 색인 5개·지난번 학생의 기록·지난번에 필요했던 시험 자료를 **함께** 부른다. 시험 자료 종류는 브라우저 `tracking-view` 의 `kinds` 에 적어 둔다(이름은 안 적음). 미리 부른 기록은 **같은 학생일 때 한 번만** 쓰고 아니면 버린다. 실패 안내와 '다시 해 보기'는 전과 같다.
 - 서버 지역(12-29): `vercel.json` `"regions": ["icn1"]`(서울). Next·파이썬 함수·cron 이 부르는 함수 모두. 무료 요금제는 한 곳만 된다(둘 이상이면 배포가 실패).
 - 문제 그림: 색인에 있는 문항만 비공개 R2 짧은 서명 주소로.
@@ -202,7 +203,7 @@
   - 판정은 과목마다 세 자료를 합친다. 두 과목이 섞인 시험은 한 번 넣으면 문항의 과목대로 나뉜다. 유형 자료 없는 번호(모의 미적분·기하 23~30, 내신 4문항)는 기록만 남고 세지 않는다. 시너지 기록만 있는 학생은 전과 숫자가 같다(지켜야 할 것).
   - 같은 문제(시너지 ↔ 시험, 시험 ↔ 시험 331문항): 다른 날이면 다시 푼 것, 같은 날이면 한 번만(틀림이 맞음을 이김). 짝은 메타통일의 '표시' 짝과, 그림 없고 숫자까지 같은 '글' 짝만.
   - 추천 번호와 오답노트 만들기는 시너지만. 시험 문항은 번호와 문항 보기(그림, R2 에 그림이 없는 13시험 281문항은 문제 글)만.
-  - 색인은 `exams-naesin.json`·`exams-mock.json` 따로(시험을 쓸 때만 받음, 압축 124KB·47KB). 만들기 `npm run tracking:index`(원본 `D:\약점추적`·`D:\메타통일`·`D:\변형문제` 읽기만), 올리기 `python scripts/upload_tracking_index.py --only exams`(미리보기) → `--apply`(허락 뒤). 못 받으면 시너지는 그대로 쓰고 까닭을 적는다.
+  - 색인은 `exams-naesin.json`·`exams-mock.json` 따로(시험을 쓸 때만 받음, 압축 124KB·47KB). 만들기 `npm run tracking:index`(`scripts/tracking_meta.mjs` 가 `D:\메타통일`·`D:\교재변형`·`D:\변형문제`·`D:\약점추적\처방` 을 읽기만 함. 약점추적의 색인 만들기는 이제 쓰지 않음), 올리기 `python scripts/upload_tracking_index.py --only exams`(미리보기) → `--apply`(허락 뒤). 못 받으면 시너지는 그대로 쓰고 까닭을 적는다.
 - 고쟁이 공통수학1(12-28, 가지 `tracking-gojaengi-1228`): `books.ts` MORE_BOOKS, `lib/tracking/more-books.ts`. 시너지 공통수학1 과 한 과목으로 판정한다. 메타 있는 594문항 가운데 유형이 있는 592문항은 약점 계산에, 유형 정보 없는 303개(STEP 1 등 301 + 519·520)는 기록과 다시 풀 문제에만 들어간다. 시너지 추천 번호는 그대로이고, 고쟁이 추천 번호는 따로 한 줄 더 나온다.
   - 고쟁이 공통수학2(12-28, 가지 `feat/tracking-gojaengi-cm2-1228`): 같은 방식으로 `books.ts` 한 줄(1~724번). 메타 502문항 가운데 유형이 있는 501문항만 약점 계산에, 나머지 223개(STEP 1 등 222 + 670번)는 기록과 다시 풀 문제에만. `common-math-2` 색인에 들어와야 화면에 나온다.
   - 고르기(`lib/tracking/use.ts`, 오답분석 화면 왼쪽): '볼 자료'(시너지·고쟁이·내신·고1 모의고사·고2 모의고사·고3 모의고사를 하나씩 켜고 끄기, 그 과목에 기록이 있는 자료만 나옴). 처음은 모두 켬. 끈 자료는 기록이 없는 것과 똑같이 세되, 거기서 이미 푼 문제를 안 푼 것으로 권하지는 않는다. 브라우저 `localStorage` 의 tracking-use 에만 남는다(학년을 나누기 전에 끈 `mock` 은 세 학년 모두 끈 것으로 읽음).
@@ -215,9 +216,9 @@
   - 고르기(2027-01-01, `app/tracking/type-list.tsx` 유형 칸과 고른 것·저장, `sheet-maker.tsx` 한 유형의 목록): 유형 칸의 [유사문제 풀기]를 누르면 그 칸 아래에 그 유형 문항만 자료별 탭(전체·시너지·고쟁이·내신·모의고사·교과서·고른 문제)으로 나온다. 한 번에 한 유형만 열리고, 처음 열 때 그 유형에서 3문항을 골라 둔다(열지 않은 유형은 담기지 않음). 고른 것은 유형을 바꿔 열거나 닫아도 남고, '고른 문제' 탭과 [저장하고 인쇄]는 고른 것 모두(50문항까지), 차례는 화면의 유형 차례에 쉬운 것부터. 줄 수 있는 문항이 없는 유형은 단추 대신 '유사문제 없음'. 오른쪽에는 왼쪽 줄의 문제가 같은 차례와 번호로 모두 나온다. 탭의 수 = 줄 수 있는 문항 수(`sheets.ts` `usable`: 이미 맞힌 문제와 똑같은 문제는 뺌). 50줄씩, 트윈 preview.html 이 한 번에 150문항까지만 받아(넘으면 하나도 안 그림) 150에서 멈춘다. 트윈에는 '맨 위로' 쪽지가 없어 탭을 옮기면 빈 목록을 한 번 보내 자리를 되돌린다(`preview.ts` `show` 의 fresh).
   - 기록은 `tracking_records` 그대로(textbook 'sheet/<id>', 번호 = 문제지 번호). 셀 때 `lib/tracking/sheets.ts` 가 원래 문항으로 바꾼다. 새 표는 `tracking_sheets` 하나(`supabase/tracking_sheets.sql`, 초안·아직 실행 안 함). 표가 없으면 문제지 화면만 감춰진다.
   - 문제 미리보기: 트윈 `preview.html` 을 iframe 으로 두고 쪽지로 이야기한다(`lib/tracking/preview.ts` 약속과 검사, `app/tracking/twin-view.tsx` 화면). 문제·수식·인쇄 틀은 트윈 것만 쓴다. 보내는 것은 번호·트윈 문항 id·과목뿐, 받는 것은 트윈 주소의 그 iframe 것만. 5초 안에 답이 없으면 트윈 로그인 안내가 나오고 고르기·저장은 그대로 된다. 트윈 주소는 `NEXT_PUBLIC_TWIN_URL`(없으면 https://twin.kangmath.com).
-  - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다.
+  - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다(자동은 `tracking_auto.py`). '출제 오류'와 '문제 오류'(트윈이 담을 때 묻는 `onote.ask`) 원본은 넣지 않는다(선생님 2027-01-01). '문제 오류'의 변형은 남기고 변형 줄에 이름을 적어 둔다. 오답입력·분석에서는 빼지 않는다. 색인에 아직 없는 시험·교재의 문항은 기다린다.
   - 가상 학생 시험판: `node scripts/tracking_demo/start.mjs --처음부터`(5191, 트윈 시험판은 5192). 바깥에 쓰지 않는다.
-- 시험: `npm run test:tracking`(128개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 39가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
+- 시험: `npm run test:tracking`(130개), 자동 올리기 `python -X utf8 scripts/test_tracking_auto.py`(18개, 가짜 R2)·`scripts/test_tracking_auto_real.py`(진짜 자료 사본, 3분), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 39가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지

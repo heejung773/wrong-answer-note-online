@@ -12,6 +12,7 @@
     "lint": "oxlint app",
     "format": "oxfmt",
     "tracking:index": "node scripts/tracking_index.mjs",
+    "tracking:auto": "python -X utf8 scripts/tracking_auto.py",
     "test:tracking": "node --test \"tests/tracking/*.test.ts\""
   },
   "dependencies": {

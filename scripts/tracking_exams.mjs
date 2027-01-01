@@ -6,11 +6,13 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { examName } from '../lib/tracking/exams.ts';
 
 const UNIFIED = process.env.META_UNIFIED ?? 'D:/메타통일/통합본';
 const PAIRS = process.env.META_PAIRS ?? 'D:/메타통일/작업';
 const UNSELECTED = process.env.META_UNSELECTED ?? 'D:/교재변형/선정안된문항메타';
 const TWIN = process.env.TWIN_SITE ?? 'D:/변형문제/site';
+const TWIN_EXAMS = process.env.TWIN_EXAMS ?? 'D:/변형문제/data/내신/시험목록.json';
 const EXAM_MONTH = { 수능: '11' };
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -80,7 +82,10 @@ function sameProblems(books, indexes, keyOf) {
   return { same: (key) => { const k = find(key); return k === key ? '' : k; }, links: links.length, skipped };
 }
 
-/** indexes = 과목 파일 이름 → 약점추적 색인(시너지·내신·모의고사가 함께 든 것) */
+/**
+ * indexes = 과목 파일 이름 → 색인(시너지·내신·모의고사가 함께 든 것, tracking_meta.mjs)
+ * 돌려주는 left = 색인에 못 넣은 내신 시험과 까닭(빠진 줄 모르고 지나가지 않게)
+ */
 export function buildExams(books, indexes) {
   const twin = new Map();
   for (const name of readdirSync(path.join(TWIN, 'find', 's'))) for (const o of readJson(path.join(TWIN, 'find', 's', name)).originals) if (o.source === 'N') twin.set(o.source_id, o.img);
@@ -89,6 +94,7 @@ export function buildExams(books, indexes) {
   const { same, links, skipped } = sameProblems(books, indexes, keyOf);
 
   const out = { naesin: new Map(), mock: new Map() };
+  const left = [], waiting = new Set(), inside = new Set(); // inside = 통합본에 메타가 있는 시험의 폴더
   const units = new Map(), types = new Map(), texts = { naesin: {}, mock: {} };
   const at = (map, key, value) => { if (!map.has(key)) map.set(key, [map.size, value]); return map.get(key)[0]; };
   let problems = 0;
@@ -104,8 +110,9 @@ export function buildExams(books, indexes) {
       let folder = '', file = '';
       if (kind === 'mock') { folder = `mock/${source.imageBase.split('/').at(-2)}/`; file = image; } else {
         const where = source.imageBase.match(/\/내신\/([^/]+)\/(고\d)[^/]*\/문제\/$/);
+        inside.add(source.imageBase.match(/\/내신\/(.+)\/문제\/$/)?.[1]);
         const img = where && twin.get(`내신:${where[1]}:${where[2]}:${image.replace('.png', '')}`)?.match(/e=([^&]+)&f=(.+\.png)$/);
-        if (!img) throw new Error(`트윈에서 그림 자리를 찾지 못함: ${id}`);
+        if (!img) { waiting.add(exam); continue; } // 메타는 들어왔는데 트윈 찾기 화면에는 아직 없는 새 시험
         if (uploaded.has(img[1])) [folder, file] = [`naesin/twin/${img[1]}/`, img[2]];
         else texts.naesin[`naesin/${exam}/${pad(number, 4)}`] = plain(readJson(path.join(UNIFIED, book.subject, '내신', `${id}.json`)));
       }
@@ -117,12 +124,17 @@ export function buildExams(books, indexes) {
       problems++;
     }
   }
+  for (const exam of waiting) { out.naesin.delete(exam); left.push({ name: exam, why: '트윈 사이트 자료에 아직 없음' }); }
+  for (const { tag, subject, base } of readJson(TWIN_EXAMS)) {
+    if (!inside.has(base.replace(/^data\/내신\//, ''))) left.push({ name: tag, why: /기하/.test(subject) ? '오답추적에 없는 과목(기하)' : '메타통일 통합본에 아직 없음' });
+  }
   const made = [];
   for (const kind of ['naesin', 'mock']) {
     const exams = [...out[kind].values()].sort((a, b) => a.id.localeCompare(b.id, 'ko'));
     for (const e of exams) {
       e.problems.sort((a, b) => a[0] - b[0]);
       if (e.problems.some((p, i) => p[0] !== i + 1) || (kind === 'mock' && e.problems.length !== 30)) throw new Error(`시험 번호가 이어지지 않음: ${e.id}`);
+      if (!examName(`${kind}/${e.id}`)) throw new Error(`시험 이름 모양을 모름(화면에 안 나옴): ${e.id}`);
       if (`${kind}/${e.id}/확통`.length > 60) throw new Error(`시험 이름이 너무 깁니다: ${e.id}`);
     }
     made.push({
@@ -135,5 +147,6 @@ export function buildExams(books, indexes) {
   }
   const linked = made.flatMap((m) => m.index.exams).flatMap((e) => e.problems).filter((p) => p[7]).length;
   console.log(`시험 문항 ${problems}개 · 같은 문제 짝 ${links}개(글만 닮아 뺀 것 ${skipped}개) → 시험 문항 ${linked}개가 이어짐 · 그림 대신 글 ${Object.keys(texts.naesin).length}문항`);
-  return made;
+  for (const { name, why } of left) console.log(`  알림: 색인에 없는 내신 시험 ${name} — ${why}`);
+  return { made, left };
 }
