@@ -16,7 +16,7 @@ export function Card({ title, right, id, children }: { title: ReactNode; right?:
   return (
     <section className="card" id={id}>
       <header><h2>{title}</h2>{right && <span className="right">{right}</span>}</header>
-      <div className="body">{children}</div>
+      {children && <div className="body">{children}</div>}
     </section>
   );
 }
@@ -38,7 +38,6 @@ export function Pick({ label, name = label, value, options, onChange, empty = 'ê
 export const Checks = ({ label, items, onToggle }: { label: string; items: { value: string; label: string; on: boolean }[]; onToggle: (value: string) => void }) => (
   <fieldset className="checks" aria-label={label}><span>{label}</span>{items.map((x) => <label className="check" key={x.value}><input type="checkbox" checked={x.on} onChange={() => onToggle(x.value)} /> {x.label}</label>)}</fieldset>
 );
-export const Tile = ({ n, children }: { n: number; children: ReactNode }) => <div className="tile"><b>{n}</b><span>{children}</span></div>;
 
 function draw(tex: string) {
   const html = renderToString(tex, { throwOnError: false, strict: false, macros: { ...MACROS } });
@@ -88,8 +87,8 @@ export function StepChart({ points, line, lineName, whole = false }: { points: P
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={points.map((p) => p.tip).join(' / ')}>
       {ticks.map((v) => <Fragment key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke="#293548" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v}</text></Fragment>)}
       {line && <><path d={`M${L} ${y(line)}H${W - R}`} stroke="#92a6be" strokeDasharray="4 4" /><text x={W - R} y={y(line) - 5} textAnchor="end">{lineName}</text></>}
-      <path d={path} fill="none" stroke="#52d5d4" strokeWidth="2" strokeLinejoin="round" />
-      {points.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.value)} r="4" fill="#52d5d4" stroke="#172538" strokeWidth="2" />)}
+      <path className="line" d={path} fill="none" strokeWidth="2" strokeLinejoin="round" />
+      {points.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.value)} r="4" stroke="#172538" strokeWidth="2" />)}
       <text x={L} y={H - 6}>{shortDate(points[0].date)}</text><text x={W - R} y={H - 6} textAnchor="end">{shortDate(points.at(-1)!.date)}</text>
       {points.map((p, i) => <rect key={i} x={cut(i)} y="0" width={Math.max(1, cut(i + 1) - cut(i))} height={H} fill="transparent" data-tip={p.tip} />)}
     </svg>

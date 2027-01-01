@@ -73,10 +73,19 @@
   .s-resolved { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
   .s-fine, .s-unknown { background: #1a2534; border-color: var(--soft); color: #aebbcf; }
 
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .tile { background: #111c2c; border: 1px solid var(--soft); border-radius: 10px; padding: 10px 14px; }
-  .tile b { display: block; font-size: 26px; line-height: 1.25; font-weight: 800; }
-  .tile span { color: var(--ink3); font-size: 13.5px; }
+  /* 오답분석: 얇은 요약 줄 → 과목 탭 → 고른 과목. --subject 는 그 과목의 색(subject-color.ts) */
+  .stats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 18px; color: var(--ink2); font-size: 14.5px; }
+  .stats li { white-space: nowrap; } .stats b { color: var(--ink); font-size: 18px; font-weight: 800; margin-left: 3px; }
+  .total { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; padding: 7px 16px; margin-bottom: 10px; } .total h2 { font-size: 16px; font-weight: 750; } .total > .muted { margin-left: auto; order: 1; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .tabs button { border: 1px solid var(--line); border-top: 4px solid var(--subject); border-radius: 10px; background: #111c2c; color: var(--ink2); min-height: 44px; padding: 4px 16px 6px; font-size: 13.5px; white-space: nowrap; }
+  .tabs b { font-size: 15.5px; font-weight: 750; margin-right: 5px; }
+  .tabs button:hover { color: var(--ink); background: #1a2a3f; }
+  .tabs button[aria-selected=true] { border-color: var(--subject); background: var(--subject); color: #08111f; font-weight: 700; }
+  .subject > .card { margin-bottom: 10px; } .subject > .card > .body { padding: 10px 16px; } .subject > .card > header { padding: 6px 16px; box-shadow: inset 4px 0 0 var(--subject); }
+  .subject > .card:first-child { border-color: var(--subject); } .subject > .card:first-child > header { background: color-mix(in srgb, var(--subject) 24%, var(--card)); border-color: var(--subject); }
+  .subject > .card > header:last-child { border-bottom: 0; }
+  .subject > .card:first-child > .body > .row { gap: 2px 20px; }
 
   .type-box { border: 1px solid var(--soft); border-radius: 10px; background: #111c2c; }
   .type-box + .type-box { margin-top: 10px; }
@@ -117,6 +126,7 @@
   .fold > summary { cursor: pointer; color: var(--ink2); font-weight: 700; padding: 6px 0; }
 
   .chart { width: 100%; height: auto; display: block; }
+  .chart .line { stroke: var(--subject, var(--teal)); } .chart circle { fill: var(--subject, var(--teal)); } .bar rect { fill: var(--subject, var(--teal)); }
   .chart text { fill: var(--ink3); font-size: 12px; }
   & .tip { position: fixed; z-index: 20; background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13.5px; pointer-events: none; max-width: 260px; }
 
@@ -174,7 +184,7 @@
   & .count { font-weight: 400; opacity: .8; }
   & .check { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 4px; cursor: pointer; color: var(--ink2); }
   & .check input { width: 18px; height: 18px; accent-color: #14a394; }
-  & .issued { margin-top: 16px; }
+  & .issued { margin-top: 10px; }
   & .wait { min-height: 160px; }
   & .exam { display: grid; grid-template-columns: 190px 1fr; gap: 8px; padding: 5px 0; align-items: start; } & .exam > span { color: var(--ink2); font-size: 14px; padding-top: 7px; } & .exam > .row { gap: 6px; } & .exam small { color: var(--ink3); }
   & .problem { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 12px 14px; max-height: 50vh; overflow: auto; } & .problem p + p { margin-top: 8px; }
@@ -192,7 +202,9 @@
   .tracking {
     .card > header .right { margin-left: 0; flex-basis: 100%; }
     .rx-two { grid-template-columns: minmax(0, 1fr); } ol.guide:has(details.rx) { padding-left: 18px; }
-    .tiles { grid-template-columns: 1fr 1fr; }
+    .total > .muted { order: 0; } .total > .stats { order: 1; flex-basis: 100%; } .stats { column-gap: 14px; }
+    /* 좁으면 이름 아래에 약함 수: 다섯 과목이 두 줄에 들어간다 */
+    .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
     .pick-type li { flex-wrap: wrap; } .pick-type li > .what { flex-basis: calc(100% - 80px); } .pick-type li > .row { margin-left: auto; }
     .day { grid-template-columns: 1fr; gap: 2px; } .exam { grid-template-columns: 1fr; gap: 2px; }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
