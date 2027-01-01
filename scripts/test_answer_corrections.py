@@ -284,6 +284,11 @@ class AnswerCorrectionTest(unittest.TestCase):
             found = [line for line in lines(make(numbers, {n: "1" for n in numbers}, book)) if line.startswith("※")]
             self.assertEqual(found, [f"※ 교재 {number}번: 문제 오류로 고쳤습니다. ({text})" for number, text in items.items()])
 
+    def test_note_characters_are_printable(self):
+        """안내 글꼴(HYSMyeongJo)에 없는 글자는 빈칸으로 찍힌다(a₀=1 → a =1). ₀·⁰ 같은 글자는 말로 풀어 쓴다."""
+        for path in (self.original, self.original_errors, self.original_fixed):
+            path.read_text(encoding="utf-8").encode("cp949")
+
     def test_missing_or_broken_problem_corrections(self):
         book, answers = "synergy-common-math-1", {248: "1", 497: "③", 1409: "3"}
         generate.PROBLEM_CORRECTIONS_PATH = path = Path(self.folder.name) / "fixed.json"
@@ -293,10 +298,22 @@ class AnswerCorrectionTest(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
             self.assertEqual(contents(make([248, 497, 1409], answers, book)), contents(plain), text)
 
+    def test_0102_answer_notes(self):
+        """정답표에서 '해설참조'였던 세 문항(2027-01-02)이 바른 답과 정정 안내로 찍힌다. 선생님 결정 전인 문항은 어느 목록에도 없다."""
+        for book, items in (("synergy-common-math-1", {1418: ("-1", "1"), 1870: ("10", "15")}), ("synergy-common-math-2", {650: ("√34", "√82")})):
+            table = {int(k): v for k, v in json.loads(generate.VERIFIED_ANSWER_FILES[book][0].read_text(encoding="utf-8")).items()}
+            found = lines(make(list(items), table, book))
+            self.assertEqual([line for line in found if line.startswith("※")],
+                             [f"※ 교재 {n}번: 교재 정답 오류로 고쳤습니다. (교재 {old} → 바른 답 {new})" for n, (old, new) in items.items()])
+            self.assertEqual([table[n] for n in items], [new for _, new in items.values()])
+        for book, number in (("synergy-common-math-2", 1016), ("synergy-algebra", 1567), ("synergy-probability-statistics", 291)):
+            for load in (generate.load_answer_corrections, generate.load_problem_corrections, generate.load_problem_errors):
+                self.assertNotIn(number, load(book))
+
     def test_common_math_1_copies_agree(self):
         """공수1 자세한 사본의 세 곳(answers, answers_padded, problems)도 바로잡은 문항이 같은 값."""
         full = json.loads((ROOT / "data" / "synergy_common_math_1_answers.json").read_text(encoding="utf-8"))
-        for number, new in (("248", "1"), ("1341", "5"), ("1550", "432")):
+        for number, new in (("248", "1"), ("1341", "5"), ("1418", "1"), ("1550", "432"), ("1870", "15")):
             padded = number.zfill(4)
             problem = [item["answer"] for item in full["problems"] if item["num_str"] == padded]
             self.assertEqual([full["answers"][number], full["answers_padded"][padded], *problem], [new] * 3)
