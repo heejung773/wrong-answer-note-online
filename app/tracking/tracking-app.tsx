@@ -172,7 +172,9 @@ function useScreen(books: Books) {
     setBusy(true);
     try {
       let fresh = await writeStore(op, want.studentId);
-      const settled = settle(want, fresh);
+      // 시작 전에 있던 학생이면 새로 만들지 않고 그 학생이 나온다(server/db.ts). 보낸 id 대신 그 학생을 고른다
+      const added = op.op === 'student-add' && !fresh.students.some((s) => s.id === op.id) ? fresh.students.find((s) => s.key === nameKey(op.name) && nameKey(s.tag ?? '') === nameKey(op.tag))?.id : undefined;
+      const settled = settle({ ...want, ...(added ? { studentId: added } : {}) }, fresh);
       if (settled.studentId !== want.studentId) fresh = await readStore(settled.studentId);
       await need(sourcesOf(fresh));
       if (mine === turn.current) show({ view: settled, store: fresh });

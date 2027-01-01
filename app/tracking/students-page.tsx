@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { displayName, fullName, nameKey, nameProblem, promote, studentsIn, type Student } from '@/lib/tracking/records';
+import { displayName, fullName, nameKey, nameProblem, studentsIn, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { light } from './client';
 import { Card, Split } from './parts';
@@ -14,25 +14,17 @@ export function StudentsPage() {
 
   const setGrade = (s: Student, grade: Grade) => guard(async () => {
     const n = records(s, view.year);
-    if (n && !await ask('학년 고치기', `${fullName(s)} 학생의 ${view.year} 학년을 ${grade}로 고칩니다. ${view.year} 기록 ${n}번도 함께 ${grade} 기록이 됩니다. 해가 바뀌어 올라가는 것이면 '${view.year + 1}로 올리기'를 써 주세요.`, '고치기')) return;
+    if (n && !await ask('학년 고치기', `${fullName(s)} 학생의 ${view.year} 학년을 ${grade}로 고칩니다. ${view.year} 기록 ${n}번도 함께 ${grade} 기록이 됩니다.`, '고치기')) return;
     await write({ op: 'grade', id: s.id, schoolYear: view.year, grade });
     say(`${fullName(s)} 학생을 ${view.year} ${grade}로 고쳤습니다.`);
   });
   const drop = (s: Student) => guard(async () => {
     if (await ask('학생 빼기', `기록이 없는 ${fullName(s)} 학생을 목록에서 뺍니다.`, '빼기', true)) await write({ op: 'student-remove', id: s.id });
   });
-  const up = () => guard(async () => {
-    const { moved, graduated } = promote(all, view.year);
-    if (!moved.length) { say('올릴 학생이 없습니다. 이미 올렸거나 모두 고3입니다.'); return; }
-    if (!await ask(`${view.year + 1}로 올리기`, `${moved.length}명을 한 학년씩 올립니다${graduated.length ? `(고3 ${graduated.length}명은 졸업이라 그대로)` : ''}. 지난 기록은 그대로 남습니다.`, '올리기')) return;
-    await write({ op: 'promote', schoolYear: view.year }, { year: view.year + 1 });
-    say(`${moved.length}명을 올렸습니다.`);
-  });
 
   return <Split side={<>
     <Chooser students={false} />
     <AddStudent key={`${view.year}${view.grade}`} />
-    {store.students.some((s) => s.grades[view.year]) && <button type="button" className="btn plain" onClick={up}>모두 {view.year + 1}로 올리기</button>}
   </>}>
     <Card title={`${view.year} ${view.grade} 학생`} right={`${list.length}명`}>
       {list.length ? <table className="stack"><thead><tr><th>이름</th><th className="n">기록</th><th>학년</th><th aria-label="고치기와 빼기" /></tr></thead><tbody>{list.map((s) => <tr key={s.id}>

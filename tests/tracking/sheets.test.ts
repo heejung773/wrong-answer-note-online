@@ -90,10 +90,10 @@ after(() => fake.close());
 
 const at = (p: string, body?: unknown, token: string | null = LOCAL_TOKEN) => new Request(`http://site/api/tracking/${p}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
 async function send(op: object, student: string) { const res = await records.POST(at(`records?student=${student}`, op)); return { status: res.status, ...(await res.json()) as { view: StoreView; error: string } }; }
-const add = async (name: string) => { const student = crypto.randomUUID(); await send({ op: 'student-add', id: student, name, tag: '', schoolYear: 2026, grade: '고2' }, student); return student; };
+const add = async (name: string) => { const student = crypto.randomUUID(); await send({ op: 'student-add', id: student, name, tag: '', schoolYear: 2027, grade: '고2' }, student); return student; };
 const open = async (id: string, token: string | null = LOCAL_TOKEN) => { const res = await sheet.GET(at(`sheet/${id}`, undefined, token)); return { status: res.status, body: (await res.json()) as SheetOut & { error?: string } }; };
-const make = (student: string, list: string[], id = newSheetId()) => send({ op: 'sheet-add', id, studentId: student, schoolYear: 2026, grade: '고2', subject: '대수', date: '2026-12-31', twins: list }, student);
-const enter = (student: string, sheetId: string, more: object = {}) => send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-31', textbook: sheetBook(sheetId), solved: [1, 2, 3], wrong: [2], skipped: [], method: 'typed', ...more } }, student);
+const make = (student: string, list: string[], id = newSheetId()) => send({ op: 'sheet-add', id, studentId: student, schoolYear: 2027, grade: '고2', subject: '대수', date: '2027-12-31', twins: list }, student);
+const enter = (student: string, sheetId: string, more: object = {}) => send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2027, grade: '고2', date: '2027-12-31', textbook: sheetBook(sheetId), solved: [1, 2, 3], wrong: [2], skipped: [], method: 'typed', ...more } }, student);
 const algebra = () => ({ pool: openPool(JSON.parse(readFileSync(file('practice-algebra'), 'utf8'))) as Pool, catalog: openSubject(JSON.parse(readFileSync(file('algebra'), 'utf8')), 'synergy-algebra') as Catalog });
 const TYPE = '대-수합-08';
 /** 원본 하나, 변형 하나, 교과서 하나 */
@@ -104,7 +104,7 @@ test('문제지 저장 → 트윈이 받는 모양 → 지우기. 로그인하�
   assert.equal((await make(student, list, id)).status, 200);
   const { status, body } = await open(id);
   assert.equal(status, 200);
-  assert.deepEqual({ ...body, items: body.items.map((i) => i.twin) }, { id, title: '대수 유사문제 1회', student: '가상 하나', grade: '고2', subject: '대수', date: '2026-12-31', items: list });
+  assert.deepEqual({ ...body, items: body.items.map((i) => i.twin) }, { id, title: '대수 유사문제 1회', student: '가상 하나', grade: '고2', subject: '대수', date: '2027-12-31', items: list });
   assert.deepEqual(body.items.map((i) => [i.no, i.type, i.subject, i.key === null, i.parent === i.twin]), [[1, TYPE, '대수', false, true], [2, TYPE, '대수', true, false], [3, TYPE, '대수', true, true]]);
   assert.equal((await open(id, null)).status, 401);
   assert.equal((await index.GET(at('index/practice-algebra', undefined, null))).status, 401);
@@ -133,7 +133,7 @@ test('같은 문제지 두 번: 같은 날 똑같으면 막고, 다른 날이면
   assert.equal((await enter(student, id)).status, 200);
   const again = await enter(student, id);
   assert.equal(again.status, 409); assert.match(again.error, /똑같은 기록/);
-  const later = await enter(student, id, { date: '2027-01-05', wrong: [] });
+  const later = await enter(student, id, { date: '2028-01-05', wrong: [] });
   assert.equal(later.view.sessions.length, 2);
   const events = eventsOf(later.view.sessions, keysOf(later.view.sheets!));
   assert.deepEqual(events.map((e) => e.result), ['right', 'wrong', 'right', 'right', 'right', 'right']);
@@ -156,7 +156,7 @@ test('문제지 번호 밖 숫자, 지운 문제지, 다른 학생의 문제지�
 test('원래 문항으로 바꿔 판정: 원본은 시너지 기록과 이어지고, 변형·교과서도 유형과 난이도로 센다. 옛 기록은 그대로', { skip }, async () => {
   const { pool: p, catalog } = algebra(), student = await add('가상 하나'), list = three(p), id = newSheetId(), first = p.byId.get(list[0])!, n = Number(first.key!.slice(-4));
   await make(student, list, id);
-  await send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2026, grade: '고2', date: '2026-12-01', textbook: 'synergy-algebra', solved: [n], wrong: [n], skipped: [], method: 'typed' } }, student);
+  await send({ op: 'record-add', id: crypto.randomUUID(), input: { studentId: student, schoolYear: 2027, grade: '고2', date: '2027-12-01', textbook: 'synergy-algebra', solved: [n], wrong: [n], skipped: [], method: 'typed' } }, student);
   const { view } = await enter(student, id), keys = keysOf(view.sheets!), events = eventsOf(view.sessions, keys), full = withSheets(catalog, view.sheets!);
   const type = judge(full, events).types.find((t) => t.code === TYPE)!;
   assert.deepEqual([type.attempts, type.wrong, type.right], [4, 2, 2]);

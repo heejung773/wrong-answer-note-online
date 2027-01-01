@@ -4,11 +4,13 @@
  *
  * - 한 묶음(버튼 한 번)·학생·교재 = 기록 한 줄. id 가 묶음에서 정해져 몇 번을 열어도, 두 창에서 함께 열어도 한 줄이다.
  * - 이은 묶음은 셀 것이 없어도 빈 기록을 남긴다. 지운 기록도 빈 기록으로 남아(db.ts) 다시 살아나지 않고, 고친 기록은 덮어쓰지 않는다.
+ * - 시작 날(FIRST_DATE)부터 만든 오답노트만 읽는다. 처음 보는 이름은 오답노트에 적은 학년의 새 학생이 되고,
+ *   시작 전에만 있던 학생과 이름이 같으면 둘로 만들지 않고 그 학생에게 그 학년을 붙인다.
  * - wrong_answer_records 는 읽기만 한다. source = test 는 출제한 번호라 읽지 않는다.
  */
 import { isHanded, handedTo } from '../handoff.ts';
-import { autoRange, displayName, fromNote, fullName, nameKey, schoolYearOf, type Session, type Student } from '../records.ts';
-import { GRADES, type Grade } from '../settings.ts';
+import { autoRange, displayName, fromNote, fullName, isPast, nameKey, schoolYearOf, type Session, type Student } from '../records.ts';
+import { FIRST_DATE, GRADES, type Grade } from '../settings.ts';
 import { ApiError } from './api.ts';
 import { call, DbError, noteHash, readAll, readEvery, readStudents, removedKey, sha, type Ctx } from './db.ts';
 
@@ -17,13 +19,11 @@ type Batch = { ids: { auto: string; chosen: string }; batchId: string; studentKe
 type KnownOf = (textbook: string) => Promise<ReadonlySet<number> | undefined>;
 
 /** 까닭: 학년이 적혀 있지 않음 / 같은 이름이 둘 / 뺀 학생 */
-export type Unlinked = { key: string; name: string; why: 'grade' | 'same' | 'removed'; notes: number; numbers: number; from: string; to: string; needGrade: boolean; studentId?: string };
+export type Unlinked = { key: string; name: string; why: 'grade' | 'same' | 'removed'; notes: number; numbers: number; from: string; to: string; needGrade: boolean; studentId?: string; /** 화면 목록에는 없는, 시작 전에만 있던 같은 이름의 학생 */ past?: { id: string; name: string }[] };
 export type LinkResult = { /** 새로 이은 기록 수 */ linked: number; /** 학생을 정하지 못한 것 */ left: Unlinked[]; /** 오답추적에 없는 교재의 오답노트 수 */ otherBooks: number };
 /** student = 학생 id, 'new' 새 학생, 'skip' 잇지 않기 */
 export type LinkChoice = { key: string; student: string; grade?: Grade };
 
-/** 오답추적은 2026학년도부터 적는다(표의 school_year 와 같음) */
-const FROM = '2026-03-01';
 /** '잇지 않기'로 한 묶음이 매달리는 보이지 않는 학생 */
 const NOBODY = '잇지 않은 오답노트';
 
@@ -52,7 +52,7 @@ function batchesOf(rows: NoteRow[]): Batch[] {
 }
 
 const readNotes = (ctx: Ctx, more: Record<string, string> = {}) => readAll<NoteRow>(ctx, 'wrong_answer_records', {
-  select: 'batch_id,student_name,student_key,grade,textbook,problem_number,recorded_on,created_at', source: 'eq.fix', recorded_on: `gte.${FROM}`, order: 'recorded_on,created_at,id', ...more,
+  select: 'batch_id,student_name,student_key,grade,textbook,problem_number,recorded_on,created_at', source: 'eq.fix', recorded_on: `gte.${FIRST_DATE}`, order: 'recorded_on,created_at,id', ...more,
 });
 
 const quiet = (error: unknown) => { if (!(error instanceof DbError) || error.code !== '23505') throw error; }; // 다른 창이 먼저 넣음
@@ -95,13 +95,19 @@ export async function linkNotes(ctx: Ctx, knownOf: KnownOf, choice?: LinkChoice)
     const picked = active(chosenFor.get(b.studentKey));
     if (picked) return { student: picked };
     const name = dropCount(displayName(b.name)), key = nameKey(name);
-    const same = students.filter((s) => s.key === key || nameKey(fullName(s)) === key);
+    const everyone = students.filter((s) => s.key === key || nameKey(fullName(s)) === key), now = everyone.filter((s) => !isPast(s)), same = now.length ? now : everyone;
     if (same.length > 1) return { why: 'same' };
     // 이름을 고친 학생은 전에 이은 기록으로 찾는다
     const student = same[0] ?? active(linkedTo.get(b.studentKey));
     if (student) return { student };
-    return people.removed.some((s) => s.key === key) ? { why: 'removed' } : { make: name };
+    return people.removed.some((s) => s.key === key && !isPast(s)) ? { why: 'removed' } : { make: name };
   }
+
+  /** 고르는 창에 보탤, 화면 목록에 없는 같은 이름의 학생 */
+  const pastOf = (name: string) => {
+    const key = nameKey(dropCount(displayName(name))), past = students.filter((s) => isPast(s) && (s.key === key || nameKey(fullName(s)) === key));
+    return past.length ? { past: past.map((s) => ({ id: s.id, name: fullName(s) })) } : {};
+  };
 
   let linked = 0;
   const left = new Map<string, Unlinked>(), sessions = new Map<string, Session[]>();
@@ -123,7 +129,7 @@ export async function linkNotes(ctx: Ctx, knownOf: KnownOf, choice?: LinkChoice)
       const at = early ? year + 1 : year, grade = s?.grades[at] ?? wanted;
       const why = 'why' in found ? found.why : grade ? undefined : 'grade';
       if (why) {
-        const now = left.get(studentKey) ?? { key: studentKey, name: dropCount(displayName(b.name)), why, notes: 0, numbers: 0, from: b.date, to: b.date, needGrade: false, ...(s ? { studentId: s.id } : {}) };
+        const now = left.get(studentKey) ?? { key: studentKey, name: dropCount(displayName(b.name)), why, notes: 0, numbers: 0, from: b.date, to: b.date, needGrade: false, ...(s ? { studentId: s.id } : {}), ...pastOf(b.name) };
         left.set(studentKey, { ...now, notes: now.notes + 1, numbers: now.numbers + b.numbers.length, to: b.date, needGrade: now.needGrade || !wanted });
         continue;
       }
@@ -171,7 +177,7 @@ export async function readIssued(ctx: Ctx, studentId: string, textbook: string):
   const mine = new Set((await readAll<{ id: string }>(ctx, 'tracking_records', { select: 'id', student_id: `eq.${studentId}`, textbook: `eq.${textbook}`, order: 'id' })).map((r) => r.id).filter(fromNote));
   if (!mine.size) return { dates: {} };
   const rows = await readAll<Pick<NoteRow, 'batch_id' | 'student_key' | 'recorded_on'> & { problem_key: string }>(ctx, 'wrong_answer_records', {
-    select: 'batch_id,student_key,problem_key,recorded_on', source: 'eq.fix', textbook: `eq.${textbook}`, recorded_on: `gte.${FROM}`, order: 'recorded_on,id',
+    select: 'batch_id,student_key,problem_key,recorded_on', source: 'eq.fix', textbook: `eq.${textbook}`, recorded_on: `gte.${FIRST_DATE}`, order: 'recorded_on,id',
   });
   const ofMine = rows.filter((r) => { const { auto, chosen } = noteIds(r.batch_id, r.student_key, textbook); return mine.has(auto) || mine.has(chosen); });
   return { dates: Object.fromEntries(ofMine.map((r) => [r.problem_key, r.recorded_on])) }; // 날짜 차례라 마지막 것이 남는다

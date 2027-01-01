@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
 import { examBase, isExam, KIND_NAME, kindOf, type Kind } from '@/lib/tracking/exams';
 import { formatNumbers, parseNumbers } from '@/lib/tracking/numbers';
+import { FIRST_DATE, FIRST_SCHOOL_YEAR } from '@/lib/tracking/settings';
 import { autoRange, checkEntry, fromNote, fullName, isDate, missedIn, sameDayOverlap, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
 import { sheetBook } from '@/lib/tracking/sheets';
 import { bookOf, examOf, moreIn, usedExam } from './client';
@@ -45,7 +46,7 @@ export function RecordPage() {
       : kind === 'sheet' ? <Pick label="문제지" value={view.textbook} options={mine.map((s) => ({ value: sheetBook(s.id), label: `${s.title} · ${shortDate(s.date)}` }))} onChange={setBook} />
       : <Pick label="과목" value={view.textbook} options={(kind === 'synergy' ? BOOKS : more).map((b) => ({ value: b.textbook, label: b.subject }))} onChange={setBook} />)}
   </>}>
-    {student && (book || exam ? <EntryCards /> : <PastSessions />)}
+    {!student ? <p className="muted">{view.year} {view.grade} 학생이 없습니다. 오답노트를 만들면 저절로 등록됩니다.</p> : book || exam ? <EntryCards /> : <PastSessions />}
   </Split>;
 }
 
@@ -68,7 +69,7 @@ function EntryCards() {
     }
     return out;
   }, [all, exam, view.textbook, entry.date, editing, known]);
-  const check = checkEntry(text, known, { whole: !!exam, ...(sheet ? { where: '이 문제지' } : {}), keep: entry.keep, right: entry.right, missed: doubt }), dateBad = !isDate(entry.date), notes = [...check.notices];
+  const check = checkEntry(text, known, { whole: !!exam, ...(sheet ? { where: '이 문제지' } : {}), keep: entry.keep, right: entry.right, missed: doubt }), early = isDate(entry.date) && entry.date < FIRST_DATE, dateBad = early || !isDate(entry.date), notes = [...check.notices];
   if (!editing && check.held.length) notes.push(`전에 틀린 ${formatNumbers(check.held)}번은 안 푼 것으로 두었습니다. 이번에 맞혔으면 번호 칸을 눌러 주세요.`);
   if (!dateBad && schoolYearOf(entry.date) !== view.year) notes.push(`날짜는 ${entry.date.slice(0, 4)}년인데 ${view.year} ${view.grade} 기록으로 저장됩니다.`);
   if (!dateBad && entry.date > today()) notes.push('아직 오지 않은 날짜입니다.');
@@ -125,10 +126,10 @@ function EntryCards() {
     <Card id="entry" title={`${fullName(student!)} · ${subject} ${editing ? '기록 고치기' : '번호 넣기'}`} right={exam
       ? `${known.size}문항 · ${exam.subjects.map((s) => `${subjectOf(s.textbook)} ${s.count}`).join(', ')}`
       : `${book!.name} · 1-${known.size}번`}>
-      <div className="entry"><label className="field"><span>푼 날짜</span><input type="date" id="date" value={entry.date} onChange={(e) => change({ date: e.target.value })} /></label>
+      <div className="entry"><label className="field"><span>푼 날짜</span><input type="date" id="date" min={FIRST_DATE} value={entry.date} onChange={(e) => change({ date: e.target.value })} /></label>
         <label className="field"><span>╱ 틀린 번호</span><input type="text" name="wrong" value={text.wrong} placeholder="예) 3, 7, 12-15" autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === 'wrong')} onChange={(e) => type(e.target.value)} /></label></div>
-      <div aria-live="polite">{active && <>
-        {dateBad && <div className="msg bad">푼 날짜를 넣어 주세요.</div>}
+      <div aria-live="polite">{early && <div className="msg bad">{FIRST_SCHOOL_YEAR}년 1월 1일부터 푼 것만 넣을 수 있습니다.</div>}{active && <>
+        {dateBad && !early && <div className="msg bad">푼 날짜를 넣어 주세요.</div>}
         {check.errors.map((e) => <div className="msg bad" key={e.message}>{e.message}</div>)}
         {notes.map((n) => <div className="msg note" key={n}>{n}</div>)}
       </>}</div>

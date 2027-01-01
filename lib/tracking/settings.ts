@@ -69,7 +69,11 @@ export const RANGE_GAP = 40;
 /** 학년 구분. */
 export const GRADES = ['고1', '고2', '고3'] as const;
 export type Grade = (typeof GRADES)[number];
-/** 기록을 시작하는 학년도(2026-12-26 선생님: 내년부터 새로 시작). */
+/**
+ * 기록을 시작하는 학년도(선생님 2026-12-26 "내년부터 새로 시작", 2027-01-01 "2027년 데이터부터 시작하자").
+ * 그 전 학생·기록은 표에 그대로 두고 읽을 때만 뺀다(server/db.ts readView, server/link.ts).
+ */
 export const FIRST_SCHOOL_YEAR = 2027;
+export const FIRST_DATE = `${FIRST_SCHOOL_YEAR}-01-01`;
 /** 새 학년도로 보기 시작하는 달. 모든 학년 1월부터(선생님 확정 12-26). */
 export const SCHOOL_YEAR_START_MONTH = 1;

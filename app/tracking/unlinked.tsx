@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { fullName, nameKey } from '@/lib/tracking/records';
 import type { Unlinked as Left } from '@/lib/tracking/server/link';
-import { GRADES, type Grade } from '@/lib/tracking/settings';
+import { FIRST_SCHOOL_YEAR, GRADES, type Grade } from '@/lib/tracking/settings';
 import { Pick, shortDate } from './parts';
 import { useTracking } from './tracking-app';
 
@@ -25,7 +25,7 @@ function Choose() {
 
 function One({ left: x }: { left: Left }) {
   const { store, linkNotes, say } = useTracking();
-  const [student, setStudent] = useState(x.studentId ?? ''), [grade, setGrade] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
+  const [student, setStudent] = useState(x.studentId ?? (x.why === 'grade' ? 'new' : '')), [grade, setGrade] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
   const same = (name: string) => nameKey(name) === nameKey(x.name);
   const people = store.students.toSorted((a, b) => Number(same(b.name)) - Number(same(a.name)) || a.name.localeCompare(b.name, 'ko'));
   const needGrade = x.needGrade && student !== 'skip';
@@ -39,8 +39,8 @@ function One({ left: x }: { left: Left }) {
   return <section className="left-one"><p><b>{x.name}</b> <span className="muted">{x.from === x.to ? shortDate(x.from) : `${shortDate(x.from)} - ${shortDate(x.to)}`} · {x.notes}건 {x.numbers}문항 · {WHY[x.why]}</span></p>
     <div className="pair">
       <Pick label="학생" name={`${x.name} 이을 학생`} value={student} onChange={setStudent} options={[
-        ...people.map((s) => ({ value: s.id, label: fullName(s) })), ...(x.why === 'same' ? [] : [{ value: 'new', label: '새 학생으로 넣기' }]), { value: 'skip', label: '잇지 않기' }]} />
-      {needGrade && <Pick label="그때 학년" name={`${x.name} 학년`} value={grade} onChange={setGrade} options={GRADES.map((g) => ({ value: g, label: g }))} />}
+        ...people.map((s) => ({ value: s.id, label: fullName(s) })), ...(x.past ?? []).map((s) => ({ value: s.id, label: `${s.name} · ${FIRST_SCHOOL_YEAR - 1}년 학생` })), ...(x.why === 'same' ? [] : [{ value: 'new', label: '새 학생으로 넣기' }]), { value: 'skip', label: '잇지 않기' }]} />
+      {needGrade && <Pick label="학년" name={`${x.name} 학년`} value={grade} onChange={setGrade} options={GRADES.map((g) => ({ value: g, label: g }))} />}
     </div>
     {bad && <div className="msg bad" role="alert">{bad}</div>}
     <button type="button" className="btn small" disabled={busy || !student || (needGrade && !grade)} onClick={() => void save()}>정하기</button>

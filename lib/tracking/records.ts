@@ -301,6 +301,9 @@ export function openAt(store: Store, want: Partial<Period>, today: string): Part
   return { schoolYear: years[0], grade: grade && has(years[0], grade) ? grade : GRADES.find((g) => has(years[0], g))! };
 }
 
+/** 시작 학년도(settings.ts) 전에만 있던 학생. 화면에는 나오지 않고, 같은 이름을 넣으면 이 학생에게 새 학년이 붙는다 */
+export const isPast = (s: Pick<Student, 'grades'>) => !Object.keys(s.grades).some((y) => Number(y) >= FIRST_SCHOOL_YEAR);
+
 /** 화면에 보이는 이름: 김민정, 같은 이름이 있으면 김민정(도농) */
 export const fullName = (s: Pick<Student, 'name' | 'tag'>) => (s.tag ? `${s.name}(${s.tag})` : s.name);
 

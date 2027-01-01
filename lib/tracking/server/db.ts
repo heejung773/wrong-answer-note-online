@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto';
 import { serviceHeaders, type AdminContext } from '../../admin-auth.ts';
 import { applyOp, contentKey, SAME_RECORD, staleMessage, type Count, type Op, type StoreView } from '../ops.ts';
-import { allWrong, displayName, emptyStore, fromNote, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
-import type { Grade } from '../settings.ts';
+import { allWrong, displayName, emptyStore, fromNote, fullName, isPast, nameKey, promote, type InputMethod, type Session, type Store, type Student } from '../records.ts';
+import { FIRST_SCHOOL_YEAR, type Grade } from '../settings.ts';
 import type { Sheet } from '../sheets.ts';
 import { ApiError } from './api.ts';
 
@@ -93,7 +93,9 @@ export async function readStudents(ctx: Ctx): Promise<{ students: Student[]; rem
 const isBlank = (s: Session) => !s.solved.length;
 export const readEvery = async (ctx: Ctx, studentId: string) =>
   (await readAll<RecordRow>(ctx, 'tracking_records', { select: RECORD_COLUMNS, student_id: `eq.${studentId}`, order: 'solved_on,created_at,id' })).map(toSession);
-const readSessions = async (ctx: Ctx, studentId: string) => (await readEvery(ctx, studentId)).filter((s) => !isBlank(s));
+/** 세는 기록: 시작 학년도 전의 것은 표에 그대로 두고 읽지 않은 것으로 친다 */
+const isLive = (s: Session) => s.schoolYear >= FIRST_SCHOOL_YEAR && !isBlank(s);
+const readSessions = async (ctx: Ctx, studentId: string) => (await readEvery(ctx, studentId)).filter(isLive);
 
 /** 기록 수에서 빈 기록을 뺀다 */
 async function readCounts(ctx: Ctx): Promise<Count[]> {
@@ -118,12 +120,14 @@ export async function readSheets(ctx: Ctx, where: Record<string, string>): Promi
   }
 }
 
-/** 학생 모두 + 기록 수 + 고른 학생의 기록과 문제지 */
+/** 학생 모두 + 기록 수 + 고른 학생의 기록과 문제지. 시작 학년도부터만(그 전 학년·기록·문제지는 여기서 빠지고 표에는 그대로 있다) */
 export async function readView(ctx: Ctx, studentId?: string): Promise<StoreView> {
-  const [{ students }, counts, sessions, sheets] = await Promise.all([readStudents(ctx), readCounts(ctx), studentId ? readSessions(ctx, studentId) : [], studentId ? readSheets(ctx, { student_id: `eq.${studentId}` }) : []]);
+  const [people, counts, sessions, sheets] = await Promise.all([readStudents(ctx), readCounts(ctx), studentId ? readSessions(ctx, studentId) : [], studentId ? readSheets(ctx, { student_id: `eq.${studentId}` }) : []]);
+  const since = (year: unknown) => Number(year) >= FIRST_SCHOOL_YEAR;
+  const students = people.students.filter((s) => !isPast(s)).map((s) => ({ ...s, grades: Object.fromEntries(Object.entries(s.grades).filter(([y]) => since(y))) }));
   // 뺀 학생에게 남은 것은 세지 않는다
   const here = students.some((s) => s.id === studentId);
-  return { students, sessions: here ? sessions : [], sheets: here || !sheets ? sheets : [], counts: counts.filter((c) => students.some((s) => s.id === c.studentId)) };
+  return { students, sessions: here ? sessions : [], sheets: here ? sheets && sheets.filter((s) => since(s.schoolYear)) : sheets && [], counts: counts.filter((c) => since(c.schoolYear) && students.some((s) => s.id === c.studentId)) };
 }
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -138,7 +142,16 @@ const contentRow = (s: Session) => ({
 export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => ReadonlySet<number> | undefined): Promise<void> {
   const studentId = op.op === 'record-add' || op.op === 'record-edit' ? op.input.studentId : op.op === 'record-remove' ? op.studentId : op.op === 'promote' ? undefined : op.id;
   const [{ students }, every] = await Promise.all([readStudents(ctx), studentId ? readEvery(ctx, studentId) : []]);
-  const sessions = every.filter((s) => !isBlank(s)), store: Store = { ...emptyStore(), students, sessions };
+  const sessions = every.filter(isLive), store: Store = { ...emptyStore(), students, sessions };
+  if (op.op === 'student-add' || op.op === 'student-rename') {
+    const past = students.find((s) => s.id !== op.id && isPast(s) && s.key === nameKey(op.name) && nameKey(s.tag ?? '') === nameKey(op.tag));
+    // 시작 전에 있던 학생과 이름이 같으면 새로 만들지 않고 그 학생에게 이 학년을 붙인다
+    if (past && op.op === 'student-add') {
+      await call(ctx, 'tracking_grades?on_conflict=student_id,school_year', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: { student_id: past.id, school_year: op.schoolYear, grade: op.grade } });
+      return;
+    }
+    if (past) throw new ApiError(409, `'${fullName(past)}'은 ${FIRST_SCHOOL_YEAR - 1}년 학생에게 있는 이름입니다. 구분할 말을 적어 주세요. 예) 도농`);
+  }
   const checked = applyOp(store, op, knownOf);
   if (!checked.ok) throw new ApiError(409, checked.error);
   /** 읽은 뒤에 다른 창이 먼저 바꿨으면 고쳐지는 줄이 없다 */
@@ -160,15 +173,25 @@ export async function writeOp(ctx: Ctx, op: Op, knownOf: (textbook: string) => R
         }));
         break;
       }
-      case 'student-remove':
+      case 'student-remove': {
+        const me = students.find((s) => s.id === op.id);
+        if (me && Object.keys(me.grades).some((y) => Number(y) < FIRST_SCHOOL_YEAR)) {
+          // 시작 전부터 있던 학생은 붙인 학년만 떼어 다시 감춘다. 옛 학년과 기록은 건드리지 않는다
+          const taken = await call<GradeRow[]>(ctx, `tracking_grades?student_id=eq.${op.id}&school_year=gte.${FIRST_SCHOOL_YEAR}&select=student_id,school_year,grade`, { method: 'DELETE', prefer: 'return=representation' });
+          if ((await readSessions(ctx, op.id)).length) {
+            await call(ctx, 'tracking_grades?on_conflict=student_id,school_year', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: taken });
+            throw new ApiError(409, '기록이 있는 학생은 뺄 수 없습니다.');
+          }
+          break;
+        }
         await call(ctx, `tracking_students?id=eq.${op.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { tag_key: removedKey(op.id), updated_at: new Date().toISOString() } });
         // 읽고 빼는 사이에 다른 창이 기록을 넣었으면 되돌린다
         if ((await readSessions(ctx, op.id)).length) {
-          const me = students.find((s) => s.id === op.id);
           if (me) await call(ctx, `tracking_students?id=eq.${op.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { tag_key: nameKey(me.tag ?? '') } });
           throw new ApiError(409, '기록이 있는 학생은 뺄 수 없습니다.');
         }
         break;
+      }
       case 'grade':
         await call(ctx, 'rpc/tracking_set_grade', { method: 'POST', body: { p_student_id: op.id, p_school_year: op.schoolYear, p_grade: op.grade } });
         break;

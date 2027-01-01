@@ -44,11 +44,11 @@ async function send(op: Op | object, student = '') {
 const id = () => crypto.randomUUID();
 async function add(name: string, tag = '', grade = '고2') {
   const student = id();
-  const res = await send({ op: 'student-add', id: student, name, tag, schoolYear: 2026, grade }, student);
+  const res = await send({ op: 'student-add', id: student, name, tag, schoolYear: 2027, grade }, student);
   return { student, ...res };
 }
 const input = (studentId: string, more: Partial<RecordInput> = {}): RecordInput =>
-  ({ studentId, schoolYear: 2026, grade: '고2', date: '2026-12-26', textbook: 'synergy-algebra', solved: [1, 2, 3, 4, 5], wrong: [2, 3], skipped: [5], method: 'typed', ...more });
+  ({ studentId, schoolYear: 2027, grade: '고2', date: '2027-12-26', textbook: 'synergy-algebra', solved: [1, 2, 3, 4, 5], wrong: [2, 3], skipped: [5], method: 'typed', ...more });
 
 test('로그인하지 않으면 모든 주소가 막히고, 표는 부르지도 않는다', async () => {
   for (const token of [null, 'someone-else']) {
@@ -86,11 +86,11 @@ test('시험 색인은 문제 글과 함께 주지 않고, 시험 문항은 그�
 
 test('학생 → 기록 → 고치기 → 지우기, 맞음은 저장하지 않는다', { skip }, async () => {
   const { student, view: first } = await add('가상 하나');
-  assert.deepEqual([first.students[0].name, first.students[0].key, first.students[0].grades], ['가상 하나', '가상하나', { 2026: '고2' }]);
+  assert.deepEqual([first.students[0].name, first.students[0].key, first.students[0].grades], ['가상 하나', '가상하나', { 2027: '고2' }]);
   const record = id();
   const saved = await send({ op: 'record-add', id: record, input: input(student) }, student);
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.view.counts, [{ studentId: student, schoolYear: 2026, grade: '고2', records: 1 }]);
+  assert.deepEqual(saved.view.counts, [{ studentId: student, schoolYear: 2027, grade: '고2', records: 1 }]);
   const [s] = saved.view.sessions;
   assert.deepEqual([s.solved, s.wrong, s.skipped, s.method, s.rev, 'ticked' in s, 'retry' in s], [[1, 2, 3, 4, 5], [2, 3], [5], 'typed', 1, false, false]);
   const fixed = await send({ op: 'record-edit', id: record, rev: 1, input: input(student, { wrong: [2, 4] }) }, student);
@@ -113,13 +113,13 @@ test('채점 PDF 로 읽은 기록(method pdf, ticked)도 같은 모양으로 �
 
 /** 2027-01-01 전에 저장된 줄: 세모가 따로 있다. content_hash 도 그때 셈 그대로 */
 const oldRow = (student: string, n: number, more: object = {}) => {
-  const r = { solved_on: '2026-12-26', textbook: 'synergy-algebra', solved: [1, 2, 3, 4, 5], wrong: [4], retry: [2, 3], skipped: [5], ...more };
-  return { id: `10000000-0000-4000-8000-00000000000${n}`, student_id: student, rev: 1, school_year: 2026, grade: '고2', ticked: null, method: 'typed', created_at: '2026-12-26T00:00:00+00:00', updated_at: null,
+  const r = { solved_on: '2027-12-26', textbook: 'synergy-algebra', solved: [1, 2, 3, 4, 5], wrong: [4], retry: [2, 3], skipped: [5], ...more };
+  return { id: `10000000-0000-4000-8000-00000000000${n}`, student_id: student, rev: 1, school_year: 2027, grade: '고2', ticked: null, method: 'typed', created_at: '2027-12-26T00:00:00+00:00', updated_at: null,
     content_hash: createHash('sha256').update(JSON.stringify([r.solved_on, r.textbook, r.solved, r.wrong, r.retry, r.skipped])).digest('hex'), ...r };
 };
 
 test('옛 세모 기록: 읽을 때 틀림 하나로 합치고, 표의 줄은 고칠 때까지 그대로 둔다', { skip }, async () => {
-  const { student } = await add('가상A'), old = oldRow(student, 1), untouched = oldRow(student, 2, { solved_on: '2026-12-27', retry: [2, 4] });
+  const { student } = await add('가상A'), old = oldRow(student, 1), untouched = oldRow(student, 2, { solved_on: '2027-12-27', retry: [2, 4] });
   fake.db.data.tracking_records.push(structuredClone(old) as never, structuredClone(untouched) as never);
   const { sessions } = await view(student);
   assert.deepEqual(sessions.map((s) => s.wrong), [[2, 3, 4], [2, 4]], '번호 차례, 겹침 없이');
@@ -155,7 +155,7 @@ test('합치기 전과 판정이 똑같다: 옛 코드(224f18b)가 낸 결과와
       types: j.types.map((t) => [t.code, t.state, t.relapsed, r(t.score), r(t.recovery), t.attempts, t.wrong, t.changes.map((c) => `${c.date} ${c.to}`).join(', ')]),
       units: j.units.map((u) => [u.unit, u.attempts, u.wrong, r(u.expectedWrong), u.weak, u.improving, u.watch, u.resolved, u.heavy]),
       timeline: j.timeline.map((t) => [t.date, t.weak, t.improving, t.resolved]), all: [j.attempts, j.wrong, j.days, r(j.expectedWrong)],
-      redo: redoList(catalog, events).map((x) => x.problem.number), missed: [...missedIn((await view(student)).sessions, 'synergy-algebra', '2027-12-31')].sort((a, b) => a - b),
+      redo: redoList(catalog, events).map((x) => x.problem.number), missed: [...missedIn((await view(student)).sessions, 'synergy-algebra', '2028-12-31')].sort((a, b) => a - b),
     }, expected, `학생 ${i}`);
     states = states.union(new Set(j.types.map((t) => t.state)));
   }
@@ -195,7 +195,7 @@ test('두 창에서 서로 다른 것을 함께 넣어도 모두 남고, 같은 
 test('저장 전 확인은 서버에서도 한다', { skip }, async () => {
   const { student } = await add('가상A');
   const bad: [Partial<RecordInput>, number, RegExp][] = [
-    [{ solved: [1, 9999] }, 409, /이 교재에 없습니다/], [{ wrong: [30] }, 409, /푼 범위 밖/], [{ skipped: [3, 5] }, 409, /안 푼 번호에도 있고 틀린 번호에도/], [{ date: '2026-02-30' }, 409, /날짜/],
+    [{ solved: [1, 9999] }, 409, /이 교재에 없습니다/], [{ wrong: [30] }, 409, /푼 범위 밖/], [{ skipped: [3, 5] }, 409, /안 푼 번호에도 있고 틀린 번호에도/], [{ date: '2027-02-30' }, 409, /날짜/],
     [{ textbook: 'ssen-common-math-1' }, 409, /쓸 수 없습니다/], [{ grade: '고1' }, 409, /학년이 바뀌었습니다/], [{ studentId: id() }, 409, /학생을 찾을 수/],
     [{ solved: ['1'] as unknown as number[] }, 400, /모양/], [{ solved: [1.5] }, 400, /모양/], [{ schoolYear: 1999 }, 400, /모양/], [{ method: 'x' as 'typed' }, 400, /모양/],
   ];
@@ -226,18 +226,18 @@ test('학년 고치기는 그해 기록도, 새 학년도로 올리기는 학년
   const { student } = await add('가상A');
   const senior = await add('가상B', '', '고3');
   await send({ op: 'record-add', id: id(), input: input(student) }, student);
-  const fixed = await send({ op: 'grade', id: student, schoolYear: 2026, grade: '고1' }, student);
+  const fixed = await send({ op: 'grade', id: student, schoolYear: 2027, grade: '고1' }, student);
   assert.deepEqual([fixed.view.sessions[0].grade, fixed.view.sessions[0].rev], ['고1', 2]);
-  await Promise.all([send({ op: 'promote', schoolYear: 2026 }), send({ op: 'promote', schoolYear: 2026 })]);
+  await Promise.all([send({ op: 'promote', schoolYear: 2027 }), send({ op: 'promote', schoolYear: 2027 })]);
   const next = await view(student);
-  assert.deepEqual(next.students.find((s) => s.id === student)?.grades, { 2026: '고1', 2027: '고2' });
-  assert.deepEqual(next.students.find((s) => s.id === senior.student)?.grades, { 2026: '고3' });
+  assert.deepEqual(next.students.find((s) => s.id === student)?.grades, { 2027: '고1', 2028: '고2' });
+  assert.deepEqual(next.students.find((s) => s.id === senior.student)?.grades, { 2027: '고3' });
   assert.equal(next.sessions[0].grade, '고1');
 });
 
 test('1000줄이 넘어도 끝까지 읽는다', async () => {
   const { student } = await add('가상A');
-  for (let i = 0; i < 2300; i++) fake.db.data.tracking_records.push({ id: String(i).padStart(5, '0'), student_id: student, rev: 1, solved_on: '2026-12-01', school_year: 2026, grade: '고2', textbook: 'synergy-algebra', solved: [i + 1], wrong: [], retry: [], skipped: [], ticked: null, method: 'typed', content_hash: String(i), created_at: '2026-12-01T00:00:00+00:00', updated_at: null } as never);
+  for (let i = 0; i < 2300; i++) fake.db.data.tracking_records.push({ id: String(i).padStart(5, '0'), student_id: student, rev: 1, solved_on: '2027-12-01', school_year: 2027, grade: '고2', textbook: 'synergy-algebra', solved: [i + 1], wrong: [], retry: [], skipped: [], ticked: null, method: 'typed', content_hash: String(i), created_at: '2027-12-01T00:00:00+00:00', updated_at: null } as never);
   assert.equal(new Set((await view(student)).sessions.map((s) => s.id)).size, 2300);
 });
 

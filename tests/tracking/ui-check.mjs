@@ -24,7 +24,7 @@ const made = () => db().tracking_records.filter((x) => x.id[14] !== '8'), linked
 let clock = 0;
 /** 만들기 화면이 남긴 것처럼 오답노트 기록을 넣는다(이름은 지어낸 것). 버튼 한 번 = 한 묶음 */
 async function note(name, date, numbers, { grade = '1학년', textbook = 'synergy-common-math-1' } = {}) {
-  const batch_id = crypto.randomUUID(), created_at = new Date(Date.parse(`${date}T03:00:00Z`) + ++clock * 1000).toISOString();
+  const batch_id = crypto.randomUUID(), created_at = new Date(Math.min(Date.parse(`${date}T03:00:00Z`), Date.now() - 864e5) + ++clock * 1000).toISOString();
   const res = await fetch(`http://127.0.0.1:${PORT + 1}/rest/v1/wrong_answer_records`, { method: 'POST', body: JSON.stringify(numbers.map((n) => ({ source: 'fix', batch_id, student_name: name, student_name_raw: name, student_key: name.replace(/\s/g, ''), grade, textbook, problem_key: String(n).padStart(4, '0'), problem_number: n, recorded_on: date, created_at }))) });
   assert.ok(res.ok);
 }
@@ -168,33 +168,35 @@ try {
   await open('/local-login'); await until('새 학생 칸', () => js(`!!document.querySelector('input[aria-label="새 학생 이름"]')`));
   assert.ok(!/연습/.test(await text('body'))); assert.equal(await js(`localStorage.getItem('tracking-practice-3')`), null);
   assert.deepEqual(await js('[...document.querySelector("select[aria-label=연도]").options].map((o) => o.text)'), ['2027', '2028']);
+  await has('학생이 없습니다. 오답노트를 만들면 저절로 등록됩니다.');
   await both('01_학생없음');
   ok('학생이 없으면 새 학생 칸이 바로 보임. 연습은 어디에도 없고, 연습을 켜 둔 브라우저도 내 기록으로 열림');
 
   // ── 오답노트 기록이 저절로 이어짐 ──
   const first = range(1003, 1162, 3); // 54문항
-  await note('나시험', '2026-11-20', first); await note('나시험(1)', '2026-12-04', first.slice(0, 24)); await note('나시험(2)', '2026-12-04', range(1201, 1247, 2));
-  await note('나시험(평내)', '2026-12-04', [9, 12, 688, 700, 1233]); await note('다시험', '2026-12-05', [3, 5], { grade: '2학년', textbook: 'synergy-algebra' });
-  await note('라시험', '2026-12-06', [7, 9], { grade: '' }); await note('나시험', '2026-12-06', [1, 2], { textbook: 'ssen-common-math-1' });
+  await note('나시험', '2027-11-20', first); await note('나시험(1)', '2027-12-04', first.slice(0, 24)); await note('나시험(2)', '2027-12-04', range(1201, 1247, 2));
+  await note('나시험(평내)', '2027-12-04', [9, 12, 688, 700, 1233]); await note('다시험', '2027-12-05', [3, 5], { grade: '2학년', textbook: 'synergy-algebra' });
+  await note('마시험', '2026-12-31', [1, 2]); await note('바시험', '2026-12-31', [3], { grade: '' }); // 2026 것은 잇지도 묻지도 않는다
+  await note('라시험', '2027-12-06', [7, 9], { grade: '' }); await note('나시험', '2027-12-06', [1, 2], { textbook: 'ssen-common-math-1' });
   const remembered = (year, grade) => js(`localStorage.setItem('tracking-view', JSON.stringify({ year: ${year}, grade: '${grade}', textbook: 'synergy-algebra' }))`);
-  await remembered(2027, '고1'); await open('/tracking'); // 화면이 빈 자리(2027 고1)로 뜬 뒤 학생이 생김
-  await has('오답노트에서'); assert.equal(await picked('학생'), '나시험'); assert.equal(await picked('연도'), '2026');
-  await remembered(2027, '고3'); await cdp('Page.reload'); await wait(1500); await has('오답노트에서'); assert.deepEqual([await picked('연도'), await picked('학생')], ['2026', '나시험']); // 학생이 있는데 빈 자리를 기억함
-  await pick('연도', '2027'); await wait(2500); assert.equal(await picked('연도'), '2027'); assert.equal(await js('!!document.querySelector("select[aria-label=학생]")'), false); // 직접 고르면 비어 있어도 그대로
-  await pick('연도', '2026'); await has('오답노트에서');
-  ok('기억된 자리에 아무도 없으면 학생이 있는 자리로 열고, 직접 고른 자리는 비어 있어도 그대로');
+  await remembered(2026, '고3'); await open('/tracking'); // 2026 을 기억한 브라우저도 2027 로, 빈 화면으로 뜬 뒤 학생이 생김
+  await has('오답노트에서'); assert.deepEqual([await picked('연도'), await picked('학생')], ['2027', '나시험']);
+  await remembered(2028, '고3'); await cdp('Page.reload'); await wait(1500); await has('오답노트에서'); assert.deepEqual([await picked('연도'), await picked('학생')], ['2027', '나시험']); // 학생이 있는데 빈 자리를 기억함
+  await pick('연도', '2028'); await wait(2500); assert.equal(await picked('연도'), '2028'); assert.equal(await js('!!document.querySelector("select[aria-label=학생]")'), false); // 직접 고르면 비어 있어도 그대로
+  await pick('연도', '2027'); await has('오답노트에서'); assert.deepEqual(await js('[...document.querySelector("select[aria-label=연도]").options].map((o) => o.text)'), ['2027', '2028']);
+  ok('2026 을 기억한 브라우저도 2027 로 열리고, 직접 고른 자리는 비어 있어도 그대로');
   assert.deepEqual(linked().map((x) => x.wrong.length).sort((x, y) => x - y), [2, 5, 24, 54]);
   await has('이어지지 않은 오답노트 기록 1건'); await both('02_저절로이어짐'); await layout('30_저절로이어짐');
   await student('나시험(평내)'); await has('9-12, 688-700, 1233번');
-  await tab('students', '2026 고1 학생'); await has('나시험(평내)', 'main table'); await has('오답추적에 없는 교재로 만든 오답노트 1건'); await both('05_학생목록'); await layout('32_학생목록');
+  await tab('students', '2027 고1 학생'); assert.ok(!/올리기|마시험|바시험/.test(await text('body'))); await has('나시험(평내)', 'main table'); await has('오답추적에 없는 교재로 만든 오답노트 1건'); await both('05_학생목록'); await layout('32_학생목록');
   ok('오답노트 기록 7묶음 → 학생 3명과 기록 4개가 저절로 생김, 끝 숫자 괄호는 한 학생, 겹친 묶음은 세지 않음');
   await click('학생 고르기'); await has('학년이 적혀 있지 않습니다', 'dialog'); await shot('03_학생고르기');
   const choose = (name, value) => js(`(() => { const e = document.querySelector('dialog select[aria-label="${name}"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, ${JSON.stringify(value)}); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await choose('라시험 이을 학생', 'new'); await wait(100); await choose('라시험 학년', '고1'); await wait(100); await click('정하기'); await has('모두 정했습니다', 'dialog'); await click('닫기');
-  await has('라시험', 'main table'); assert.equal(await js('!!document.querySelector(".links")'), false);
+  assert.equal(await js('document.querySelector(\'dialog select[aria-label="라시험 이을 학생"]\').value'), 'new'); await choose('라시험 학년', '고2'); await wait(100); await click('정하기'); await has('모두 정했습니다', 'dialog'); await click('닫기');
+  await pick('학년', '고2'); await has('라시험', 'main table'); assert.equal(await js('!!document.querySelector(".links")'), false);
   ok('학년이 없는 기록은 건수로 알리고, 학생을 한 번 고르면 이어짐');
   // 두 창에서 함께 열기
-  await note('다시험', '2026-12-08', [40, 44], { grade: '2학년', textbook: 'synergy-algebra' });
+  await note('다시험', '2027-12-08', [40, 44], { grade: '2학년', textbook: 'synergy-algebra' });
   const tabs = await Promise.all([1, 2, 3].map(() => cdp('Target.createTarget', { url: `${SITE}/tracking` })));
   await until('두 창', () => linked().length === 6); await wait(2500);
   assert.deepEqual([linked().length, db().tracking_records.length, db().tracking_students.length], [6, 7, 4]);
@@ -208,10 +210,19 @@ try {
   await cdp('Page.reload'); await has('오답노트에서'); await wait(2000);
   assert.deepEqual(linked().filter((x) => x.textbook === 'synergy-algebra').map((x) => x.wrong), [[3, 5, 8]]);
   ok('지운 기록은 다시 열어도 살아나지 않고, 고친 것은 그대로');
-  await pick('학년', '고1'); await student('나시험'); await tab('weak', '다시 풀 문제'); await until('뽑은 날', async () => /2026\. 11\. 20\. \(30문항\)/.test(await text('#issued'))); await both('04_이어진약점'); await layout('31_약점');
-  await tab('students', '2026 고1 학생'); await click('모두 2027로 올리기'); await click('올리기'); await has('2027 고1 학생'); await pick('학년', '고2'); await has('2027 고2 학생');
-  await until('올라감', async () => { const t = await text('main table'); return ['나시험', '나시험(평내)', '라시험'].every((x) => t.includes(x)); });
-  ok('2026 이 연도에 보이고, 모두 2027로 올리기가 됨');
+  await pick('학년', '고1'); await student('나시험'); await tab('weak', '다시 풀 문제'); await until('뽑은 날', async () => /2027\. 11\. 20\. \(30문항\)/.test(await text('#issued'))); await both('04_이어진약점'); await layout('31_약점');
+
+  // ── 2026 에만 있던 학생(감춰짐) 이름을 2027 에 넣기 ──
+  const put = async (table, row) => assert.ok((await fetch(`http://127.0.0.1:${PORT + 1}/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(row) })).ok), old = '20000000-0000-4000-8000-000000000001';
+  await put('tracking_students', { id: old, name: '사시험', tag: '', name_key: '사시험', tag_key: '' }); await put('tracking_grades', { student_id: old, school_year: 2026, grade: '고1' });
+  await open('/tracking#record', '새 학생'); await pick('학년', '고2'); assert.ok(!(await text('body')).includes('사시험'));
+  await type('input[aria-label="새 학생 이름"]', '사시험'); await click('넣기', '.side form button'); await until('감춰진 학생', async () => (await picked('학생')) === '사시험');
+  assert.deepEqual([db().tracking_students.filter((x) => x.name === '사시험').length, db().tracking_grades.filter((x) => x.student_id === old).map((x) => [x.school_year, x.grade])], [1, [[2026, '고1'], [2027, '고2']]]);
+  await setDate('2026-12-31'); await has('2027년 1월 1일부터 푼 것만 넣을 수 있습니다'); await type('input[name=wrong]', '3'); assert.equal(await js('document.getElementById("save").disabled'), true); await shot('34_2026날짜');
+  await type('input[name=wrong]', ''); await setDate('2027-01-01'); await wait(100); assert.ok(!(await text()).includes('1월 1일부터'));
+  await tab('students', '사시험'); await js(`[...[...document.querySelectorAll('main tbody tr')].find((x) => x.innerText.includes('사시험')).querySelectorAll('button')].find((b) => b.innerText === '빼기').click()`); await click('빼기'); await until('빠짐', async () => !(await text('main table')).includes('사시험'));
+  assert.deepEqual(db().tracking_grades.filter((x) => x.student_id === old).map((x) => x.school_year), [2026]);
+  ok('감춰진 2026 학생 이름을 넣으면 그 학생이 나오고 2026 것은 그대로, 2026 날짜는 저장을 막음');
 
   // ── 새 학생: 오답입력에서 바로 ──
   await tab('record', '새 학생'); await pick('학년', '고2');

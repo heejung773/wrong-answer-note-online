@@ -23,12 +23,12 @@ async function until(what, fn, ms = 20000) {
 
 const uuid = (n) => `00000000-0000-4000-8000-00000000000${n}`, [A, B, C] = [1, 2, 3].map(uuid);
 const NAMES = { [A]: '가상하나', [B]: '가상둘', [C]: '가상셋' }, WRONG = { [A]: 101, [B]: 202, [C]: 303 };
-const record = (n, student_id, textbook, wrong) => ({ id: `10000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, student_id, rev: 1, solved_on: '2026-12-01', school_year: 2026, grade: '고2', textbook, solved: wrong, wrong, retry: [], skipped: [], ticked: null, method: 'typed', content_hash: String(n), created_at: '2026-12-01T00:00:00Z', updated_at: null });
+const record = (n, student_id, textbook, wrong) => ({ id: `10000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, student_id, rev: 1, solved_on: '2027-01-01', school_year: 2027, grade: '고2', textbook, solved: wrong, wrong, retry: [], skipped: [], ticked: null, method: 'typed', content_hash: String(n), created_at: '2026-12-01T00:00:00Z', updated_at: null });
 const exam = (kind) => { const e = JSON.parse(readFileSync(path.join(ROOT, 'data', 'tracking', `exams-${kind}.json`), 'utf8')).exams.find((x) => !x.id.startsWith('고3')); return [`${kind}/${e.id}`, e.problems[0][0]]; };
 const [naesin, naesinNo] = exam('naesin'), [mock, mockNo] = exam('mock');
 writeFileSync(DB, JSON.stringify({
   tracking_students: [A, B, C].map((id) => ({ id, name: NAMES[id], tag: '', name_key: NAMES[id], tag_key: '', rev: 1, created_at: '2026-12-01T00:00:00Z', updated_at: null })),
-  tracking_grades: [A, B, C].map((student_id) => ({ student_id, school_year: 2026, grade: '고2' })),
+  tracking_grades: [A, B, C].map((student_id) => ({ student_id, school_year: 2027, grade: '고2' })),
   tracking_records: [...[A, B, C].map((s, i) => record(i + 1, s, 'synergy-algebra', [WRONG[s]])), record(4, A, naesin, [naesinNo]), record(5, A, mock, [mockNo])],
 }));
 
@@ -77,7 +77,7 @@ try {
 
   const text = () => js(`document.querySelector('.tracking')?.innerText ?? ''`);
   const has = (words) => until(`'${words}' 보이기`, async () => (await text()).includes(words));
-  const view = (more) => js(`localStorage.setItem('tracking-view', ${JSON.stringify(JSON.stringify({ year: 2026, grade: '고2', textbook: 'synergy-algebra', ...more }))})`);
+  const view = (more) => js(`localStorage.setItem('tracking-view', ${JSON.stringify(JSON.stringify({ year: 2027, grade: '고2', textbook: 'synergy-algebra', ...more }))})`);
   const saved = () => js(`JSON.parse(localStorage.getItem('tracking-view'))`);
   /** 새로 연다. 여는 데 걸린 시간을 돌려준다(학생을 고르는 칸이 보일 때까지) */
   async function open(next, ready = `!!document.querySelector('select[aria-label=학생]')`) {
