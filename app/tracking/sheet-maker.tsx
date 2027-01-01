@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
-import type { Judgement } from '@/lib/tracking/judge';
 import { printUrl } from '@/lib/tracking/preview';
 import type { Event } from '@/lib/tracking/records';
 import { candidates, doneOn, easyFirst, FRESH_NAME, LIST_MAX, newSheetId, pickItems, sheetBook, SHEET_MAX, type Candidate, type Pool, type Sheet } from '@/lib/tracking/sheets';
+import type { WrongType } from '@/lib/tracking/wrong-types';
 import { loadPool } from './client';
 import { Card, MathText, Pick, shortDate, today } from './parts';
 import { useTracking } from './tracking-app';
@@ -16,12 +16,12 @@ const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내�
 /** 트윈에 문항이 없어 문제지에 담지 못하는 교재 */
 const MISSING: Record<string, string> = { 공통수학2: '고쟁이 공통수학2는 트윈에 문항이 없어 담지 못합니다.' };
 
-type Props = { textbook: string; result: Judgement; /** 처음에 고를 유형 */ start: string[]; /** 끈 자료까지 모든 기록 */ events: Event[]; onClose: () => void };
+type Props = { textbook: string; /** 오답 유형, 많이 틀린 것부터 */ types: WrongType[]; /** 처음에 고를 유형 */ start: string[]; /** 끈 자료까지 모든 기록 */ events: Event[]; onClose: () => void };
 
 /** 미리보기에서 누른 문제의 줄이 화면에 보이게 */
 const toLine = (id: string) => document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
-/** 약한 유형에서 유사문제를 눈으로 보며 골라 문제지로 저장하고, 바로 인쇄 화면을 연다 */
+/** 오답 유형에서 유사문제를 눈으로 보며 골라 문제지로 저장하고, 바로 인쇄 화면을 연다 */
 export function SheetMaker(props: Props) {
   const { file, subject } = BOOKS.find((b) => b.textbook === props.textbook)!, [pool, setPool] = useState<Pool>(), [problem, setProblem] = useState('');
   useEffect(() => {
@@ -34,18 +34,18 @@ export function SheetMaker(props: Props) {
   </Card>;
 }
 
-function Maker({ result, start, events, onClose, pool, subject }: Props & { pool: Pool; subject: string }) {
+function Maker({ types, start, events, onClose, pool, subject }: Props & { pool: Pool; subject: string }) {
   const { student, period, sheets, write, busy, say } = useTracking();
   const [codes, setCodes] = useState(start), [items, setItems] = useState<Candidate[]>(() => pickItems(pool, start, PER, events, sheets));
   const [id, setId] = useState(newSheetId), [failed, setFailed] = useState(''), saving = useRef(false);
   const [at, setAt] = useState<At>(null), [missing, setMissing] = useState<string[]>([]);
-  const typeOf = (code: string) => result.types.find((t) => t.code === code);
+  const typeOf = (code: string) => types.find((t) => t.code === code);
   const inType = (code: string) => items.filter((i) => i.type === code);
   /** 유형 차례대로, 그 안에서는 쉬운 것부터 */
   const put = (list: Candidate[], { order = codes, see }: { order?: string[]; /** 새로 넣어 미리보기에서 보여 줄 문항 */ see?: Candidate } = {}) => { setFailed(''); if (see) setAt({ twin: see.twin }); setId(newSheetId()); setItems(order.flatMap((c) => easyFirst(list.filter((i) => i.type === c)))); };
   /** 유형마다 더 줄 수 있는 문항을 차례대로 */
   const spare = useMemo(() => new Map(codes.map((c) => { const mine = new Set(items.map((i) => i.twin)); return [c, candidates(pool, c, events, sheets, items).filter((i) => !mine.has(i.twin))]; })), [pool, codes, items, events, sheets]);
-  const more = result.types.filter((t) => ['weak', 'improving', 'watch'].includes(t.state) && !codes.includes(t.code));
+  const more = types.filter((t) => !codes.includes(t.code));
   const shown = useMemo(() => items.map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })), [items]);
   const no = new Map(shown.map((i) => [i.twin, i.no])), lost = shown.filter((i) => missing.includes(i.twin)).map((i) => `${i.no}번`);
 
@@ -89,7 +89,7 @@ function Maker({ result, start, events, onClose, pool, subject }: Props & { pool
       </section>;
     })}
     {!codes.length && <p className="muted">유형을 더해 주세요.</p>}
-    {more.length > 0 && <Pick label="유형 더하기" value="" empty="고르기" options={more.map((t) => ({ value: t.code, label: plain(t.name), group: t.state === 'weak' ? '약함' : t.state === 'improving' ? '나아지는 중' : '지켜보기' }))} onChange={addType} />}
+    {more.length > 0 && <Pick label="유형 더하기" value="" empty="고르기" options={more.map((t) => ({ value: t.code, label: plain(t.name), group: `${t.wrong}개 틀림` }))} onChange={addType} />}
     {failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
     <div className="row"><button type="button" className="btn main" id="save-sheet" disabled={!items.length || busy} onClick={() => void save(true)}>저장하고 인쇄 <span className="count">{items.length}문항</span></button><button type="button" className="btn plain" id="save-only" disabled={!items.length || busy} onClick={() => void save(false)}>저장만</button></div>
     </WithView>

@@ -259,7 +259,7 @@ function Loaded({ books }: { books: Books }) {
   const { ready, open, link, busy, toast, setToast, dialog, setDialog } = useScreen(books);
   const [page, setPage] = useState<PageId>(pageNow);
   const [problem, setProblem] = useState('');
-  const box = useRef<HTMLDialogElement>(null), tip = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDialogElement>(null);
 
   const start = useCallback(() => {
     const { year, grade, studentId, textbook } = remembered();
@@ -292,16 +292,8 @@ function Loaded({ books }: { books: Books }) {
   return (
     <Context.Provider value={ready}>
       <Frame page={page}>
-        <main aria-busy={busy} onPointerMove={(e) => {
-          const el = (e.target as Element).closest<HTMLElement>('[data-tip]'), t = tip.current!;
-          t.hidden = !el;
-          if (!el) return;
-          t.textContent = el.dataset.tip!;
-          t.style.left = `${Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8))}px`;
-          t.style.top = `${Math.max(8, e.clientY - 40)}px`;
-        }}><Unlinked /><Page /></main>
+        <main aria-busy={busy}><Unlinked /><Page /></main>
         <div className={`toast ${toast?.bad ? 'bad' : ''}`} aria-live="polite" hidden={!toast}>{toast?.text}{toast?.undo && <button type="button" onClick={() => { setToast(null); toast.undo!(); }}>되돌리기</button>}</div>
-        <div className="tip" ref={tip} hidden />
         {/* Esc 로 닫으면 '그만두기'를 누른 것과 같다 */}
         <dialog ref={box} onCancel={(e) => { e.preventDefault(); const no = box.current?.querySelector<HTMLElement>('[data-close]'); if (no) no.click(); else setDialog(null); }}>{dialog}</dialog>
       </Frame>

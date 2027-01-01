@@ -77,8 +77,8 @@ function EntryCards() {
   if (again.length) notes.push(`같은 날 ${subject} ${formatNumbers(again)}번 기록이 이미 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다. 잘못 적은 것이면 아래 지난 기록에서 고치기를 눌러 주세요.`);
   else if (before) notes.push(`이 ${sheet ? '문제지는' : '시험은'}${shortDate(before.date)}에 넣은 기록이 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다.`);
   const untyped = (exam ?? book)!.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n));
-  if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 약점 계산에서 빠집니다.`);
-  else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 약점 계산에서 빠집니다.`);
+  if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 오답 유형에는 나오지 않습니다.`);
+  else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 오답 유형에는 나오지 않습니다.`);
   const blocked = !active || dateBad || check.errors.length > 0 || !check.solved.length;
 
   const [w, k] = [new Set(check.wrong), new Set(check.skipped)];

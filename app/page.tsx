@@ -2540,7 +2540,7 @@ export default function Home() {
                 <ListChecks className="size-3.5" /> 다운목록
               </Link>
               {TRACKING_ON && (
-                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 약한 유형">
+                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 오답 유형">
                   <ChartLine className="size-3.5" /> 오답추적
                 </Link>
               )}
@@ -4446,7 +4446,7 @@ export default function Home() {
                 <ListChecks className="size-3.5" /> 다운목록
               </Link>
               {TRACKING_ON && (
-                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 약한 유형">
+                <Link href="/tracking" className="generator-topbar-link" title="학생별 오답 기록과 오답 유형">
                   <ChartLine className="size-3.5" /> 오답추적
                 </Link>
               )}

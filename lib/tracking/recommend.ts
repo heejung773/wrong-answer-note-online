@@ -1,4 +1,4 @@
-/** 약한 유형에서 다시 풀 문항 고르기. */
+/** 틀린 유형에서 다시 풀 문항 고르기. */
 import type { Catalog, Problem } from './catalog.ts';
 import { isExam, kindOf } from './exams.ts';
 import type { Event, Result } from './records.ts';
