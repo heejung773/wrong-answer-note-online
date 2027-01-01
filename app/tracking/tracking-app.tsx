@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
-import { BOOKS } from '@/lib/tracking/books';
+import { BOOKS, subjectIn } from '@/lib/tracking/books';
 import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
 import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
@@ -87,6 +87,9 @@ function useScreen(books: Books) {
   /** 연도·학년을 직접 골랐는지. 고른 뒤에는 비어 있어도 그 자리에 둔다(새 학생을 넣으려고) */
   const picked = useRef(false);
   const entry = useEntry();
+  /** 학생마다 마지막에 보던 번호 교재. 시험·문제지에서 돌아올 때 그 과목으로 */
+  const seen = useRef(new Map<string, string>());
+  useEffect(() => { const { studentId, textbook } = screen?.view ?? {}; if (studentId && subjectIn(textbook)) seen.current.set(studentId, textbook!); }, [screen]);
   const sheets = screen?.store.sheets ?? NO_SHEETS;
   const full = useMemo(() => withBooks(books, exams, sheets), [books, exams, sheets]);
   /** 문제지 번호 → 원래 문항 */
@@ -204,11 +207,13 @@ function useScreen(books: Books) {
     putHandoff(sessionStorage, { student: student.name, studentId: student.id, grade: view.grade, textbook, numbers });
     location.assign('/');
   });
-  const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook);
+  const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook), exam = sheet ? sheetExam(sheet) : examOf(exams, view.textbook);
   const ready = {
     view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
-    book: bookOf(books, view.textbook), exam: sheet ? sheetExam(sheet) : examOf(exams, view.textbook),
+    book: bookOf(books, view.textbook), exam,
+    /** 지금 과목. 시험·문제지에서는 오기 전에 보던 과목, 그것도 없으면 한 과목짜리 시험의 과목 */
+    subjectNow: () => subjectIn(view.textbook) ?? subjectIn(seen.current.get(view.studentId ?? '')) ?? (exam?.subjects.length === 1 ? subjectIn(exam.subjects[0].textbook) : undefined),
     /** 이 학생의 문제지. 문제지 표가 아직 없으면 sheetsOn 이 거짓이고 단추도 감춘다 */
     sheets, sheetsOn: store.sheets !== null, sheetKeys, sheetOf,
     subjectOf: (textbook: string) => sheetOf(textbook)?.title ?? shortName(textbook),

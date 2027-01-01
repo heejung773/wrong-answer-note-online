@@ -17,6 +17,13 @@ export const MORE_BOOKS: MoreBook[] = [
 ];
 /** 오답노트로 뽑을 수 있는 교재 모두 */
 export const isBook = (textbook: unknown) => [...BOOKS, ...MORE_BOOKS].some((b) => b.textbook === textbook);
+/** 번호 교재의 과목. 시험·문제지는 과목이 여럿일 수 있어 없다 */
+export const subjectIn = (textbook: string | undefined) => [...BOOKS, ...MORE_BOOKS].find((b) => b.textbook === textbook)?.subject;
+/** 자료를 바꿀 때 열 교재: 보던 과목이 그 자료에도 있으면 그 과목, 없으면 그 자료에서 마지막에 넣은 과목 */
+export function bookFor(options: Pick<Book, 'textbook' | 'subject'>[], subject: string | undefined, sessions: { textbook: string; createdAt: string }[]): string {
+  const last = sessions.filter((s) => options.some((b) => b.textbook === s.textbook)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return options.find((b) => b.subject === subject)?.textbook ?? last?.textbook ?? options[0].textbook;
+}
 /** 그 과목 색인 파일에 드는 교재 */
 export const booksIn = (file: string) => [...BOOKS, ...MORE_BOOKS].filter((b) => b.file === file).map((b) => b.textbook);
 export const lastNumbers = (book: MoreBook): ReadonlySet<number> => new Set(Array.from({ length: book.last }, (_, i) => i + 1));

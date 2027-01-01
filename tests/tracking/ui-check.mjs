@@ -39,6 +39,7 @@ site.stdout.on('data', (d) => { said += d; });
 let edge, ws, count = 0;
 const errors = [];
 const ok = (name) => { count++; console.log(`  통과 ${name}`); };
+const step = async (name, run) => { await run(); ok(name); };
 try {
   await until('서버', () => said.includes('열 주소'), 90000);
   edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--remote-debugging-port=0', `--user-data-dir=${path.join(tmp, 'edge')}`, 'about:blank'], { stdio: 'ignore' });
@@ -368,12 +369,12 @@ try {
   // 같은 시험을 본 다음 학생: 학생만 누르면 시험이 그대로
   await student('가상하나(도농)'); await has('가상하나(도농) · 동화고2 2026 1중간');
   assert.equal(await js('document.querySelectorAll(".cell").length'), 20); assert.equal(await js('!!document.querySelector(".range")'), false);
-  await student('가상 하나'); await has('기록이 이미 있습니다');
+  await student('가상 하나'); await type('input[name=wrong]', '9'); await has('기록이 이미 있습니다'); await type('input[name=wrong]', '');
   ok('내신: 자료 → 학교 → 시험이면 번호가 모두 채워지고, 다음 학생은 학생만 누르면 됨. 시너지만 볼 때는 시험 자료를 받지 않음');
   await pick('자료', '모의고사'); await pick('시험 학년', '고3'); await pick('시험 연도', '2026'); await pick('회차', '9월 모평');
   await has('선택과목'); assert.equal(await js('!!document.getElementById("save")'), false);
-  await pick('선택과목', '미적분'); await has('23-30번은 유형 자료가 없어'); await setDate('2027-05-10');
-  await type('input[name=wrong]', '12, 22, 28'); await both('18_모의번호'); await layout('33_모의고사', true);
+  await pick('선택과목', '미적분'); await setDate('2027-05-10');
+  await type('input[name=wrong]', '12, 22, 28'); await has('23-30번은 유형 자료가 없어'); await both('18_모의번호'); await layout('33_모의고사', true);
   await click('고3 2026 9월 모평 저장'); await has('방금 저장한 기록');
   assert.equal(records().at(-1).textbook, 'mock/고3_2026-09_모평/미적분');
   await pick('회차', '6월 모평'); await has('고3 2026 6월 모평 번호 넣기'); // 선택과목을 다시 묻지 않는다
@@ -656,6 +657,41 @@ try {
   for (const w of [375, 1440]) { await size(w, 812, w < 640); await wait(200); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), `${w} 넘침`); }
   for (const code of many.slice(0, 19)) { if (await js(`!!document.querySelector('[id="type-${code}"] .type-head button')`) && code !== BIG) await openType(code); } assert.equal(await chosen(), 50, '50문항까지만 담긴다');
   ok(`틀린 유형 ${many.length}개, 191문항 유형: 50개씩(처음 50문항 그림까지 ${took}ms), 다 펴도 150문항, 담는 것은 50문항까지`);
+
+  // ── 듀엣 시험에서 나온 세 가지(선생님 2027-01-01): 저장이 두 번 눌림, 자료를 바꾸면 과목이 바뀜, 나중에 맞힌 유형까지 셈 ──
+  const cmA = JSON.parse(readFileSync('data/tracking/common-math-1.json', 'utf8')), typeAt = new Map(cmA.problems.filter((p) => cmA.sources[p[0]].textbook === 'synergy-common-math-1').map((p) => [Number(p[1]), p[3]]));
+  const mid = range(50, 400).find((n) => typeAt.get(n) >= 0 && [n - 1, n + 1].every((x) => typeAt.get(x) >= 0 && typeAt.get(x) !== typeAt.get(n)));
+  await note('가상 듀엣', '2027-06-01', [mid]); await note('가상 듀엣', '2027-06-02', [1, 200], { textbook: 'synergy-algebra' }); await note('가상 듀엣', '2027-06-03', [30], { textbook: 'gojaengi-common-math-2' }); await note('가상 듀엣', '2027-06-04', [72], { textbook: 'synergy-common-math-2' });
+  await into('가상 듀엣', '고1'); await tab('record', '지난 기록');
+  await step('자료를 바꿔도 보던 과목 그대로', async () => {
+    const at = async (kind, subjectName) => { await pick('자료', kind); await until(`${kind} ${subjectName}`, async () => (await picked('과목')) === subjectName, 3000); };
+    await pick('자료', '시너지'); await pick('과목', '공통수학1'); await at('고쟁이', '공통수학1'); await at('시너지', '공통수학1');
+    await pick('과목', '대수'); await pick('자료', '내신'); await pick('학교', '동화고'); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); await at('시너지', '대수'); // 시험으로 가기 전 과목
+    await pick('자료', '모의고사'); await has('회차'); await tab('weak', '학년'); await tab('record', '지난 기록'); await at('시너지', '대수'); // 다른 화면에 다녀와도
+    await at('고쟁이', '공통수학2'); await at('시너지', '공통수학2'); // 고쟁이에 대수가 없으면 마지막에 넣은 과목, 그 뒤로는 그 과목
+  });
+  await step('시험은 저장한 뒤 다시 눌리지 않음, 다 맞은 시험은 골라서만', async () => {
+    const saveOff = () => js('document.getElementById("save").disabled'), all = 'input[name=all-right]', allRight = () => js(`document.querySelector('${all}').checked`), from = made().length;
+    const press = async () => { await js('document.getElementById("save").scrollIntoView({ block: "center" })'); const p = await js('(() => { const r = document.getElementById("save").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()'); for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 }); };
+    await pick('자료', '내신'); await pick('학교', '동화고'); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); await setDate('2027-06-12');
+    await type('input[name=wrong]', '5, 11'); assert.equal(await saveOff(), false);
+    await press(); await press(); await has('방금 저장한 기록'); for (let i = 0; i < 3; i++) { await press(); await wait(700); } // 저장하자마자, 그리고 저장이 끝난 뒤에도
+    assert.equal(made().length, from + 1, '한 번만 저장'); assert.deepEqual(made().at(-1).wrong, [5, 11]); assert.equal(await saveOff(), true, '저장한 뒤'); assert.equal(await js('document.querySelectorAll("#entry .msg").length'), 0); await type('input[name=wrong]', ','); assert.equal(await saveOff(), true, '쉼표만'); await type('input[name=wrong]', '');
+    for (let i = 0; i < 3; i++) await click('', '.cell[aria-label^="5번"]'); assert.equal(await saveOff(), true, '눌러 보고 도로 맞음으로'); await both('35_시험저장뒤');
+    await pick('시험', '고1 2026 1기말'); await click('', all); assert.equal(await saveOff(), false); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); assert.deepEqual([await allRight(), await saveOff()], [false, true], '다른 시험으로 옮기면 풀린다');
+    await click('', all); await has('기록이 이미 있습니다', '#entry'); await click('', '.cell[aria-label^="5번"]'); assert.equal(await allRight(), false, '번호를 넣으면 풀린다'); await type('input[name=wrong]', '');
+    await pick('시험', '고1 2026 1기말'); await setDate('2027-06-13'); await click('', all); await both('36_모두맞음');
+    const line = await js(`(() => { const c = (e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }; const q = (s) => document.querySelector(s); return { off: c(q('${all}')) - c(q('input[name=wrong]')), align: getComputedStyle(q('.entry')).alignItems, self: getComputedStyle(q('${all}').parentElement).alignSelf, h: q('${all}').parentElement.getBoundingClientRect().height, eh: q('.entry').getBoundingClientRect().height }; })()`); assert.ok(Math.abs(line.off) < 4, `모두 맞음이 입력 칸과 나란히: ${JSON.stringify(line)}`); await press(); await has('방금 저장한 기록'); await press(); await wait(700);
+    assert.equal(made().length, from + 2); assert.deepEqual([made().at(-1).wrong, made().at(-1).solved.length > 10, await allRight(), await saveOff()], [[], true, false, true]); await has('모두 맞음', '.past');
+    await type('input[name=wrong]', '3'); await has('기록이 이미 있습니다', '#entry'); await setDate('2027-06-20'); await has('에 넣은 기록이 있습니다', '#entry'); await press(); await until('일부러 다시 푼 기록', () => made().length === from + 3); await has('방금 저장한 기록');
+    await click('고치기', '.past button'); await has('기록 고치기', '#entry'); assert.equal(await js(`!!document.querySelector('${all}')`), false); await type('input[name=wrong]', ''); await click('고친 대로 저장'); await until('모두 맞음으로 고침', () => made().at(-1).wrong.length === 0); assert.equal(made().length, from + 3);
+  });
+  await step('오답 유형 수는 아직 틀린 문제가 있는 유형만', async () => {
+    await pick('자료', '시너지'); await pick('과목', '공통수학1'); await setDate('2027-06-21'); await type('input[name=wrong]', `${mid - 1}, ${mid + 1}`); await click('', `.cell[aria-label^="${mid}번"]`); await click('공통수학1 저장'); await has('방금 저장한 기록');
+    await tab('weak', '학년'); await subject('공통수학1'); await wait(300);
+    const look = () => js('(() => { const b = [...document.querySelectorAll(".type-box:not(#untyped)")]; return { all: b.length, left: b.filter((e) => e.querySelector(".wrong > span:not(.muted)")).length, title: document.querySelector("#wrong-types .right")?.innerText ?? "" }; })()');
+    const x = await look(); assert.ok(x.all > x.left && x.left > 0, JSON.stringify(x)); assert.equal(x.title, `오답 유형 ${x.left}개`); await both('37_유형수');
+  });
 
   // ── 사이트 메뉴 ──
   await wait(1500);

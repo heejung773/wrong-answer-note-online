@@ -6,7 +6,7 @@ import type { Catalog, Problem } from '../../lib/tracking/catalog.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import type { Event } from '../../lib/tracking/records.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
-import { wrongLog, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
+import { openTypes, wrongLog, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
 
 const S = 'synergy-algebra', X = 'mock/고3_2026-09_모평';
 const problem = (textbook: string, number: number, typeCode: string): Problem => ({ key: `${textbook}/${String(number).padStart(4, '0')}`, textbook, problemKey: String(number).padStart(4, '0'), number, label: `${number}번`, source: '', unit: typeCode ? `대수 > ${typeCode[0]}` : '대수 > 가', typeCode, typeName: typeCode && `이름 ${typeCode}`, difficulty: '중', selected: true, topic: '', answer: '' });
@@ -74,4 +74,11 @@ test('진짜 색인: 공통수학2 13문제 = 평면좌표 1 · 직선의 방정
   assert.deepEqual(r.units.map((u) => [u.unit.split(' > ').pop(), u.count]), [['평면좌표', 1], ['직선의 방정식', 7], ['원의 방정식', 5]]);
   assert.deepEqual(r.types.map((t) => nos(t.left)), ['150,220,225,300', '72', '117', '209', '229', '309', '344', '357', '387', '429']);
   adds(r, 13);
+});
+
+test('오답 유형 수: 나중에 모두 맞힌 유형은 칸만 남고 세지 않는다', () => {
+  const miss = [at('2027-01-01', 1, 'wrong'), at('2027-01-01', 21, 'wrong')], count = (events: Event[]) => { const { types } = wrongTypes(catalog, events); return [types.length, openTypes(types).length]; };
+  assert.deepEqual(count(miss), [2, 2]);
+  assert.deepEqual(count([...miss, at('2027-01-03', 1, 'right')]), [2, 1]);
+  assert.deepEqual(count([...miss, at('2027-01-03', 1, 'right'), at('2027-01-03', 21, 'right')]), [2, 0]);
 });

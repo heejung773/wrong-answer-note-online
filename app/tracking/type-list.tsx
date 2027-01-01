@@ -7,7 +7,7 @@ import { kindOf } from '@/lib/tracking/exams';
 import { printUrl } from '@/lib/tracking/preview';
 import type { Event } from '@/lib/tracking/records';
 import { candidates, easyFirst, newSheetId, SHEET_MAX, usable, type Candidate, type Pool } from '@/lib/tracking/sheets';
-import type { Missed, WrongSummary } from '@/lib/tracking/wrong-types';
+import { openTypes, type Missed, type WrongSummary } from '@/lib/tracking/wrong-types';
 import { loadPool } from './client';
 import { Card, MathText, numbersOf, today } from './parts';
 import { Similar } from './sheet-maker';
@@ -79,8 +79,8 @@ export function TypeList({ textbook, result: { types, untyped }, events }: { tex
 
   /** 시너지 말고 다른 자료도 섞였으면 모든 번호에 자료 이름을 붙인다 */
   const mixed = [...types, untyped].some((m) => [...m.left, ...m.again].some((p) => kindOf(p.textbook) !== 'synergy'));
-  const loose = untyped.left.length + untyped.again.length > 0;
-  return <Card id="wrong-types" title={sheetsOn ? '유사문제 풀기' : '오답 유형'} right={types.length ? `오답 유형 ${types.length}개` : loose ? undefined : '틀린 유형이 없습니다'}>
+  const loose = untyped.left.length + untyped.again.length > 0, count = openTypes(types).length;
+  return <Card id="wrong-types" title={sheetsOn ? '유사문제 풀기' : '오답 유형'} right={count ? `오답 유형 ${count}개` : types.length || loose ? undefined : '틀린 유형이 없습니다'}>
     {types.length + Number(loose) > 0 && <div>
       {types.map((t) => {
         const mine = stock?.get(t.code), n = picks[t.code]?.on.length ?? 0, here = open === t.code;

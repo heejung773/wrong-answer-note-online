@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOOKS } from '@/lib/tracking/books';
+import { BOOKS, bookFor } from '@/lib/tracking/books';
 import { examBase, isExam, KIND_NAME, kindOf, type Kind } from '@/lib/tracking/exams';
 import { formatNumbers, parseNumbers } from '@/lib/tracking/numbers';
 import { FIRST_DATE, FIRST_SCHOOL_YEAR } from '@/lib/tracking/settings';
-import { autoRange, checkEntry, fromNote, fullName, isDate, missedIn, sameDayOverlap, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
+import { autoRange, checkEntry, fromNote, fullName, isDate, isFilled, missedIn, sameDayOverlap, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
 import { sheetBook } from '@/lib/tracking/sheets';
 import { bookOf, examOf, moreIn } from './client';
 import { ExamPicker } from './exam-picker';
 import { Card, MARK, Pick, shortDate, Split, today } from './parts';
 import { Chooser, NoteButtons, useTracking } from './tracking-app';
 
-type Entry = { /** 새 기록의 id. 저장이 될 때까지 같아서, 답을 못 받아 다시 눌러도 한 번만 들어간다 */ id: string; date: string; text: EntryText; editing: Session | null; /** 저절로 잡힌 범위 말고도 푼 것으로 둘 번호(번호 칸을 눌러 본 것, 고치는 기록에 있던 것) */ keep?: number[]; /** 번호 칸에서 맞음으로 바꾼 번호 */ right?: number[] };
+type Entry = { /** 새 기록의 id. 저장이 될 때까지 같아서, 답을 못 받아 다시 눌러도 한 번만 들어간다 */ id: string; date: string; text: EntryText; editing: Session | null; /** 저절로 잡힌 범위 말고도 푼 것으로 둘 번호(번호 칸을 눌러 본 것, 고치는 기록에 있던 것) */ keep?: number[]; /** 번호 칸에서 맞음으로 바꾼 번호 */ right?: number[]; /** '모두 맞음'을 고른 시험. 다른 시험으로 옮기면 저절로 풀린다 */ allRight?: string };
 const fresh = (date = today()): Entry => ({ id: crypto.randomUUID(), date, text: { wrong: '', skipped: '' }, editing: null });
 const typed = (e: Entry) => Object.values(e.text).some((t) => t.trim());
 const KINDS = Object.keys(KIND_NAME) as Kind[];
@@ -34,10 +34,9 @@ const FOLD = 100;
 const ORDER = ['wrong', 'skipped'] as const;
 
 export function RecordPage() {
-  const { student, view, store, books, setBook, openKind, book, exam, sheets } = useTracking(), kind = kindOf(view.textbook), more = moreIn(books);
-  const openBooks = (k: Kind, first: string) => setBook(store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).find((s) => kindOf(s.textbook) === k && bookOf(books, s.textbook))?.textbook ?? first);
+  const { student, view, store, books, setBook, openKind, subjectNow, book, exam, sheets } = useTracking(), kind = kindOf(view.textbook), more = moreIn(books);
   const mine = sheets.filter((s) => s.schoolYear === view.year).toReversed();
-  const choose = (k: Kind) => (k === 'sheet' ? setBook(sheetBook(mine[0].id)) : isExam(k) ? openKind(k) : openBooks(k, k === 'synergy' ? BOOKS[0].textbook : more[0].textbook));
+  const choose = (k: Kind) => (k === 'sheet' ? setBook(sheetBook(mine[0].id)) : isExam(k) ? openKind(k) : setBook(bookFor(k === 'synergy' ? BOOKS : more, subjectNow(), store.sessions)));
   return <Split side={<>
     <Chooser add />
     {student && <Pick label="자료" value={kind} options={KINDS.filter((k) => (k !== 'gojaengi' || more.length > 0) && (k !== 'sheet' || mine.length > 0)).map((k) => ({ value: k, label: KIND_NAME[k] }))} onChange={(k) => choose(k as Kind)} />}
@@ -56,7 +55,7 @@ function EntryCards() {
   const [saved, setSaved] = useState<Session | null>(null);
   const saving = useRef(false), [unfold, setUnfold] = useState<boolean>();
   const { editing } = entry, known = (exam ?? book)!.known, subject = subjectOf(view.textbook), sheet = sheetOf(view.textbook);
-  const { text } = entry, active = dirty || !!exam || !!editing;
+  const { text } = entry, allRight = !!exam && !editing && entry.allRight === view.textbook;
 
   const all = store as unknown as Store; // 고른 학생의 기록만 들어 있다
   /** 전에 틀린 번호는 범위 안에 있다고 '맞음'으로 치지 않는다. 고칠 때는 그 기록에서 빠져 있던 번호도 그렇다 */
@@ -69,7 +68,9 @@ function EntryCards() {
     }
     return out;
   }, [all, exam, view.textbook, entry.date, editing, known]);
-  const check = checkEntry(text, known, { whole: !!exam, ...(sheet ? { where: '이 문제지' } : {}), keep: entry.keep, right: entry.right, missed: doubt }), early = isDate(entry.date) && entry.date < FIRST_DATE, dateBad = early || !isDate(entry.date), notes = [...check.notices];
+  const check = checkEntry(text, known, { whole: !!exam, ...(sheet ? { where: '이 문제지' } : {}), keep: entry.keep, right: entry.right, missed: doubt }), early = isDate(entry.date) && entry.date < FIRST_DATE, dateBad = early || !isDate(entry.date), notes = allRight ? [] : [...check.notices];
+  /** 저장할 것이 있는지. 시험은 처음부터 모든 번호가 범위라 넣은 것이 없을 때 저장되면 '모두 맞음'이 된다 */
+  const filled = !!editing || isFilled(check, allRight), active = filled || (dirty && check.errors.length > 0);
   if (!editing && check.held.length) notes.push(`전에 틀린 ${formatNumbers(check.held)}번은 안 푼 것으로 두었습니다. 이번에 맞혔으면 번호 칸을 눌러 주세요.`);
   if (!dateBad && schoolYearOf(entry.date) !== view.year) notes.push(`날짜는 ${entry.date.slice(0, 4)}년인데 ${view.year} ${view.grade} 기록으로 저장됩니다.`);
   if (!dateBad && entry.date > today()) notes.push('아직 오지 않은 날짜입니다.');
@@ -80,14 +81,14 @@ function EntryCards() {
   const untyped = (exam ?? book)!.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n));
   if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 오답 유형에는 나오지 않습니다.`);
   else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 오답 유형에는 나오지 않습니다.`);
-  const blocked = !active || dateBad || check.errors.length > 0 || !check.solved.length;
+  const blocked = !filled || dateBad || check.errors.length > 0 || !check.solved.length;
 
   const [w, k] = [new Set(check.wrong), new Set(check.skipped)];
   const mark = (n: number) => (k.has(n) ? 'skip' : w.has(n) ? 'wrong' : 'right');
   const count = { right: 0, wrong: 0, skip: 0 };
   check.solved.forEach((n) => count[mark(n)]++);
 
-  const change = (next: Partial<Entry>) => { setFailed(''); set({ ...entry, ...next }); };
+  const change = (next: Partial<Entry>) => { setFailed(''); set({ ...entry, allRight: undefined, ...next }); };
   /** 번호를 고쳐 적으면 범위도 다시 잡는다 */
   const type = (wrong: string) => change({ text: { ...text, wrong }, keep: editing ? extraOf(editing, known) : [] });
   function cycle(n: number) {
@@ -125,8 +126,9 @@ function EntryCards() {
     <Card id="entry" title={`${fullName(student!)} · ${subject} ${editing ? '기록 고치기' : '번호 넣기'}`} right={exam
       ? `${known.size}문항 · ${exam.subjects.map((s) => `${subjectOf(s.textbook)} ${s.count}`).join(', ')}`
       : `${book!.name} · 1-${known.size}번`}>
-      <div className="entry"><label className="field"><span>푼 날짜</span><input type="date" id="date" min={FIRST_DATE} value={entry.date} onChange={(e) => change({ date: e.target.value })} /></label>
-        <label className="field"><span>틀린 번호</span><input type="text" name="wrong" value={text.wrong} placeholder="예) 3, 7, 12-15" autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === 'wrong')} onChange={(e) => type(e.target.value)} /></label></div>
+      <div className={`entry ${exam && !editing ? 'plus' : ''}`}><label className="field"><span>푼 날짜</span><input type="date" id="date" min={FIRST_DATE} value={entry.date} onChange={(e) => change({ date: e.target.value, allRight: entry.allRight })} /></label>
+        <label className="field"><span>틀린 번호</span><input type="text" name="wrong" value={text.wrong} placeholder="예) 3, 7, 12-15" autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === 'wrong')} onChange={(e) => type(e.target.value)} /></label>
+        {exam && !editing && <label className="check"><input type="checkbox" name="all-right" checked={allRight} disabled={dirty} onChange={(e) => change({ allRight: e.target.checked ? view.textbook : undefined })} /> 모두 맞음</label>}</div>
       <div aria-live="polite">{early && <div className="msg bad">{FIRST_SCHOOL_YEAR}년 1월 1일부터 푼 것만 넣을 수 있습니다.</div>}{active && <>
         {dateBad && !early && <div className="msg bad">푼 날짜를 넣어 주세요.</div>}
         {check.errors.map((e) => <div className="msg bad" key={e.message}>{e.message}</div>)}
@@ -139,7 +141,7 @@ function EntryCards() {
         <details className="fold" open={unfold ?? check.solved.length <= FOLD}><summary onClick={(e) => { e.preventDefault(); setUnfold(!(unfold ?? check.solved.length <= FOLD)); }}>번호 칸 {check.solved.length}개 <small>누르면 틀림 → 안 풂</small></summary><div className="grid">{check.solved.map((n) => { const m = mark(n); return <button type="button" key={n} className={`cell r-${m}`} aria-label={`${n}번 ${MARK[m][1]}`} onClick={() => cycle(n)}><b>{n}</b>{MARK[m][0]} {MARK[m][1]}</button>; })}</div></details></div>}
       {failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
       {/* 넣은 것이 있을 때만 화면 아래에 붙는다. 처음 화면에서는 번호 칸을 가리지 않게 */}
-      <div className={`row save ${dirty || editing ? 'held' : ''}`}>
+      <div className={`row save ${dirty || filled ? 'held' : ''}`}>
         <button type="button" className="btn main" id="save" disabled={blocked || busy} onClick={() => void save()}>{busy ? '잠깐만요' : `${subject} ${editing ? '고친 대로 저장' : '저장'}`}</button>
         {editing && <button type="button" className="btn plain" onClick={() => { setFailed(''); clear(); }}>고치기 그만두기</button>}
       </div>

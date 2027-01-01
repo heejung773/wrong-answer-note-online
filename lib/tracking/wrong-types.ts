@@ -19,6 +19,9 @@ export type WrongSummary = {
   solved: number;
 };
 
+/** 아직 틀린 문제가 있는 유형. 나중에 모두 맞힌 유형은 칸만 남고 세지 않는다 */
+export const openTypes = (types: WrongType[]) => types.filter((t) => t.left.length > 0);
+
 /** events = 보고 있는 학년의 기록, all = 모든 학년 기록(다음 학년에 다시 맞힌 것도 알기 위해) */
 export function wrongTypes(catalog: Catalog, events: Event[], all: Event[] = events): WrongSummary {
   const still = new Set(redoList(catalog, events, all).map((r) => r.problem.key));

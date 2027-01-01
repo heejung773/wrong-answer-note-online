@@ -169,6 +169,9 @@ export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole,
   return { ...check, errors, held, notices: [...repeated, ...(errors.length ? [] : check.notices)] };
 }
 
+/** 새 기록으로 저장할 만큼 넣었는지: 틀린 번호나 안 푼 번호가 있거나 '모두 맞음'을 골랐다. 시험은 번호가 없어도 범위가 있어 이것으로 막는다 */
+export const isFilled = ({ wrong, skipped, held }: Pick<ReturnType<typeof checkEntry>, 'wrong' | 'skipped' | 'held'>, allRight: boolean) => allRight || wrong.length > 0 || skipped.length > held.length;
+
 // ── 저장(화면과 상관없음) ─────────────────────────────────────
 
 /** 한 번의 기록. 화면에서 손으로 넣을 때도, 나중에 채점한 PDF 를 읽어 넣을 때도 같은 꼴이다. */

@@ -4,7 +4,7 @@ import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { formatNumbers, parseNumbers } from '../../lib/tracking/numbers.ts';
 import {
-  autoRange, changeGrade, checkEntry, checkNumbers, emptyStore, eventsOf, isDate, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
+  autoRange, changeGrade, checkEntry, checkNumbers, emptyStore, eventsOf, isDate, isFilled, missedIn, nameKey, nameProblem, periodsOf, promote, sameDayOverlap, saveRecord,
   openAt, sessionsFor, studentsIn, textbooksOf, type EntryText, type Period, type RecordInput, type Session, type Store, type Student,
 } from '../../lib/tracking/records.ts';
 
@@ -183,4 +183,13 @@ test('안 푼 번호는 칸이 없으므로 어떤 경우에도 그것 때문에
   assert.deepEqual([moved.errors, moved.solved, moved.skipped], [[], [103], []]);
   // 화면 말고 다른 길(PDF 읽기, 서버)로 들어온 겹침은 전처럼 막는다
   assert.equal(checkNumbers({ solved: [1, 2], wrong: [1], skipped: [1] }, known).errors.length, 1);
+});
+
+test('시험은 번호를 넣거나 모두 맞음을 골라야 저장할 것이 있다(저장 뒤 빈 칸에서 다시 눌러도 쌓이지 않게)', () => {
+  const exam = new Set([1, 2, 3, 4]), filled = (t: Partial<EntryText>, allRight = false, more = {}) => isFilled(checkEntry(entry(t), exam, { whole: true, ...more }), allRight);
+  const empty = checkEntry(entry({}), exam, { whole: true });
+  assert.deepEqual([empty.errors, empty.solved.length], [[], 4], '빈 칸도 오류는 아니라서 따로 막아야 한다');
+  assert.deepEqual([filled({}), filled({ wrong: ' , ' }), filled({}, false, { right: [2] }), filled({ wrong: '9' })], [false, false, false, false]);
+  assert.deepEqual([filled({}, true), filled({ wrong: '3' }), filled({ skipped: '4' })], [true, true, true]);
+  assert.equal(filled({}, false, { missed: new Set([2]) }), false, '저절로 안 푼 것으로 둔 번호는 넣은 것이 아니다');
 });

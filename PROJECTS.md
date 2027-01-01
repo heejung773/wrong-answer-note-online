@@ -194,6 +194,8 @@
   - 처방 글은 화면에서만 뺐다(`app/tracking/rx.tsx` 의 `Rx`, 색인의 처방 자료는 그대로). '이번에 풀 번호'(추천 번호)와 '풀릴 문제' 고르기, '더 풀 문항', '자세히'는 없앴다. 이 문서의 다른 줄에 나오는 추천 번호 설명은 없앤 그 칸 이야기다.
   - 옛 판정(`judge.ts`·`settings.ts`·`explain.ts`)은 화면에서 안 쓰고 시험과 함께 남겨 두었다. 이 문서의 다른 줄에 나오는 약함·지켜보기 설명은 그 판정 이야기다.
 - **입력 칸은 '틀린 번호' 하나**(선생님 2026-12-31·2027-01-01, 가지 `feat/tracking-one-wrong-0101`): 오답입력은 유형별로 자꾸 틀리는 것을 추적하려는 것이라 안 푼 번호 칸도 세모 칸도 없다. 번호 칸을 누르면 맞음 → 틀림 → 안 풂(안 풂은 여기서만 바꿈, 저장 칸 skipped, held 는 전과 같음). 틀림으로 다시 적은 번호는 적은 쪽이 이긴다(`checkEntry`). 표의 retry 칸에는 옛 세모가 남아 있다: 고치지 않고 `server/db.ts` `toSession` 에서만 wrong 에 합치며, 새로 저장할 때는 늘 빈 목록이다(`contentKey` 의 다섯째 칸도 그래서 늘 비움). 채점 PDF 읽기(`marks.ts`)의 세모·✓ 도 저장할 때 `parse-op.ts` 가 wrong 으로 모은다. 같은 판정이 `D:\약점추적\lib` 에도 있어 함께 고친다.
+- 저장은 넣은 것이 있을 때만(2027-01-01, `records.ts` `isFilled`): 시험·문제지는 모든 번호가 범위라, 빈 칸에서 저장되면 '모두 맞음' 기록이 쌓여 틀린 문제가 나중에 맞힘으로 바뀐다. 그래서 틀린 번호나 안 푼 번호가 있거나 '모두 맞음'을 골랐을 때만 눌린다. 그 표시는 저장하거나 번호를 넣거나 다른 시험으로 옮기면 풀린다. 고치기에는 표시가 없고 번호를 모두 지우면 전처럼 모두 맞음.
+- 자료를 바꿀 때의 과목(2027-01-01, `books.ts` `bookFor`): 보던 과목이 그 자료에 있으면 그대로, 없으면 그 자료에 마지막에 넣은 과목. 시험·문제지에서 돌아올 때는 그 학생에서 마지막에 보던 번호 교재의 과목(새로 고치면 잊음).
 - 넘기기: `sessionStorage` 한 번(`lib/tracking/handoff.ts`), 주소에 학생 이름 없음. 100문항이 넘으면 나눠 보냄.
 - 로컬에서 써 보기: `오답추적_로컬열기.cmd`(= `node scripts/tracking_local/start.mjs --open`) → http://127.0.0.1:4320/local-login . 4321 가짜 Supabase(`output/tracking-local/db.json`), 4322 PDF(R2 읽기만). 진짜 Supabase·노션 설정은 넘기지 않아 운영 기록·사용량에 쓰이지 않는다. 자동 로그인 주소는 `next dev` 에서만 있다. 로컬 PDF 에는 손풀이 QR 이 안 나온다(가짜 표가 비어 있음).
 - 자료 셋(12-26, 가지 `tracking-sources-1226`): 시너지 + 내신(160시험 3,566문항) + 모의고사(70회 2,100문항: 고3 35회, 12-28 에 고1 15회·고2 20회 더함. 고1 3월은 중학교 범위라 없음). 표 모양은 그대로, `tracking_records.textbook` 에 시험 이름이 들어간다: `naesin/동화고2_2026_1학기중간`, `mock/고3_2026-09_모평/확통`(고3은 선택과목까지), `mock/고1_2026-06_학평`(고1·고2는 선택과목 없음). 화면에서는 학년 → 연도 → 회차로 고른다. 이름·합치기 규칙은 모두 `lib/tracking/exams.ts`.
@@ -215,7 +217,7 @@
   - 문제 미리보기: 트윈 `preview.html` 을 iframe 으로 두고 쪽지로 이야기한다(`lib/tracking/preview.ts` 약속과 검사, `app/tracking/twin-view.tsx` 화면). 문제·수식·인쇄 틀은 트윈 것만 쓴다. 보내는 것은 번호·트윈 문항 id·과목뿐, 받는 것은 트윈 주소의 그 iframe 것만. 5초 안에 답이 없으면 트윈 로그인 안내가 나오고 고르기·저장은 그대로 된다. 트윈 주소는 `NEXT_PUBLIC_TWIN_URL`(없으면 https://twin.kangmath.com).
   - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다.
   - 가상 학생 시험판: `node scripts/tracking_demo/start.mjs --처음부터`(5191, 트윈 시험판은 5192). 바깥에 쓰지 않는다.
-- 시험: `npm run test:tracking`(125개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 36가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
+- 시험: `npm run test:tracking`(128개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 39가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지
