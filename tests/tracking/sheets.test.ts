@@ -13,7 +13,7 @@ import { redoList } from '../../lib/tracking/recommend.ts';
 import { checkEntry, eventsOf, type Event, type Result } from '../../lib/tracking/records.ts';
 import type { SheetOut } from '../../lib/tracking/server/sheets.ts';
 import { ALL_ON, counted, partsIn } from '../../lib/tracking/use.ts';
-import { candidates, isSheetId, keysOf, newSheetId, openPool, pickItems, sheetBook, sheetItems, withSheets, type Pool, type PracticeFile, type Sheet } from '../../lib/tracking/sheets.ts';
+import { candidates, isSheetId, keysOf, newSheetId, openPool, pickItems, sheetBook, sheetItems, usable, withSheets, type Pool, type PracticeFile, type Sheet } from '../../lib/tracking/sheets.ts';
 
 const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), file = (name: string) => path.join(DATA, `${name}.json`);
 const skip = existsSync(file('practice-algebra')) ? false : 'data/tracking/practice-*.json 이 없음(node scripts/tracking_practice.mjs)';
@@ -44,6 +44,19 @@ test('고르기: 맞힌 문항은 빼고, 안 푼 것이 떨어지면 전에 뽑
   const given = { id: 'x', items: [{ twin: 'B:a:4' }] } as unknown as Sheet, after = candidates(pool, '가', [ev(3, 'wrong'), ev(1, 'right'), ev(2, 'right')], [given]);
   assert.equal(after.find((i) => i.twin === 'B:a:4')!.fresh, 'given');
   assert.ok(twins(after).indexOf('B:a:4') > twins(after).indexOf('T:t:9') && twins(after).indexOf('B:a:4') < twins(after).indexOf('B:a:3'));
+});
+
+test('자료별 탭: 그 자료 안에서 따로 차례를 매기고, 많아도 잘리지 않는다. 탭의 수 = 줄 수 있는 수', () => {
+  const many = openPool({ ...toy, items: [...Array.from({ length: 60 }, (_, n): PracticeFile['items'][number] => [`B:b:${n}`, '', 0, 1, 'B', `synergy-algebra/1${String(n).padStart(3, '0')}`, '', `시너지 ${n}`]), ...toy.items] });
+  const events = [ev(3, 'wrong'), ev(2, 'right')], all = candidates(many, '가', events, []), only = candidates(many, '가', events, [], { source: 'T' });
+  assert.ok(twins(all).indexOf('T:t:9') >= 30, '전체에서 앞 30개만 보고 거르면 교과서는 안 보인다');
+  assert.deepEqual(twins(only), ['T:t:9']);
+  assert.deepEqual(twins(candidates(many, '가', events, [], { source: 'N' })), [], '똑같은 문제를 이미 맞힌 내신은 탭에도 없다');
+  for (const source of ['B', 'N', 'T', 'M']) assert.equal(candidates(many, '가', events, [], { source }).length, usable(many, '가', events, []).filter((i) => i.source === source).length, source);
+  assert.equal(all.length, usable(many, '가', events, []).length); assert.equal(new Set(twins(all)).size, all.length);
+  for (const limit of [1, 5, 15, 40]) assert.deepEqual(twins(candidates(many, '가', events, [], { limit })), twins(all).slice(0, limit), "'더 보기'를 눌러도 앞의 줄은 그대로");
+  // 난이도는 그 자료에 틀린 것이 없어도 그 유형에서 틀린 난이도를 따른다
+  assert.equal(candidates(many, '가', [ev(4, 'wrong')], [], { source: 'B' })[0].level, '중');
 });
 
 test('문항이 모자란 유형: 있는 만큼만, 없으면 빈 목록', () => {

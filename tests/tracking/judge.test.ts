@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
 import { reason } from '../../lib/tracking/explain.ts';
 import { judge, points } from '../../lib/tracking/judge.ts';
-import { practiceFor, redoList } from '../../lib/tracking/recommend.ts';
+import { redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Event, type Result, type Session } from '../../lib/tracking/records.ts';
 
 // 유형 둘(ㄱ 20문항, ㄴ 20문항), 난이도는 하·중·중상이 섞임
@@ -85,17 +85,14 @@ test('기록을 지우거나 고치면 판정도 처음부터 다시 계산된�
   assert.equal(stateOf(bad.map((e) => ({ ...e, result: 'right' as const }))).state, 'fine');
 });
 
-test('추천: 안 푼 것은 쉬운 것부터, 틀린 것은 다시 맞히면 빠진다', () => {
+test('다시 풀 문제: 틀린 것은 다시 맞히면 빠진다', () => {
   const session = (date: string, solved: number[], wrong: number[]): Session => ({
     id: date, studentId: 'a', date, schoolYear: 2027, grade: '고2', textbook: 'book', solved, wrong, skipped: [], method: 'typed', createdAt: date,
   });
   const first = eventsOf([session('2027-01-05', [3, 5, 6, 17], [5, 6])]);
-  const p = practiceFor(catalog, first, 'ㄱ');
-  assert.deepEqual(p.redo.map((x) => x.problem.number), [5, 6]);
-  assert.deepEqual(p.fresh.slice(0, 4).map((x) => x.number), [1, 2, 4, 7]);
-  assert.equal(p.fresh.length, 16);
+  assert.deepEqual(redoList(catalog, first).map((x) => x.problem.number), [5, 6]);
   const later = eventsOf([session('2027-01-05', [3, 5, 6, 17], [5, 6]), session('2027-01-09', [5], [])]);
-  assert.deepEqual(practiceFor(catalog, later, 'ㄱ').redo.map((x) => x.problem.number), [6]);
+  assert.deepEqual(redoList(catalog, later).map((x) => x.problem.number), [6]);
 });
 
 test('틀림은 다시 풀어 맞을 때까지 다시 풀 문제에 남고, 처음 기록은 지워지지 않는다', () => {

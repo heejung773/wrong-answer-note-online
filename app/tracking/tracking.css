@@ -139,14 +139,17 @@
   /* 유사문제 문제지 */
   .pick-type { border: 1px solid var(--soft); border-radius: 10px; background: #111c2c; padding: 10px 14px; }
   .pick-type > * + * { margin-top: 8px; }
-  .pick-type > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .pick-type > header h3 { font-size: 16px; font-weight: 750; } .pick-type > header .row { margin-left: auto; }
+  .pick-type > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .pick-type > header h3 { font-size: 16px; font-weight: 750; }
   .pick-type ol, .sheet ol { list-style: none; margin: 0; padding: 0; }
   .pick-type li, .sheet li { display: flex; align-items: center; gap: 4px 10px; padding: 5px 0; border-top: 1px solid var(--soft); }
   .pick-type li .level, .sheet li .level { flex: none; width: 30px; margin: 0; } .no { flex: none; width: 22px; text-align: right; font-weight: 800; }
-  .what { flex: 1; min-width: 0; } .pick-type li > .row { flex: none; flex-wrap: nowrap; }
+  .what { flex: 1; min-width: 0; }
   .tag { display: inline-block; border: 1px solid var(--soft); border-radius: 6px; padding: 0 7px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; margin-left: 4px; } .tag.made { border-color: var(--info-line); color: var(--info); }
+  /* 고른 수와 저장 단추: 목록이 길어도 늘 화면 아래에 */
+  #sheet-maker > * + * { margin-top: 12px; } .pick-type .check { min-height: 38px; padding: 0 2px; }
+  .pick-bar { position: sticky; bottom: 0; z-index: 3; background: var(--card); border-top: 1px solid var(--line); padding: 8px 0; } .pick-bar .btn.main { min-height: 42px; padding: 6px 20px; } .pick-bar > .msg { margin-bottom: 8px; } .pick-bar b { font-size: 18px; }
   button.what { border: 0; background: none; padding: 4px 0; min-height: 38px; font-size: 15px; color: inherit; text-align: left; } button.what:hover { color: var(--teal2); }
-  .lines li { scroll-margin: 12px 0; } .lines li.at { background: #1b3346; box-shadow: inset 3px 0 0 var(--teal); }
+  .lines li { scroll-margin: 12px 0 76px; } .lines li.at { background: #1b3346; box-shadow: inset 3px 0 0 var(--teal); }
   /* 왼쪽 = 문항 줄, 오른쪽 = 문제(따라다님). 좁으면 문제가 위에 붙어 있고 아래로 줄이 지나간다 */
   .with-view { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
   .lines { min-width: 0; } .lines > * + * { margin-top: 12px; }
@@ -191,7 +194,6 @@
     /* 좁으면 이름 아래에 오답 유형 수: 다섯 과목이 두 줄에 들어간다 */
     details.type > summary { grid-template-columns: 84px 1fr auto; } .missed b { font-size: 17px; } details.type .why { grid-column: 1 / -1; }
     .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
-    .pick-type li { flex-wrap: wrap; } .pick-type li > .what { flex-basis: calc(100% - 80px); } .pick-type li > .row { margin-left: auto; }
     .day { grid-template-columns: 1fr; gap: 2px; } .exam { grid-template-columns: 1fr; gap: 2px; }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
     .stack tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } .stack tr:last-child { border-bottom: 0; }

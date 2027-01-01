@@ -4,24 +4,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
 import { printUrl } from '@/lib/tracking/preview';
 import type { Event } from '@/lib/tracking/records';
-import { candidates, doneOn, easyFirst, FRESH_NAME, LIST_MAX, newSheetId, pickItems, sheetBook, SHEET_MAX, type Candidate, type Pool, type Sheet } from '@/lib/tracking/sheets';
+import { candidates, doneOn, easyFirst, FRESH_NAME, newSheetId, pickItems, sheetBook, SHEET_MAX, usable, type Candidate, type Pool, type Sheet } from '@/lib/tracking/sheets';
 import type { WrongType } from '@/lib/tracking/wrong-types';
 import { loadPool } from './client';
-import { Card, MathText, Pick, shortDate, today } from './parts';
+import { Card, MathText, shortDate, Tabs, today } from './parts';
 import { useTracking } from './tracking-app';
 import { WithView, type At } from './twin-view';
 
-const PER = 3;
-const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' };
-/** 트윈에 문항이 없어 문제지에 담지 못하는 교재 */
-const MISSING: Record<string, string> = { 공통수학2: '고쟁이 공통수학2는 트윈에 문항이 없어 담지 못합니다.' };
+/** 유형마다 처음에 골라 두는 수, 처음 보이는 줄 수, '더 보기'마다 늘어나는 수 */
+const PER = 3, FIRST = 5, STEP = 10;
+/** 자료 이름. 탭도 이 차례 */
+const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' }, ALL = 'all';
 
-type Props = { textbook: string; /** 오답 유형, 많이 틀린 것부터 */ types: WrongType[]; /** 처음에 고를 유형 */ start: string[]; /** 끈 자료까지 모든 기록 */ events: Event[]; onClose: () => void };
+type Props = { textbook: string; /** 오답 유형, 많이 틀린 것부터 */ types: WrongType[]; /** 처음에 골라 둘 유형 */ start: string[]; /** 끈 자료까지 모든 기록 */ events: Event[]; onClose: () => void };
 
 /** 미리보기에서 누른 문제의 줄이 화면에 보이게 */
 const toLine = (id: string) => document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
-/** 오답 유형에서 유사문제를 눈으로 보며 골라 문제지로 저장하고, 바로 인쇄 화면을 연다 */
+/** 틀린 유형의 유사문제를 자료별 탭으로 보며 골라 문제지로 저장하고, 바로 인쇄 화면을 연다 */
 export function SheetMaker(props: Props) {
   const { file, subject } = BOOKS.find((b) => b.textbook === props.textbook)!, [pool, setPool] = useState<Pool>(), [problem, setProblem] = useState('');
   useEffect(() => {
@@ -29,33 +29,45 @@ export function SheetMaker(props: Props) {
     loadPool(file).then((p) => { if (on) setPool(p); }, (e: Error) => { if (on) setProblem(e.message); });
     return () => { on = false; };
   }, [file]);
-  return <Card id="sheet-maker" title={`${subject} 유사문제 고르기`} right={<button type="button" className="btn small plain" onClick={props.onClose}>닫기</button>}>
-    {pool ? <Maker {...props} pool={pool} subject={subject} /> : problem ? <div className="msg bad">{problem}</div> : <p className="muted">문항 목록을 불러오는 중입니다.</p>}
-  </Card>;
+  return <div id="sheet-maker">{pool ? <Maker {...props} pool={pool} subject={subject} /> : problem ? <div className="msg bad">{problem}</div> : <p className="muted">문제를 불러오는 중입니다.</p>}</div>;
 }
 
 function Maker({ types, start, events, onClose, pool, subject }: Props & { pool: Pool; subject: string }) {
   const { student, period, sheets, write, busy, say } = useTracking();
-  const [codes, setCodes] = useState(start), [items, setItems] = useState<Candidate[]>(() => pickItems(pool, start, PER, events, sheets));
+  /** 한 번이라도 고른 문항. 고르기를 풀어도 줄이 사라지지 않게 남겨 둔다 */
+  const [touched, setTouched] = useState<Candidate[]>(() => pickItems(pool, start, PER, events, sheets));
+  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(touched.map((i) => i.twin)));
+  const [tab, setTab] = useState(ALL), [limits, setLimits] = useState<Record<string, number>>({});
   const [id, setId] = useState(newSheetId), [failed, setFailed] = useState(''), saving = useRef(false);
   const [at, setAt] = useState<At>(null), [missing, setMissing] = useState<string[]>([]);
-  const typeOf = (code: string) => types.find((t) => t.code === code);
-  const inType = (code: string) => items.filter((i) => i.type === code);
-  /** 유형 차례대로, 그 안에서는 쉬운 것부터 */
-  const put = (list: Candidate[], { order = codes, see }: { order?: string[]; /** 새로 넣어 미리보기에서 보여 줄 문항 */ see?: Candidate } = {}) => { setFailed(''); if (see) setAt({ twin: see.twin }); setId(newSheetId()); setItems(order.flatMap((c) => easyFirst(list.filter((i) => i.type === c)))); };
-  /** 유형마다 더 줄 수 있는 문항을 차례대로 */
-  const spare = useMemo(() => new Map(codes.map((c) => { const mine = new Set(items.map((i) => i.twin)); return [c, candidates(pool, c, events, sheets, items).filter((i) => !mine.has(i.twin))]; })), [pool, codes, items, events, sheets]);
-  const more = types.filter((t) => !codes.includes(t.code));
-  const shown = useMemo(() => items.map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })), [items]);
-  const no = new Map(shown.map((i) => [i.twin, i.no])), lost = shown.filter((i) => missing.includes(i.twin)).map((i) => `${i.no}번`);
 
-  function addType(code: string) {
-    const order = [...codes, code], added = easyFirst(candidates(pool, code, events, sheets, items).slice(0, PER));
-    setCodes(order);
-    put([...items, ...added], { order, see: added[0] });
+  /** 유형마다 줄 수 있는 문항 모두. 탭의 수와 '더 보기'의 남은 수를 여기서 센다 */
+  const stock = useMemo(() => new Map(types.map((t) => [t.code, usable(pool, t.code, events, sheets)])), [pool, types, events, sheets]);
+  const whole = useMemo(() => [...stock.values()].flat(), [stock]), inTab = (i: Candidate) => tab === ALL || i.source === tab;
+  const tabs = Object.entries(KIND).map(([source, name]) => ({ id: source, name, note: String(whole.filter((i) => i.source === source).length) })).filter((t) => t.note !== '0');
+  const limitOf = (code: string) => limits[`${tab} ${code}`] ?? FIRST;
+  /** 유형마다 이 탭에서 보이는 줄 */
+  const ranked = useMemo(() => new Map(types.map((t) => [t.code, candidates(pool, t.code, events, sheets, { source: tab === ALL ? undefined : tab, limit: limits[`${tab} ${t.code}`] ?? FIRST })])), [pool, types, events, sheets, tab, limits]);
+  /** 문제지에 실리는 차례: 많이 틀린 유형부터, 그 안에서는 쉬운 것부터 */
+  const items = useMemo(() => types.flatMap((t) => easyFirst(touched.filter((i) => i.type === t.code && on.has(i.twin)))), [types, touched, on]), full = items.length >= SHEET_MAX;
+  /** 미리보기에는 고른 문항이 차례대로. 아직 안 고른 줄을 누르면 그 문제가 맨 뒤에 */
+  const shown = useMemo(() => { const seen = whole.find((i) => i.twin === at?.twin && !on.has(i.twin)); return [...items, ...(seen ? [seen] : [])].map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })); }, [whole, items, at, on]);
+
+  function toggle(i: Candidate) {
+    const next = new Set(on);
+    if (!next.delete(i.twin)) {
+      next.add(i.twin);
+      setAt({ twin: i.twin });
+      if (!touched.some((x) => x.twin === i.twin)) setTouched([...touched, i]);
+    }
+    setOn(next); setFailed(''); setId(newSheetId());
   }
-  const dropType = (code: string) => { const order = codes.filter((c) => c !== code); setCodes(order); put(items, { order }); };
-  const swap = (i: Candidate, next: Candidate[]) => { const see = swapFor(i, next); put([...items.filter((x) => x !== i), see], { see }); };
+  /** 미리보기에서 누른 문항의 줄이 이 탭에 없으면 전체 탭에서 보인다 */
+  function fromView(twin: string) {
+    setAt({ twin });
+    if (!document.getElementById(`pick-${twin}`)) setTab(ALL);
+    setTimeout(() => toLine(`pick-${twin}`));
+  }
   async function save(print: boolean) {
     if (saving.current) return;
     saving.current = true;
@@ -72,34 +84,27 @@ function Maker({ types, start, events, onClose, pool, subject }: Props & { pool:
     } catch (error) { page?.close(); setFailed(error instanceof Error ? error.message : ''); } finally { saving.current = false; }
   }
 
+  if (!whole.length) return <p className="muted">줄 수 있는 유사문제가 없습니다. 이미 맞힌 문제는 뺐습니다.</p>;
+  const none = types.filter((t) => !stock.get(t.code)!.length);
   return <>
-    {MISSING[subject] && <p className="muted">{MISSING[subject]}</p>}
-    <WithView items={shown} at={at} onMissing={setMissing} onPick={(twin) => { setAt({ twin }); toLine(`pick-${twin}`); }}>
-    {lost.length > 0 && <div className="msg note">{lost.join(', ')} 문제를 트윈에서 찾지 못했습니다. 바꾸거나 빼 주세요.</div>}
-    {codes.map((code) => {
-      const t = typeOf(code), list = inType(code), next = spare.get(code) ?? [];
-      return <section className="pick-type" key={code} aria-label={t?.name}>
-        <header><h3><MathText>{t?.name ?? code}</MathText></h3><span className="muted">{list.length}문항</span>
-          <span className="row tight"><button type="button" className="btn small plain" disabled={!next.length || items.length >= SHEET_MAX} onClick={() => put([...items, next[0]], { see: next[0] })}>문항 더하기</button><button type="button" className="btn small plain" onClick={() => dropType(code)}>유형 빼기</button></span></header>
-        {list.length < PER && !next.length && <p className="msg note">이 유형은 줄 수 있는 문항이 {list.length ? `${list.length}개뿐입니다` : '없습니다'}. 이미 맞힌 문항은 빼고 셉니다.</p>}
-        <ol>{list.map((i) => <li key={i.twin} id={`pick-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}><b className="no">{no.get(i.twin)}</b><span className="level">{i.level}</span>
-          <button type="button" className="what" aria-pressed={at?.twin === i.twin} onClick={() => setAt({ twin: i.twin })}>{i.label} <span className={`tag ${i.variant ? 'made' : ''}`}>{KIND[i.source]} {i.variant ? '변형' : '원본'}</span>{i.fresh !== 'new' && <span className="tag">{FRESH_NAME[i.fresh]}</span>}</button>
-          <span className="row tight"><button type="button" className="btn small plain" disabled={!next.length} onClick={() => swap(i, next)}>바꾸기</button><button type="button" className="btn small plain" onClick={() => put(items.filter((x) => x !== i))}>빼기</button></span></li>)}</ol>
-        {next.length > 0 && <p className="muted">더 줄 수 있는 문항 {next.length >= LIST_MAX - PER ? `${next.length}개 넘게` : `${next.length}개`}</p>}
-      </section>;
-    })}
-    {!codes.length && <p className="muted">유형을 더해 주세요.</p>}
-    {more.length > 0 && <Pick label="유형 더하기" value="" empty="고르기" options={more.map((t) => ({ value: t.code, label: plain(t.name), group: `${t.wrong}개 틀림` }))} onChange={addType} />}
-    {failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
-    <div className="row"><button type="button" className="btn main" id="save-sheet" disabled={!items.length || busy} onClick={() => void save(true)}>저장하고 인쇄 <span className="count">{items.length}문항</span></button><button type="button" className="btn plain" id="save-only" disabled={!items.length || busy} onClick={() => void save(false)}>저장만</button></div>
-    </WithView>
+    {tabs.length > 1 && <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(whole.length) }, ...tabs]} value={tab} onPick={setTab} />}
+    <div id="similar" {...(tabs.length > 1 && { role: 'tabpanel', 'aria-labelledby': `tab-${tab}` })}><WithView items={shown} at={at} onMissing={setMissing} onPick={fromView}>
+      {types.map((t) => {
+        const list = ranked.get(t.code)!, rows = [...list, ...touched.filter((i) => i.type === t.code && inTab(i) && !list.some((x) => x.twin === i.twin))], left = stock.get(t.code)!.filter(inTab).length - rows.length;
+        return rows.length > 0 && <section className="pick-type" key={t.code} aria-label={t.name}>
+          <header><h3><MathText>{t.name}</MathText></h3><span className="muted">{t.wrong}개 틀림</span></header>
+          <ol>{rows.map((i) => <li key={i.twin} id={`pick-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}>
+            <label className="check"><input type="checkbox" aria-label={`${i.label} 고르기`} checked={on.has(i.twin)} disabled={full && !on.has(i.twin)} onChange={() => toggle(i)} /></label><span className="level">{i.level}</span>
+            <button type="button" className="what" aria-pressed={at?.twin === i.twin} onClick={() => setAt({ twin: i.twin })}>{i.label} <span className={`tag ${i.variant ? 'made' : ''}`}>{i.variant ? '변형' : '원본'}</span>{i.fresh !== 'new' && <span className="tag">{FRESH_NAME[i.fresh]}</span>}{missing.includes(i.twin) && <span className="tag">트윈에 없음</span>}</button></li>)}</ol>
+          {left > 0 && <button type="button" className="btn small plain" onClick={() => setLimits({ ...limits, [`${tab} ${t.code}`]: limitOf(t.code) + STEP })}>더 보기 <span className="count">{left}개 남음</span></button>}
+        </section>;
+      })}
+      {tab === ALL && none.length > 0 && <p className="muted">줄 문제가 없는 유형: {none.map((t, i) => <span key={t.code}>{i > 0 && ', '}<MathText>{t.name}</MathText></span>)}</p>}
+    </WithView></div>
+    <div className="pick-bar">{failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
+      <div className="row"><span aria-live="polite">고른 <b>{items.length}</b>문항{full && ` (${SHEET_MAX}문항까지)`}</span><button type="button" className="btn main" id="save-sheet" disabled={!items.length || busy} onClick={() => void save(true)}>저장하고 인쇄</button><button type="button" className="btn plain" id="save-only" disabled={!items.length || busy} onClick={() => void save(false)}>저장만</button></div></div>
   </>;
 }
-
-/** 고르기 칸에는 수식을 그릴 수 없어 $ 와 \ 만 뺀다 */
-const plain = (name: string) => name.replace(/\$|\\[a-z]+ ?|[{}]/g, '');
-/** 바꿀 때는 난이도가 가장 가까운 다음 문항으로 */
-const swapFor = (i: Candidate, next: Candidate[]) => next.find((x) => x.level === i.level && x.fresh === next[0].fresh) ?? next[0];
 
 /** 만든 문제지. 인쇄 화면을 바로 열고, 채점한 뒤 문제지 번호로 넣는다 */
 export function SheetList({ subject }: { subject: string }) {

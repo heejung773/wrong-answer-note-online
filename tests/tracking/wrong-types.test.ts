@@ -31,6 +31,12 @@ test('같은 문제를 여러 번 틀려도 1개. 다시 맞히면 틀린 수는
   assert.deepEqual(brief(twice, right), [['가1', 1, 1, 1, '1○']]); assert.deepEqual(brief([at('2027-02-01', 1, 'right')], [...twice, at('2027-02-01', 1, 'right')]), []);
 });
 
+test("'자세히'에는 틀린 기록과 그 뒤 다시 맞힌 기록만. 틀린 적 없이 맞힌 것은 없다", () => {
+  const events = [at('2027-01-01', 1, 'right'), at('2027-01-01', 2, 'wrong'), at('2027-01-01', 3, 'right'), at('2027-01-02', 1, 'wrong'), at('2027-01-03', 2, 'right'), at('2027-01-03', 3, 'right')], [t] = wrongTypes(catalog, events).types;
+  assert.deepEqual(t.events.map((e) => [e.date.slice(-1), e.number, e.result]), [['1', 2, 'wrong'], ['2', 1, 'wrong'], ['3', 2, 'right']]);
+  assert.deepEqual([t.wrong, t.solved, t.again], [2, 3, 1]);
+});
+
 test('자료가 달라도 똑같은 문제는 하나로 세고, 마지막에 틀린 쪽 이름으로 보인다', () => {
   const key = `${S}/0001`, mock: Event = { date: '2027-01-02', key: `${X}/0005`, number: 5, result: 'wrong', sessionId: 'x', same: key };
   const t = wrongTypes(catalog, [at('2027-01-01', 1, 'wrong'), mock]).types;

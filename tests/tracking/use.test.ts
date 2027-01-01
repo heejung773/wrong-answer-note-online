@@ -1,4 +1,4 @@
-/** 셀 자료 켜고 끄기·풀릴 문제 고르기. 수는 색인 파일을 바로 읽어 따로 센 값과 견준다(판정 코드를 쓰지 않음). */
+/** 셀 자료 켜고 끄기. 수는 색인 파일을 바로 읽어 따로 센 값과 견준다(판정 코드를 쓰지 않음). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -7,9 +7,9 @@ import type { IndexFile } from '../../lib/tracking/catalog.ts';
 import { linkSame, openExams, withExams, type ExamsFile } from '../../lib/tracking/exams.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
-import { pickSet, practiceFor, redoList } from '../../lib/tracking/recommend.ts';
+import { redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Session } from '../../lib/tracking/records.ts';
-import { ALL_ON, counted, drawFrom, partOf, partsIn, readUse, saveUse, type Part, type Use } from '../../lib/tracking/use.ts';
+import { ALL_ON, counted, partOf, partsIn, readUse, saveUse, type Part, type Use } from '../../lib/tracking/use.ts';
 
 const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), skip = existsSync(path.join(DATA, 'exams-naesin.json')) ? false : 'data/tracking 이 없음(npm run tracking:index)';
 const read = (name: string) => JSON.parse(readFileSync(path.join(DATA, `${name}.json`), 'utf8'));
@@ -57,31 +57,17 @@ test('켜고 끄기 서른두 가지 모두(시너지·고쟁이·내신·고1 �
   console.log('푼/틀림/다시풀기 모두', seen[0], '하나만', [30, 29, 27, 23, 15].map((i) => seen[i]).join('  '));
 });
 
-test('끈 자료는 다시 풀 문제에 없고, 거기서 푼 문제를 안 푼 것으로 권하지도 않는다', { skip }, () => {
-  const all = link(sessions), off: Part[] = ['gojaengi'], mine = link(counted(sessions, { ...ALL_ON, off })), go = catalog.more![0], weak = judge(catalog, mine).types.filter((t) => t.wrong > 1).map((t) => t.code);
-  assert.ok(weak.length > 2);
-  const solved = new Set(all.map((e) => e.key));
-  for (const code of weak) { const p = practiceFor(go, all, code, mine); assert.deepEqual(p.redo, []); assert.ok(p.fresh.every((x) => !solved.has(x.key))); }
-  for (const from of ['both', 'synergy', 'gojaengi'] as const) {
-    const picked = drawFrom(catalog, { off, from }).map((d) => [d.name, pickSet(d.catalog, all, weak, 4, mine)] as const);
-    assert.deepEqual(picked.map((x) => x[0]), { both: ['시너지', '고쟁이'], synergy: ['시너지'], gojaengi: ['고쟁이'] }[from]);
-    for (const [name, list] of picked) assert.ok(list.length > 0 && list.every((p) => p.textbook === (name === '시너지' ? CM1 : GO)));
-  }
-});
-
-test('모두 켜면(처음 상태) 시너지 기록만 있는 학생의 시너지 번호는 전과 같다. 고쟁이 없는 과목에는 고를 것이 없다', { skip }, () => {
-  const events = link(sessions.slice(0, 1)), weak = judge(catalog, events).types.filter((t) => t.wrong > 1).map((t) => t.code), [first] = drawFrom(catalog, ALL_ON);
-  assert.deepEqual(pickSet(first.catalog, events, weak, 4, events), pickSet(openSubject(raw, CM1), eventsOf(sessions.slice(0, 1)), weak, 4));
+test('그 과목에 기록이 있는 자료만 켜고 끌 수 있다', { skip }, () => {
   const algebra = openSubject(read('algebra'), 'synergy-algebra');
-  assert.equal(algebra.more, undefined); assert.deepEqual(drawFrom(algebra, { off: [], from: 'gojaengi' }).map((d) => d.name), ['시너지']);
+  assert.equal(algebra.more, undefined);
   assert.deepEqual(partsIn(algebra, eventsOf(sessions)), []); assert.deepEqual(partsIn(catalog, eventsOf(sessions)), ['synergy', 'gojaengi', 'naesin', 'mock1', 'mock2']);
 });
 
 test('고른 것은 브라우저에 남고, 모양이 이상하면 모두 켠 것으로', () => {
-  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }, use: Use = { off: ['gojaengi', 'mock2'], from: 'synergy' };
+  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }, use: Use = { off: ['gojaengi', 'mock2'] };
   assert.deepEqual(readUse(box), ALL_ON); saveUse(box, use); assert.deepEqual(readUse(box), use);
-  for (const bad of ['', '{', '3', '{"off":"x","from":"toString"}']) { kept.set('tracking-use', bad); assert.deepEqual(readUse(box), ALL_ON, bad); }
-  kept.set('tracking-use', '{"off":["naesin","mock"],"from":"both"}'); assert.deepEqual(readUse(box), { off: ['naesin', 'mock1', 'mock2', 'mock3'], from: 'both' }, '학년을 나누기 전에 끈 모의고사');
+  for (const bad of ['', '{', '3', '{"off":"x"}']) { kept.set('tracking-use', bad); assert.deepEqual(readUse(box), ALL_ON, bad); }
+  kept.set('tracking-use', '{"off":["naesin","mock"],"from":"both"}'); assert.deepEqual(readUse(box), { off: ['naesin', 'mock1', 'mock2', 'mock3'] }, '학년을 나누기 전에 끈 모의고사(옛 from 칸은 버림)');
   assert.deepEqual(['mock/고1_2026-06_학평/0003', 'mock/고2_2026-03_학평', 'mock/고3_2026-09_모평/확통', 'naesin/x', 'synergy-algebra'].map(partOf), ['mock1', 'mock2', 'mock3', 'naesin', 'synergy']);
 });
 

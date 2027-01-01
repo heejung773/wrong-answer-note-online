@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
 import { examName, keyName, kindOf, linkSame, openExams, parseExam, problemName, withExams, type ExamsFile } from '../../lib/tracking/exams.ts';
 import { judge } from '../../lib/tracking/judge.ts';
-import { practiceFor, redoList } from '../../lib/tracking/recommend.ts';
+import { redoList } from '../../lib/tracking/recommend.ts';
 import { checkEntry, eventsOf, sameDayOverlap, type Session, type Store } from '../../lib/tracking/records.ts';
 
 const synergy = (textbook: string, subject: string, code: string): IndexFile => ({
@@ -55,11 +55,8 @@ test('시너지와 시험을 합쳐 판정한다: 따로면 지켜보기, 합치
   assert.equal(link([book])[0].same, undefined);
 });
 
-test('더 풀 번호는 시너지에서만, 시험에서 틀린 것은 따로 준다', () => {
-  const events = link([session(NAESIN, '2027-04-20', all, [1])]), p = practiceFor(A, events, 'A');
-  assert.ok(p.fresh.every((x) => x.textbook === 'synergy-algebra'));
-  assert.deepEqual([p.redo.length, p.exams.map((x) => x.problem.number)], [0, [1]]);
-  assert.ok(!p.fresh.some((x) => x.number === 3), '시험에서 이미 푼 똑같은 문제(대수 3번)는 안 푼 것이 아니다');
+test('시험에서 틀린 것도 다시 풀 문제에 그 시험의 번호로 나온다', () => {
+  assert.deepEqual(redoList(A, link([session(NAESIN, '2027-04-20', all, [1])])).map((r) => [r.problem.textbook, r.problem.number]), [[NAESIN, 1]]);
 });
 
 test('똑같은 문제: 같은 날은 한 번만(나쁜 쪽), 다른 날은 다시 푼 것', () => {

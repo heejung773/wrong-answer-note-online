@@ -370,10 +370,10 @@ function NewStudent() {
 }
 
 /** [오답노트 만들기]. 100문항이 넘으면 나눈 단추 여러 개 */
-export function NoteButtons({ textbook, numbers, label = '오답노트 만들기', small }: { textbook: string; numbers: number[]; label?: string; small?: boolean }) {
+export function NoteButtons({ textbook, numbers, label = '오답노트 만들기' }: { textbook: string; numbers: number[]; label?: string }) {
   const { makeNote } = useTracking(), parts = splitForNotes(numbers);
   return parts.map((part, i) => (
-    <button type="button" key={i} className={`btn ${small ? 'small' : ''}`} onClick={() => makeNote(textbook, part)} title={`${part[0]}-${part.at(-1)}번 안에서 ${part.length}문항`}>
+    <button type="button" key={i} className="btn" onClick={() => makeNote(textbook, part)} title={`${part[0]}-${part.at(-1)}번 안에서 ${part.length}문항`}>
       {label}{parts.length > 1 ? ` ${i + 1}/${parts.length}` : ''} <span className="count">{part.length}문항</span>
     </button>
   ));

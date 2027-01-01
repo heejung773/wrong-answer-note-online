@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { MACROS, splitMath, type Prescription } from '@/lib/tracking/prescription';
 import { renderToString } from '@/lib/tracking/katex/katex.min.js';
 
@@ -29,6 +29,17 @@ export function Pick({ label, name = label, value, options, onChange, empty = '�
     {!known && <option value="" disabled>{empty}</option>}
     {[...groups].map(([group, list]) => { const items = list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>); return group ? <optgroup key={group} label={group}>{items}</optgroup> : items; })}
   </select></label>;
+}
+/** 탭. 글쇠: ← → Home End. panel = 탭이 여는 칸의 id */
+export function Tabs({ label, panel, items, value, onPick }: { label: string; panel: string; items: { id: string; name: string; note: string; style?: CSSProperties }[]; value: string; onPick: (id: string) => void }) {
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = items.findIndex((x) => x.id === value), last = items.length - 1;
+    const to = ({ ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at ? at - 1 : last, Home: 0, End: last } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); onPick(items[to].id); (e.currentTarget.children[to] as HTMLElement).focus();
+  };
+  return <div className="tabs" role="tablist" aria-label={label} tabIndex={-1} onKeyDown={move}>{items.map((x) => { const on = x.id === value; return (
+    <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} aria-selected={on} aria-controls={panel} tabIndex={on ? 0 : -1} style={x.style} onClick={() => onPick(x.id)}><b>{x.name}</b> <span>{x.note}</span></button>); })}</div>;
 }
 /** 여러 개 켜고 끄기 */
 export const Checks = ({ label, items, onToggle }: { label: string; items: { value: string; label: string; on: boolean }[]; onToggle: (value: string) => void }) => (

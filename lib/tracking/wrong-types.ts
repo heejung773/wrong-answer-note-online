@@ -13,7 +13,7 @@ export type WrongType = {
   /** 틀린 문항(다시 맞힌 것까지)·푼 문항·다시 맞힌 문항 수 */
   wrong: number; solved: number; again: number;
   items: WrongItem[];
-  /** 이 유형에서 푼 것 모두(푼 차례). repeat = 전에 푼 문제를 다시 품 */
+  /** 틀린 기록과, 틀린 뒤 다시 맞힌 기록(푼 차례). 틀린 적 없이 맞힌 것은 뺀다: 교재의 맞음은 어림으로 채운 것이라. repeat = 전에 푼 문제를 다시 품 */
   events: (Event & { problem: Problem; repeat: boolean })[];
 };
 export type WrongUnit = { unit: string; solved: number; wrong: number; types: number };
@@ -42,7 +42,7 @@ export function wrongTypes(catalog: Catalog, events: Event[], all: Event[] = eve
     if (!code) continue;
     const t = types.get(code) ?? { code, name: now.first.typeName, unit: now.first.unit, wrong: 0, solved: 0, again: 0, items: [], events: [] };
     types.set(code, t);
-    t.events.push({ ...e, problem, repeat: !!at });
+    if (now.wrong) t.events.push({ ...e, problem, repeat: !!at });
   }
   const units = new Map<string, WrongUnit>();
   let wrong = 0, untyped = loose.size;

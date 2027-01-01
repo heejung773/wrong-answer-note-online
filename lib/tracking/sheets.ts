@@ -95,22 +95,29 @@ const levelAt = (d: Difficulty) => DIFFICULTIES.indexOf(d);
 const TIER: Record<Fresh, number> = { new: 0, given: 1, missed: 2 };
 const FROM = 'BNMTG';
 
+/** 그 유형에서 줄 수 있는 문항 모두(차례 없음). 맞힌 문항은 뺀다. 화면의 탭에 적는 수도 이것을 센다 */
+export function usable(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[]): Candidate[] {
+  const last = lastEvents(events), given = new Set(sheets.flatMap((s) => s.items.map((i) => i.twin)));
+  return (pool.byType.get(typeCode) ?? []).flatMap((i) => {
+    const r = (last.get(i.same || keyOf(i)) ?? last.get(keyOf(i)))?.result;
+    return r === 'right' ? [] : [{ ...i, fresh: r ? 'missed' as const : given.has(i.twin) ? 'given' as const : 'new' as const }];
+  });
+}
+
 /**
- * 그 유형에서 줄 문항을 줄 차례대로 모두. 맞힌 문항은 뺀다.
+ * 그 유형에서 줄 문항을 줄 차례대로. source 를 주면 그 자료 안에서만 차례를 매긴다(전체에서 자른 뒤 거르지 않는다). limit 은 앞에서부터 몇 개.
  * 안 푼 것 → 전에 문제지로 뽑아 간 것 → 전에 틀린 것 차례이고, 그 안에서 난이도는 틀린 난이도의 한 단계 아래 → 같은 단계 → 한 단계 위를 돌아가며(없으면 가까운 것).
  * 같은 단계는 틀린 문항의 변형을 먼저, 아래·위 단계는 원본을 먼저 준다. taken 과 한 식구(원본과 그 변형, 똑같은 문제)인 것은 맨 뒤로 보낸다.
- * events = 그 학생의 모든 기록(끈 자료까지), 문제지 번호는 원래 문항으로 바꾼 것
+ * limit 을 늘려도 앞의 차례는 그대로다. events = 그 학생의 모든 기록(끈 자료까지), 문제지 번호는 원래 문항으로 바꾼 것
  */
-export function candidates(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[], taken: PracticeItem[] = []): Candidate[] {
-  const last = lastEvents(events), resultOf = (i: PracticeItem) => (last.get(i.same || keyOf(i)) ?? last.get(keyOf(i)))?.result;
-  const given = new Set(sheets.flatMap((s) => s.items.map((i) => i.twin))), all = pool.byType.get(typeCode) ?? [];
-  const missed = all.filter((i) => resultOf(i) === 'wrong'), near = new Set(missed.map((i) => i.parent));
+export function candidates(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[], { taken = [], source, limit = Infinity }: { taken?: PracticeItem[]; source?: string; limit?: number } = {}): Candidate[] {
+  const all = usable(pool, typeCode, events, sheets), missed = all.filter((i) => i.fresh === 'missed'), near = new Set(missed.map((i) => i.parent));
   // 틀린 문항이 가장 많은 난이도(같으면 쉬운 쪽). 목록에 없는 교재에서만 틀렸으면 '중'
   const count = DIFFICULTIES.map((d) => missed.filter((i) => i.level === d).length), most = Math.max(...count), base = most ? count.indexOf(most) : 1;
-  const left: Candidate[] = all.flatMap((i) => { const r = resultOf(i); return r === 'right' ? [] : [{ ...i, fresh: r ? 'missed' as const : given.has(i.twin) ? 'given' as const : 'new' as const }]; });
+  const left = source ? all.filter((i) => i.source === source) : all;
   const used = new Set(taken.flatMap(family)), out: Candidate[] = [];
   const start = taken.filter((i) => i.type === typeCode).length;
-  while (left.length) {
+  while (left.length && out.length < limit) {
     const step = [-1, 0, 1][(start + out.length) % 3], want = Math.min(4, Math.max(0, base + step));
     const cost = (i: Candidate) => [
       TIER[i.fresh], Number(family(i).some((f) => used.has(f))), Math.abs(levelAt(i.level) - want), levelAt(i.level),
@@ -121,18 +128,15 @@ export function candidates(pool: Pool, typeCode: string, events: Event[], sheets
     const [next] = left.splice(best, 1);
     out.push(next);
     family(next).forEach((f) => used.add(f));
-    if (out.length >= LIST_MAX) break;
   }
   return out;
 }
-/** 한 유형에서 차례를 매겨 보여 주는 가장 많은 수 */
-export const LIST_MAX = 30;
 const family = (i: PracticeItem) => [i.parent, i.same || i.key || i.twin];
 
 /** 처음 고른 문항: 유형마다 per 개씩. 문제지 안에서는 유형끼리 모으고 쉬운 것부터 */
 export function pickItems(pool: Pool, typeCodes: string[], per: number, events: Event[], sheets: Sheet[]): Candidate[] {
   const out: Candidate[] = [];
-  for (const code of typeCodes) out.push(...easyFirst(candidates(pool, code, events, sheets, out).slice(0, per)));
+  for (const code of typeCodes) out.push(...easyFirst(candidates(pool, code, events, sheets, { taken: out, limit: per })));
   return out;
 }
 export const easyFirst = <T extends { level: Difficulty }>(list: T[]) => list.toSorted((a, b) => levelAt(a.level) - levelAt(b.level));
