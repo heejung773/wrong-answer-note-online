@@ -58,12 +58,12 @@ function draw(tex: string) {
 /**
  * 글 속의 $…$ 를 수식으로. 띄어쓰기 없이 수식에 붙은 조사·쉼표·괄호는 한 낱말(.stick)로 묶어 줄 끝에서 떨어지지 않게 한다.
  */
-export function MathText({ children }: { children: string }) {
+export function MathText({ children, title = false }: { children: string; /** 제목 줄: 큰 분수를 작은 분수로. 아랫줄과 겹치지 않게 */ title?: boolean }) {
   const out: ReactNode[] = [];
   let word: ReactNode[] = [], hasMath = false;
   const flush = () => { if (word.length) out.push(hasMath ? <span className="stick" key={out.length}>{word}</span> : <Fragment key={out.length}>{word}</Fragment>); word = []; hasMath = false; };
   splitMath(children).forEach((part, i) => {
-    if (i % 2) { word.push(<span key={word.length} dangerouslySetInnerHTML={{ __html: draw(part) }} />); hasMath = true; return; }
+    if (i % 2) { word.push(<span key={word.length} dangerouslySetInnerHTML={{ __html: draw(title ? part.replaceAll('\\dfrac', '\\tfrac') : part) }} />); hasMath = true; return; }
     for (const piece of part.split(/(\s+)/)) if (/^\s/.test(piece)) { flush(); out.push(piece); } else if (piece) word.push(piece);
   });
   flush();

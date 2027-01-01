@@ -85,7 +85,7 @@ export function TypeList({ textbook, result: { types, untyped }, events }: { tex
       {types.map((t) => {
         const mine = stock?.get(t.code), n = picks[t.code]?.on.length ?? 0, here = open === t.code;
         return <section className="type-box" key={t.code} id={`type-${t.code}`} aria-label={t.name}>
-          <div className="type-head"><div><h3><MathText>{t.name}</MathText> <small>{shortUnit(t.unit)}</small></h3><Numbers of={t} named={mixed} /></div>
+          <div className="type-head"><div><h3><MathText title>{t.name}</MathText> <small>{shortUnit(t.unit)}</small></h3><Numbers of={t} named={mixed} /></div>
             {n > 0 && <span className="muted">{n}문항 고름</span>}
             {sheetsOn && (mine && !mine.length ? <span className="muted">유사문제 없음</span> : <button type="button" className={`btn small ${here ? 'plain' : ''}`} aria-expanded={here} onClick={() => void show(here ? '' : t.code)}>{here ? '닫기' : '유사문제 풀기'}</button>)}</div>
           {here && (pool && mine ? mine.length > 0 && <Similar key={t.code} code={t.code} types={types} pool={pool} stock={mine} touched={picks[t.code]?.touched ?? []} items={items} events={events} onToggle={toggle} /> : problem ? <div className="msg bad">{problem}</div> : <p className="muted">문제를 불러오는 중입니다.</p>)}

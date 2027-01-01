@@ -40,8 +40,8 @@ function Weak() {
     const { catalog } = books.get(t)!;
     return { textbook: t, result: wrongTypes(catalog, events, mine), redo: redoList(catalog, events, mine).length };
   }), [list, books, events, mine]);
-  // 처음에는 오답 유형이 가장 많은 과목(같으면 다시 풀 문제가 많은 과목)
-  const row = rows.find((x) => x.textbook === picked) ?? rows.toSorted((a, b) => b.result.types.length - a.result.types.length || b.redo - a.redo)[0];
+  // 처음에는 틀린 문제가 가장 많은 과목, 같으면 과목 차례
+  const row = rows.find((x) => x.textbook === picked) ?? rows.toSorted((a, b) => b.redo - a.redo)[0];
   const scope = row?.textbook, subject = scope ? books.get(scope)!.catalog : undefined;
   const parts = subject ? partsIn(subject, whole) : (Object.keys(PART_NAME) as Part[]).filter((k) => sessions.some((s) => partOf(s.textbook) === k));
   const off = parts.filter((k) => use.off.includes(k));
@@ -55,7 +55,7 @@ function Weak() {
     {lost.map((x) => <div className="msg bad" key={x}>{x}</div>)}
   </>}>
     {student && (!row ? (sessions.length ? <p className="muted">보여 줄 기록이 없습니다.</p> : <EmptyGuide />) : <>
-      {rows.length > 1 && <><Total rows={rows} /><Tabs label="과목" panel="subject" items={rows.map((x) => { const name = subjectOf(x.textbook); return { id: x.textbook, name, note: `오답 유형 ${x.result.types.length}`, style: colorOf(name) }; })} value={row.textbook} onPick={setPicked} /></>}
+      {rows.length > 1 && <><Total rows={rows} /><Tabs label="과목" panel="subject" items={rows.map((x) => { const name = subjectOf(x.textbook); return { id: x.textbook, name, note: `틀린 문제 ${x.redo}`, style: colorOf(name) }; })} value={row.textbook} onPick={setPicked} /></>}
       <div className="subject" id="subject" style={colorOf(subjectOf(row.textbook))} {...(rows.length > 1 && { role: 'tabpanel', 'aria-labelledby': `tab-${row.textbook}` })}>
         {row.result.solved + row.redo ? <Subject key={row.textbook} row={row} events={events} mine={mine} all={all} /> : <p className="muted">켜 둔 자료에는 {subjectOf(row.textbook)} 기록이 없습니다.</p>}</div></>)}
   </Split>;
@@ -66,17 +66,13 @@ function EmptyGuide() {
   return <Card title={fullName(student!)} right={`${view.year} ${view.grade}`}><p>아직 기록이 없습니다. <a href="#record">오답입력</a></p></Card>;
 }
 
-/** 한 줄짜리 요약: 이름과 수 */
-const Stats = ({ items }: { items: [string, number][] }) => <ul className="stats">{items.map(([name, n]) => <li key={name}>{name} <b>{n}</b></li>)}</ul>;
-
 type Row = { textbook: string; result: WrongSummary; redo: number };
 
-/** 모든 과목을 더한 수. 과목이 하나면 과목 제목과 같은 수라 나오지 않는다 */
+/** 모든 과목의 틀린 문제를 더한 수(= 탭에 적은 수의 합). 과목이 하나면 과목 제목과 같은 수라 나오지 않는다 */
 function Total({ rows }: { rows: Row[] }) {
   const { student, view } = useTracking();
-  const sum = (get: (x: Row) => number) => rows.reduce((n, x) => n + get(x), 0);
   return <section className="card total" aria-label="전체 요약"><h2>{fullName(student!)} · 전체</h2>
-    <Stats items={[['틀린 문제', sum((x) => x.redo)], ['오답 유형', sum((x) => x.result.types.length)]]} />
+    <p>틀린 문제 <b>{rows.reduce((n, x) => n + x.redo, 0)}</b></p>
     <span className="muted">{view.year} {view.grade} · {rows.length}과목</span></section>;
 }
 

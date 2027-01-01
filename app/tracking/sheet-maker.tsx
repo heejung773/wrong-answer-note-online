@@ -46,7 +46,7 @@ export function Similar({ code, types, pool, stock, touched, items, events, onTo
   return <div id="sheet-maker">
     <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(stock.length) }, ...(tabs.length > 1 ? tabs : []), { id: PICKED, name: '고른 문제', note: String(items.length) }]} value={tab} onPick={go} />
     <div id="similar" role="tabpanel" aria-labelledby={`tab-${tab}`}><WithView items={shown} page={tab} at={at} onMissing={setMissing} onPick={(twin) => { setAt({ twin }); toLine(`pick-${twin}`); }}>
-      {groups.map((g) => <section className="pick-type" key={g.code}>{g.name && <h4><MathText>{g.name}</MathText></h4>}<ol>{rows.map((i, n) => i.type === g.code && line(i, n + 1))}</ol></section>)}
+      {groups.map((g) => <section className="pick-type" key={g.code}>{g.name && <h4><MathText title>{g.name}</MathText></h4>}<ol>{rows.map((i, n) => i.type === g.code && line(i, n + 1))}</ol></section>)}
       {!rows.length && <p className="muted">고른 문제가 없습니다.</p>}
       {left > 0 && (rows.length < VIEW_MAX ? <button type="button" className="btn small plain" onClick={more}>더 보기 <span className="count">{left}개 남음</span></button> : <p className="muted">한 번에 {VIEW_MAX}문항까지 보입니다. 나머지 {left}개는 위의 자료 탭에서 보세요.</p>)}
     </WithView></div>

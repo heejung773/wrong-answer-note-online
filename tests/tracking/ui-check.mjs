@@ -385,17 +385,20 @@ try {
   assert.deepEqual(records().find((r) => r.textbook.startsWith('mock/')).wrong, [12, 22]);
   ok('모의고사: 회차 → 선택과목(학생마다 처음 한 번), 23~30번 미적분은 알려 주고 기록만, 고치기');
   await tab('weak', '볼 자료');
-  // 과목 탭: 오답 유형이 가장 많은 과목(같으면 다시 풀 문제가 많은 과목)이 먼저 열리고, 글쇠로도 옮긴다
+  /** 탭 수 = 그 과목 맨 위 칸의 틀린 문제, 더하면 전체 줄. 처음 열리는 것은 가장 많은 과목(같으면 앞 과목) */
+  const subjectTabs = () => js('[...document.querySelectorAll("[role=tab]")].map((e) => ({ name: e.querySelector("b").innerText, n: Number(e.innerText.match(/틀린 문제 (\\d+)/)[1]), on: e.ariaSelected === "true", focus: e === document.activeElement, color: e.style.getPropertyValue("--subject") }))');
+  const tabSums = async () => {
+    const first = await subjectTabs(); assert.equal(first.findIndex((t) => t.on), first.findIndex((t) => t.n === Math.max(...first.map((x) => x.n))), JSON.stringify(first));
+    for (const t of first) { await subject(t.name); assert.equal(await attempts(), t.n, t.name); }
+    const total = (await text('.total')).replace(/\s+/g, ' '); assert.ok(total.includes(`틀린 문제 ${first.reduce((n, t) => n + t.n, 0)} `) && !/오답 유형|푼 문항/.test(total), total); return first;
+  };
+  // 과목 탭: 글쇠로도 옮긴다
   {
-  const tabs = () => js('[...document.querySelectorAll("[role=tab]")].map((e) => ({ name: e.querySelector("b").innerText, weak: Number(e.innerText.match(/오답 유형 (\\d+)/)[1]), on: e.ariaSelected === "true", focus: e === document.activeElement, color: e.style.getPropertyValue("--subject") }))');
-  const first = await tabs(), on = first.find((t) => t.on); assert.ok(first.length > 1 && on.weak === Math.max(...first.map((t) => t.weak)), JSON.stringify(first));
+  const first = await tabSums(); assert.ok(first.length > 1);
   assert.equal(new Set(first.map((t) => t.color)).size, first.length); assert.equal(await js('!!document.querySelector("select[aria-label=\\"볼 과목\\"]")'), false);
-  const redos = []; for (const t of first) { await subject(t.name); redos.push([t, Number((await text('#wrong-types')).match(/오답 유형 (\d+)개/)?.[1] ?? 0), await attempts()]); }
-  assert.ok(redos.every(([t, weak]) => t.weak === weak)); assert.ok(redos.filter(([t]) => t.weak === on.weak).every(([, , redo]) => redo <= redos.find(([t]) => t.on)[2]), JSON.stringify(redos));
-  const plus = (i) => redos.reduce((n, r) => n + r[i], 0), total = await text('.total'); assert.ok(total.includes(`오답 유형 ${plus(1)}`) && total.includes(`틀린 문제 ${plus(2)}`) && !total.includes('푼 문항'), total);
-  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { End: 35, Home: 36, ArrowLeft: 37, ArrowRight: 39 }[k] }); await wait(150); const t = await tabs(), i = t.findIndex((x) => x.on); assert.ok(t[i].focus); assert.ok((await text('.subject h2')).endsWith(t[i].name)); return i; };
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { End: 35, Home: 36, ArrowLeft: 37, ArrowRight: 39 }[k] }); await wait(150); const t = await subjectTabs(), i = t.findIndex((x) => x.on); assert.ok(t[i].focus); assert.ok((await text('.subject h2')).endsWith(t[i].name)); return i; };
   await subject(first[0].name); assert.deepEqual([await key('ArrowRight'), await key('ArrowLeft'), await key('ArrowLeft'), await key('ArrowRight'), await key('End'), await key('Home')], [1, 0, first.length - 1, 0, first.length - 1, 0]);
-  ok(`과목 탭 ${first.length}개: 오답 유형이 많은 과목이 먼저, 전체 줄 = 과목 합, 색이 모두 다름, 글쇠로 옮기기`);
+  ok(`과목 탭 ${first.length}개: 틀린 문제가 많은 과목이 먼저, 전체 줄 = 탭 합 = 과목 칸 합, 색이 모두 다름, 글쇠로 옮기기`);
   }
   // 오답 유형: 기준 없이 모두 한 칸씩, 많이 틀린 것부터. 접은 것도 판정 글도 없다
   await subject('대수'); await has('시너지·내신·고3 모의고사');
@@ -624,6 +627,25 @@ try {
   await tab('weak', '유사문제 풀기'); assert.equal(await attempts(), 16); await has('모두 4번 · 누적 18개', '#log'); assert.match((await logs())[0], /동화고1 2026 2기말 5, 11, 18 3개$/); await wait(1500); await both('30_내신섞임');
   ok('오답 기록: 세 번 넣은 15개 = 남은 13 + 또 틀림 1 + 나중에 맞힘 1, 내신이 섞여도 맞음. 지난 기록에는 틀린 번호와 개수');
   ok('13문제: 단원 1·7·5, 유형 10칸, 연 두 유형만 한 장으로 저장');
+
+  // ── 세 과목: 공통수학2 와 대수가 5개로 같으면(유형은 대수가 더 많음) 앞 과목인 공통수학2 가 열린다 ──
+  await note('가상 셋과목', '2027-06-01', [3, 60, 120]); await note('가상 셋과목', '2027-06-02', [72, 150, 220, 225, 300], { textbook: 'synergy-common-math-2' }); await note('가상 셋과목', '2027-06-03', [1, 200, 400, 700, 1000], { textbook: 'synergy-algebra' }); await into('가상 셋과목', '고1');
+  await until('세 과목', async () => (await subjectTabs()).length === 3); await wait(1500); await both('31_세과목');
+  assert.deepEqual((await tabSums()).map((t) => [t.name, t.n, t.on]), [['공통수학1', 3, false], ['공통수학2', 5, true], ['대수', 5, false]]);
+  ok('세 과목 탭: 3·5·5, 전체 13, 같으면 앞 과목이 먼저');
+
+  // ── 분수·적분이 든 유형 이름: 아랫줄이나 칸 밖과 겹치지 않는다(유형 칸, 연 유형, 고른 문제 탭의 작은 제목) ──
+  await note('가상 분수', '2027-06-01', [45, 46, 1047, 1807]); await into('가상 분수', '고1');
+  const clash = () => js(`[...document.querySelectorAll('.type-head h3, .pick-type h4')].flatMap((h) => {
+    const inks = [...h.querySelectorAll('.katex *')].filter((e) => !e.closest('.katex-mathml') && ([...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim().length && n.data !== '\u200b') || /line|rule/.test(e.className))).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+    const over = h.parentElement.getBoundingClientRect(), under = (h.nextElementSibling ?? h).getBoundingClientRect(); if (!inks.length) return [];
+    const top = Math.min(...inks.map((r) => r.top)), bottom = Math.max(...inks.map((r) => r.bottom)), room = under.top - bottom;
+    return [{ name: h.innerText.slice(0, 12), room: Math.round(room * 10) / 10, above: Math.round((top - over.top) * 10) / 10 }]; })`);
+  const FRACTION = '공수1-다연-05', fits = async (where) => { const c = await clash(); assert.ok(c.length > 0 && c.every((x) => x.room >= 0 && x.above >= -6), `${where} ${JSON.stringify(c)}`); };
+  for (const w of [1440, 1050, 375]) { await size(w, 900, w < 640); await wait(300); await fits(`유형 칸 ${w}`); }
+  await size(1050, 900); await shot('32_분수이름_1050'); await openType(FRACTION); await openType('공수1-행렬-09'); await open2('고른 문제');
+  for (const w of [1050, 375]) { await size(w, 900, w < 640); await wait(300); await fits(`고른 문제 ${w}`); await shot(`33_분수이름_고른문제_${w}`); }
+  await size(1440, 900); ok('분수가 든 유형 이름이 아랫줄과 겹치지 않음(1440·1050·375)');
 
   // ── 틀린 유형이 많은 학생, 유사문제가 아주 많은 유형: 아무리 펴도 트윈이 받는 150문항까지 ──
   await note('가상 많음', '2027-06-01', [...range(1, 1500, 9), 1579], { textbook: 'synergy-algebra' }); await into('가상 많음', '고1');
