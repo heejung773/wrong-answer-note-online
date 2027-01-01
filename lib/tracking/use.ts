@@ -33,14 +33,16 @@ export function saveUse(box: Pick<Storage, 'setItem'>, use: Use) {
   try { box.setItem(KEY, JSON.stringify(use)); } catch { /* 저장소를 못 쓰는 브라우저: 이 창에서만 */ }
 }
 
-/** 단원별 오답분석을 펴 두었나. 학생·과목과 상관없이 하나 */
-const UNITS = 'tracking-units';
-export function readUnitsOpen(box: Pick<Storage, 'getItem'>): boolean {
-  try { return box.getItem(UNITS) !== 'closed'; } catch { return true; }
-}
-export function saveUnitsOpen(box: Pick<Storage, 'setItem'>, open: boolean) {
-  try { box.setItem(UNITS, open ? 'open' : 'closed'); } catch { /* 저장소를 못 쓰는 브라우저: 이 화면에서만 */ }
-}
+const keep = (box: Pick<Storage, 'setItem'>, key: string, value: string) => { try { box.setItem(key, value); } catch { /* 저장소를 못 쓰는 브라우저: 이 화면에서만 */ } };
+const kept = (box: Pick<Storage, 'getItem'>, key: string) => { try { return box.getItem(key); } catch { return null; } };
+/** 접는 카드(단원별 오답분석·유사문제 풀기)를 펴 두었나. 카드마다 따로, 학생·과목과는 상관없이 */
+export type Fold = 'units' | 'similar';
+export const readOpen = (box: Pick<Storage, 'getItem'>, fold: Fold) => kept(box, `tracking-${fold}`) !== 'closed';
+export const saveOpen = (box: Pick<Storage, 'setItem'>, fold: Fold, open: boolean) => keep(box, `tracking-${fold}`, open ? 'open' : 'closed');
+/** 유사문제를 유형마다 볼지, 틀린 번호마다 볼지 */
+export type By = 'type' | 'number';
+export const readBy = (box: Pick<Storage, 'getItem'>): By => (kept(box, 'tracking-similar-by') === 'number' ? 'number' : 'type');
+export const saveBy = (box: Pick<Storage, 'setItem'>, by: By) => keep(box, 'tracking-similar-by', by);
 
 export const counted = (sessions: Session[], { off }: Use) => (off.length ? sessions.filter((s) => !off.includes(partOf(s.textbook))) : sessions);
 export const inSubject = ({ byKey, loose }: Catalog, { key }: Event) => byKey.has(key) || !!loose?.has(key);

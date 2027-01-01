@@ -7,7 +7,7 @@ import { isExam, KIND_NAME, keyName, kindOf, problemName, shortName, type Kind }
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { redoList } from '@/lib/tracking/recommend';
 import { eventsOf, fullName, periodsOf, samePeriod, type Event, type Result } from '@/lib/tracking/records';
-import { counted, inSubject, PART_NAME, partOf, partsIn, readUnitsOpen, saveUnitsOpen, type Part } from '@/lib/tracking/use';
+import { counted, inSubject, PART_NAME, partOf, partsIn, readOpen, saveOpen, type Part } from '@/lib/tracking/use';
 import { wrongLog, wrongTypes, type WrongSummary } from '@/lib/tracking/wrong-types';
 import { call, light } from './client';
 import { Checks, FoldCard, MARK, MathText, Pick, shortDate, Split, Tabs } from './parts';
@@ -144,7 +144,7 @@ function ProblemView({ problem: p, onClose }: { problem: Problem; onClose: () =>
 
 /** 단원마다 아직 틀린 문제 수. 막대는 가장 많이 틀린 단원이 가득. 접어 둔 것은 이 브라우저에 남는다 */
 function Units({ units }: { units: WrongSummary['units'] }) {
-  const top = Math.max(...units.map((u) => u.count)), [open, setOpen] = useState(() => readUnitsOpen(localStorage));
+  const top = Math.max(...units.map((u) => u.count)), [open, setOpen] = useState(() => readOpen(localStorage, 'units'));
   if (!units.length) return null;
-  return <FoldCard id="units" title="단원별 오답분석" open={open} onToggle={() => { setOpen(!open); saveUnitsOpen(localStorage, !open); }}><ul className="units">{units.map((u) => <li key={u.unit}><span>{u.unit ? shortUnit(u.unit) : '단원 없음'}</span><div><i style={{ width: `calc((100% - 52px) * ${(u.count / top).toFixed(3)})` }} /><b>{u.count}개</b></div></li>)}</ul></FoldCard>;
+  return <FoldCard id="units" title="단원별 오답분석" open={open} onToggle={() => { setOpen(!open); saveOpen(localStorage, 'units', !open); }}><ul className="units">{units.map((u) => <li key={u.unit}><span>{u.unit ? shortUnit(u.unit) : '단원 없음'}</span><div><i style={{ width: `calc((100% - 52px) * ${(u.count / top).toFixed(3)})` }} /><b>{u.count}개</b></div></li>)}</ul></FoldCard>;
 }

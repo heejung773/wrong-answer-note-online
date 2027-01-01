@@ -14,22 +14,22 @@ const STEP = 50;
 /** 자료 이름. 탭도 이 차례 */
 const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' }, ALL = 'all', PICKED = 'picked';
 
-type Props = { code: string; /** 화면의 유형 차례 */ types: WrongType[]; pool: Pool; /** 이 유형에서 줄 수 있는 문항 모두. 탭의 수도 이것을 센다 */ stock: Candidate[]; /** 이 유형에서 한 번이라도 고른 것 */ touched: Candidate[]; /** 모든 유형에서 고른 것, 문제지에 실리는 차례 */ items: Candidate[]; events: Event[]; onToggle: (i: Candidate) => void };
+type Props = { code: string; /** 번호별로 열었을 때 그 문제의 난이도 */ level?: Candidate['level']; /** 화면의 유형 차례 */ types: WrongType[]; pool: Pool; /** 이 유형에서 줄 수 있는 문항 모두. 탭의 수도 이것을 센다 */ stock: Candidate[]; /** 이 유형에서 한 번이라도 고른 것 */ touched: Candidate[]; /** 모든 유형에서 고른 것, 문제지에 실리는 차례 */ items: Candidate[]; events: Event[]; onToggle: (i: Candidate) => void };
 
 /** 미리보기에서 누른 문제의 줄이 화면에 보이게 */
 const toLine = (id: string) => document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
 /** 한 유형의 유사문제를 자료별 탭으로 보며 고른다. '고른 문제'에는 다른 유형에서 고른 것도 함께 */
-export function Similar({ code, types, pool, stock, touched, items, events, onToggle }: Props) {
+export function Similar({ code, level, types, pool, stock, touched, items, events, onToggle }: Props) {
   const { sheets } = useTracking();
   const [tab, setTab] = useState(ALL), [limit, setLimit] = useState(STEP), [at, setAt] = useState<At>(null), [missing, setMissing] = useState<string[]>([]);
   const source = tab === ALL ? undefined : tab, picked = tab === PICKED ? items : null, chosen = new Set(items.map((i) => i.twin)), full = items.length >= SHEET_MAX;
   const tabs = Object.entries(KIND).map(([id, name]) => ({ id, name, note: String(stock.filter((i) => i.source === id).length) })).filter((t) => t.note !== '0');
   const rows = useMemo(() => {
     if (picked) return picked;
-    const list = candidates(pool, code, events, sheets, { source, limit }), extra = touched.filter((i) => (!source || i.source === source) && !list.some((x) => x.twin === i.twin));
+    const list = candidates(pool, code, events, sheets, { source, level, limit }), extra = touched.filter((i) => (!source || i.source === source) && !list.some((x) => x.twin === i.twin));
     return [...list, ...extra].slice(0, VIEW_MAX);
-  }, [picked, pool, code, events, sheets, source, limit, touched]);
+  }, [picked, pool, code, level, events, sheets, source, limit, touched]);
   /** 오른쪽 문제: 왼쪽 줄과 같은 차례, 같은 번호. '고른 문제' 말고는 화면용 번호다 */
   const shown = useMemo(() => rows.map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })), [rows]);
   const left = picked ? 0 : stock.filter((i) => !source || i.source === source).length - rows.length;
@@ -37,7 +37,7 @@ export function Similar({ code, types, pool, stock, touched, items, events, onTo
   function go(to: string) { setTab(to); setLimit(STEP); setAt(null); }
   function toggle(i: Candidate) { if (!chosen.has(i.twin)) setAt({ twin: i.twin }); else if (picked) setAt(null); onToggle(i); }
   /** 더 편 줄의 첫 문제로 오른쪽도 옮긴다 */
-  function more() { setLimit(limit + STEP); setAt({ twin: candidates(pool, code, events, sheets, { source, limit: limit + 1 }).at(-1)!.twin }); }
+  function more() { setLimit(limit + STEP); setAt({ twin: candidates(pool, code, events, sheets, { source, level, limit: limit + 1 }).at(-1)!.twin }); }
   const line = (i: Candidate, n: number) => <li key={i.twin} id={`pick-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}><b className="no">{n}</b>
     <label className="check"><input type="checkbox" aria-label={`${i.label} 고르기`} checked={chosen.has(i.twin)} disabled={full && !chosen.has(i.twin)} onChange={() => toggle(i)} /></label>
     <button type="button" className="what" aria-pressed={at?.twin === i.twin} onClick={() => setAt({ twin: i.twin })}>{i.label} <small>난이도 {i.level}</small>{i.fresh !== 'new' && <span className="tag">{FRESH_NAME[i.fresh]}</span>}{missing.includes(i.twin) && <span className="tag">트윈에 없음</span>}</button></li>;

@@ -39,7 +39,8 @@ export function openDb({ file, tracking = true } = {}) {
     if (!file) return;
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, JSON.stringify(data));
-    renameSync(`${file}.tmp`, file);
+    // 윈도에서는 백신이나 읽는 쪽이 잡고 있으면 잠깐 막힌다(EPERM·EBUSY)
+    for (let left = 20; ; left--) try { renameSync(`${file}.tmp`, file); return; } catch (error) { if (!left || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25); }
   };
   const table = (name) => { if (!data[name] || (!tracking && name.startsWith('tracking_'))) throw new Refused(404, 'PGRST205'); return data[name]; };
   const same = (a, b, columns) => columns.every((c) => a[c] === b[c]);

@@ -6,7 +6,7 @@ import type { Catalog, Problem } from '../../lib/tracking/catalog.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import type { Event } from '../../lib/tracking/records.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
-import { openTypes, wrongLog, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
+import { openTypes, wrongLog, wrongNumbers, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
 
 const S = 'synergy-algebra', X = 'mock/고3_2026-09_모평';
 const problem = (textbook: string, number: number, typeCode: string): Problem => ({ key: `${textbook}/${String(number).padStart(4, '0')}`, textbook, problemKey: String(number).padStart(4, '0'), number, label: `${number}번`, source: '', unit: typeCode ? `대수 > ${typeCode[0]}` : '대수 > 가', typeCode, typeName: typeCode && `이름 ${typeCode}`, difficulty: '중', selected: true, topic: '', answer: '' });
@@ -27,6 +27,13 @@ test('하나만 틀려도 나오고, 안 틀린 유형은 안 나온다. 많이 
   assert.deepEqual(brief([at(day, 1, 'wrong'), at(day, 2, 'right'), at(day, 21, 'right')]), [['가1', '1', '']]);
   assert.deepEqual(brief([at(day, 41, 'wrong'), at(day, 1, 'wrong'), at(day, 11, 'wrong'), at(day, 12, 'wrong'), at(day, 21, 'wrong'), at(day, 22, 'right')]), [['나1', '11,12', ''], ['가1', '1', ''], ['가0', '41', ''], ['나2', '21', '']]);
   assert.deepEqual(brief([]), []);
+});
+
+test('번호별: 지금 틀린 번호마다 한 줄, 시너지 → 고쟁이 → 문제지 → 시험, 안에서는 번호 차례. 유형을 모르는 번호는 없다', () => {
+  const day = '2027-01-01', go = problem('gojaengi-algebra', 2, '나1'), sheet = { ...problem('twin', 1, '가1'), label: '유사문제 1회 1번' }, more = { ...catalog, byKey: new Map([...catalog.byKey, [go.key, go], [sheet.key, sheet]]) } as Catalog;
+  const on = (p: Problem): Event => ({ date: day, key: p.key, number: p.number, result: 'wrong', sessionId: 'x' });
+  const r = wrongTypes(more, [on(problem(X, 5, '가1')), on(sheet), on(go), on(extra), at(day, 31, 'wrong'), at(day, 21, 'wrong'), at(day, 12, 'wrong'), at(day, 11, 'wrong'), at(day, 2, 'wrong'), at('2027-01-02', 2, 'right')]);
+  assert.deepEqual(wrongNumbers(r.types).map((x) => [x.problem.key, x.type.code]), [[`${S}/0011`, '나1'], [`${S}/0012`, '나1'], [`${S}/0021`, '나2'], [go.key, '나1'], [sheet.key, '가1'], [`${X}/0005`, '가1']]);
 });
 
 test('같은 문제를 여러 번 틀려도 1개. 다시 맞히면 다시 맞힘으로 옮기고, 그 뒤 또 틀리면 다시 틀림으로', () => {

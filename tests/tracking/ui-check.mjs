@@ -627,7 +627,7 @@ try {
   // 내신이 섞이면: 한 줄이 늘고, 시험 이름이 보인다
   await tab('record', '지난 기록'); await pick('자료', '내신'); await pick('학교', '동화고'); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); await setDate('2027-06-12'); await type('input[name=wrong]', '5, 11, 18'); await click('동화고1 2026 2기말 저장'); await has('방금 저장한 기록');
   await has('25문항 중 3개', '.past'); await open('/tracking#record', '지난 기록'); await wait(5000); await both('29_지난기록');
-  await tab('weak', '유사문제 풀기'); assert.equal(await attempts(), 16); await click('오답 기록', '#log button'); assert.equal((await logs()).length, 4); assert.match((await logs())[0], /동화고1 2026 2기말 5, 11, 18$/); await click('오답 기록', '#log button'); await wait(1500); await both('30_내신섞임');
+  await tab('weak', '유사문제 풀기'); await has('아직 안 만듦', '#redo'); /* 늦게 들어와 화면이 한 줄 밀린다 */ assert.equal(await attempts(), 16); await click('오답 기록', '#log button'); assert.equal((await logs()).length, 4); assert.match((await logs())[0], /동화고1 2026 2기말 5, 11, 18$/); await click('오답 기록', '#log button'); await wait(1500); await both('30_내신섞임');
   ok('오답 기록: 접힌 채 시작, 누르면 날짜마다 틀린 번호(또 틀림·나중에 맞힘 표시), 내신이 섞여도 맞음. 지난 기록에는 틀린 번호와 개수');
   ok('13문제: 단원 1·7·5, 유형 10칸, 연 두 유형만 한 장으로 저장');
 
@@ -646,6 +646,26 @@ try {
   await js('document.querySelector("#units button").focus()'); for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); await wait(150); assert.deepEqual(await folded(), OPEN, '글쇠');
   assert.equal(await js('localStorage.getItem("tracking-units")'), 'open');
   ok('단원별 오답분석: 제목 줄을 누르거나 엔터로 접고 펴며, 과목·학생을 바꾸고 새로 열어도 그대로');
+  }
+
+  // ── 유사문제 번호별: 틀린 번호마다 한 줄, 고른 것은 유형별과 함께 씀, 카드 접기 ──
+  {
+  await note('가상 번호별', '2027-06-01', [72, 150, 220], { textbook: 'synergy-common-math-2' }); await note('가상 번호별', '2027-06-02', [1, 19], { textbook: GO2 }); await into('가상 번호별', '고1'); await has('고쟁이', '#redo');
+  const mode = (name) => click(name, '.switch button'), now = () => js('document.querySelector(".switch [aria-pressed=true]")?.innerText ?? null'), rows = () => js('[...document.querySelectorAll("#wrong-types .type-box")].map((e) => e.ariaLabel)'), row = (name, words = '유사문제 풀기') => click(words, `[aria-label="${name}"] .type-head button`), on = async () => (await lines()).filter((x) => x.on).map((x) => x.id).sort();
+  const ready = (name) => until(`${name} 열림`, () => js(`document.querySelectorAll('[aria-label="${name}"] #similar li').length > 0`)), same2 = ten[0];
+  assert.equal(await now(), '유형별'); assert.equal(await attempts(), 5); const typed = await boxes(); assert.ok(typed.includes(same2));
+  await mode('번호별'); assert.deepEqual([await now(), await rows()], ['번호별', ['시너지 72', '시너지 150', '시너지 220', '고쟁이 19']], '유형 없는 고쟁이 1번은 없다'); assert.ok((await text('#redo')).includes('1, 19'));
+  assert.ok(!/\d+개|\d+문항|유형 없음/.test(await text('#wrong-types'))); await wait(1500); await both('40_번호별');
+  await row('시너지 150'); await ready('시너지 150'); assert.equal(await chosen(), 3); const first3 = await on(); assert.ok((await lines()).every((x) => typeOf2.get(x.id) === same2)); await same('번호별 하나');
+  await row('시너지 220'); await ready('시너지 220'); assert.equal(await js('document.querySelectorAll("#similar").length'), 1); assert.equal(await chosen(), 3, '같은 유형의 다른 번호는 더 담지 않는다'); assert.deepEqual(await on(), first3); await both('41_번호별_하나엶');
+  await click('유사문제 풀기', '#wrong-types h2 button'); assert.deepEqual([await js('!!document.querySelector("#wrong-types .type-box, .pick-bar, .switch")'), await js('document.querySelector("#wrong-types h2 button").ariaExpanded')], [false, 'false']); await both('42_유사문제접힘');
+  await click('유사문제 풀기', '#wrong-types h2 button'); await ready('시너지 220'); assert.equal(await chosen(), 3, '접었다 펴도 고른 것은 그대로'); assert.deepEqual(await on(), first3);
+  await mode('유형별'); assert.deepEqual([await now(), await boxes(), await chosen()], ['유형별', typed, 3]); assert.match(await text(`[id="type-${same2}"] .type-head`), /3문항 고름/); await openType(same2); assert.deepEqual(await on(), first3); await openType(same2, '닫기');
+  await mode('번호별'); await row('고쟁이 19'); await ready('고쟁이 19'); assert.equal(await chosen(), 6); await click('저장만'); await has('6문항 · 아직 채점 전', '#sheets'); assert.ok(first3.every((x) => db().tracking_sheets.at(-1).items.some((i) => i.twin === x)), '두 번호에서 고른 것이 한 장으로'); assert.deepEqual(Object.keys(db().tracking_sheets.at(-1).items[0]).sort(), ['key', 'label', 'level', 'no', 'parent', 'subject', 'twin', 'type']);
+  const again = async () => { await js('window.before = true'); await cdp('Page.reload'); await until('새로 열림', async () => !(await js('window.before')) && await js('!!document.querySelector("#wrong-types")')); };
+  await again(); assert.equal(await now(), '번호별'); await click('유사문제 풀기', '#wrong-types h2 button'); await again(); assert.deepEqual([await js('document.querySelectorAll(".type-box").length'), await js('document.querySelectorAll("#units li").length > 0')], [0, true], '유사문제만 접힌 채');
+  await js('document.querySelector("#wrong-types h2 button").focus()'); for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); await wait(150); assert.equal(await now(), '번호별'); await mode('유형별'); assert.equal(await js('localStorage.getItem("tracking-similar")'), 'open');
+  ok('유사문제 번호별: 틀린 번호마다 한 줄(유형 없는 번호는 없음), 같은 유형 번호 둘은 고른 것을 함께 쓰고 더 담지 않음, 보기를 바꾸거나 접어도 그대로, 한 장으로 저장, 보기와 접기를 기억');
   }
 
   // ── 유형을 모르는 번호뿐인 학생: 단원별에만 세고 유사문제 카드는 나오지 않는다 ──
@@ -707,7 +727,7 @@ try {
   await step('나중에 모두 맞힌 유형은 그렇게 적고, 유형 수는 적지 않음', async () => {
     await pick('자료', '시너지'); await pick('과목', '공통수학1'); await setDate('2027-06-21'); await type('input[name=wrong]', `${mid - 1}, ${mid + 1}`); await click('', `.cell[aria-label^="${mid}번"]`); await click('공통수학1 저장'); await has('방금 저장한 기록');
     await tab('weak', '학년'); await subject('공통수학1'); await wait(300);
-    const look = () => js('(() => { const b = [...document.querySelectorAll(".type-box:not(#untyped)")]; return { all: b.length, left: b.filter((e) => !e.querySelector(".type-head").innerText.includes("나중에 맞힘")).length, title: document.querySelector("#wrong-types header").innerText.trim() }; })()');
+    const look = () => js('(() => { const b = [...document.querySelectorAll(".type-box:not(#untyped)")]; return { all: b.length, left: b.filter((e) => !e.querySelector(".type-head").innerText.includes("나중에 맞힘")).length, title: document.querySelector("#wrong-types h2").innerText.trim() }; })()');
     const x = await look(); assert.ok(x.all > x.left && x.left > 0, JSON.stringify(x)); assert.equal(x.title, '유사문제 풀기'); await both('37_유형수');
   });
 

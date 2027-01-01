@@ -37,6 +37,13 @@ test('고르기: 틀린 난이도보다 하나 아래, 같은 단계(틀린 문�
   assert.deepEqual(twins(pickItems(pool, ['가'], 3, [ev(3, 'wrong')], [])), ['B:a:1', 'B:a:3:V:x', 'B:a:4']);
 });
 
+test('고르기: 번호별로 열면 그 문제의 난이도가 기준', () => {
+  const seen = [ev(3, 'wrong'), ev(4, 'wrong', '2026-12-02'), ev(2, 'wrong', '2026-12-03')]; // 틀린 것은 중이 많다
+  assert.equal(candidates(pool, '가', seen, [])[0].level, '하');
+  assert.deepEqual([candidates(pool, '가', seen, [], { level: '중' })[0].level, candidates(pool, '가', seen, [], { level: '상' })[0].level], ['하', '중']); // 안 푼 중상이 없어 가까운 것
+  assert.deepEqual(twins(candidates(pool, '가', seen, [], { level: '상' })).toSorted(), twins(candidates(pool, '가', seen, [])).toSorted());
+});
+
 test('고르기: 맞힌 문항은 빼고, 안 푼 것이 떨어지면 전에 뽑은 것·틀린 것을 준다. 똑같은 문제는 한 번만 앞에 온다', () => {
   const list = candidates(pool, '가', [ev(3, 'wrong'), ev(1, 'right'), ev(2, 'right')], []);
   assert.ok(!twins(list).some((t) => ['B:a:1', 'B:a:2', 'N:n:1'].includes(t)), '맞힌 1·2번과, 2번과 똑같은 내신 1번이 빠짐');
