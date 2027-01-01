@@ -170,6 +170,9 @@ export function linkSame(events: Event[], same: ReadonlyMap<string, string>): Ev
 const SUBJECT = new Map([...BOOKS.map((b) => [b.textbook, b.subject] as const), ...MORE_BOOKS.map((b) => [b.textbook, b.name] as const)]);
 /** 기록이나 문항 앞에 붙이는 짧은 이름: 대수 / 고쟁이 공통수학1 / 동화고2 2026 1중간 / 고3 2026 9월 모평 */
 export const shortName = (textbook: string) => SUBJECT.get(textbook) ?? examName(textbook)?.short ?? (kindOf(textbook) === 'sheet' ? '유사문제' : textbook);
+const BOOK = new Map([...BOOKS, ...MORE_BOOKS].map((b) => [b.textbook, b.name] as const));
+/** 기록 하나를 부르는 이름. 과목이 같은 교재가 여럿이라 시너지도 적는다: 시너지 공통수학1 / 고쟁이 공통수학1 / 동화고2 2026 1중간 */
+export const recordName = (textbook: string) => BOOK.get(textbook) ?? shortName(textbook);
 /** 어느 자료의 몇 번인지: 대수 328번 / 고3 2026 9월 모평 12번 */
 export const problemName = (p: Pick<Problem, 'textbook' | 'number'> & { label?: string }) => (p.textbook === 'twin' && p.label ? p.label : `${shortName(p.textbook)} ${p.number}번`);
 /** 같은 문제 키 → 이름 */

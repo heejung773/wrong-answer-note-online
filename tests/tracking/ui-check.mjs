@@ -631,7 +631,7 @@ try {
   await openType(ten[4]); await click('저장만'); await has('6문항 · 아직 채점 전', '#sheets'); assert.deepEqual([...new Set(db().tracking_sheets.at(-1).items.map((x) => typeOf2.get(x.twin)))], [ten[0], ten[4]]);
   // 내신이 섞이면: 한 줄이 늘고, 시험 이름이 보인다
   await tab('record', '지난 기록'); await pick('자료', '내신'); await pick('학교', '동화고'); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); await setDate('2027-06-12'); await type('input[name=wrong]', '5, 11, 18'); await click('동화고1 2026 2기말 저장'); await has('방금 저장한 기록');
-  await has('25문항 중 3개', '.past'); await open('/tracking#record', '지난 기록'); await wait(5000); await both('29_지난기록');
+  await has('25문항 중 3개', '.past'); assert.deepEqual(await js('[document.querySelector(".past th:nth-child(2)").textContent, ...new Set([...document.querySelectorAll(".past td:nth-child(2)")].map((e) => e.firstChild.textContent))]'), ['자료', '동화고1 2026 2기말', '시너지 공통수학2']); await open('/tracking#record', '지난 기록'); await wait(5000); await both('29_지난기록');
   await tab('weak', '유사문제 풀기'); await has('아직 안 만듦', '#redo'); /* 늦게 들어와 화면이 한 줄 밀린다 */ assert.equal(await attempts(), 16); await click('오답 기록', '#log button'); assert.equal((await logs()).length, 4); assert.match((await logs())[0], /동화고1 2026 2기말 5, 11, 18$/); await click('오답 기록', '#log button'); await wait(1500); await both('30_내신섞임');
   ok('오답 기록: 접힌 채 시작, 누르면 날짜마다 틀린 번호(또 틀림·나중에 맞힘 표시), 내신이 섞여도 맞음. 지난 기록에는 틀린 번호와 개수');
   ok('13문제: 단원 1·7·5, 유형 10칸, 연 두 유형만 한 장으로 저장');
@@ -659,6 +659,8 @@ try {
   const mode = (name) => click(name, '.switch button'), now = () => js('document.querySelector(".switch [aria-pressed=true]")?.innerText ?? null'), rows = () => js('[...document.querySelectorAll("#wrong-types .type-box")].map((e) => e.ariaLabel)'), row = (name, words = '유사문제 풀기') => click(words, `[aria-label="${name}"] .type-head button`), on = async () => (await lines()).filter((x) => x.on).map((x) => x.id).sort();
   const ready = (name) => until(`${name} 열림`, () => js(`document.querySelectorAll('[aria-label="${name}"] #similar li').length > 0`)), same2 = ten[0];
   assert.equal(await now(), '유형별'); assert.equal(await attempts(), 5); const typed = await boxes(); assert.ok(typed.includes(same2));
+  await tab('record', '지난 기록'); assert.deepEqual(await js('[...document.querySelectorAll(".past td:nth-child(2)")].map((e) => e.firstChild.textContent)'), ['고쟁이 공통수학2', '시너지 공통수학2']); await both('39_지난기록_두교재');
+  await click('지우기', '.past button'); await has('가상 번호별 고쟁이 공통수학2', 'dialog'); await click('그만두기', 'dialog button'); await tab('weak', '유사문제 풀기');
   await mode('번호별'); assert.deepEqual([await now(), await rows()], ['번호별', ['시너지 72', '시너지 150', '시너지 220', '고쟁이 19']], '유형 없는 고쟁이 1번은 없다'); assert.ok((await text('#redo')).includes('1, 19'));
   assert.ok(!/\d+개|\d+문항|유형 없음/.test(await text('#wrong-types'))); await wait(1500); await both('40_번호별');
   await row('시너지 150'); await ready('시너지 150'); assert.equal(await chosen(), 3); const first3 = await on(); assert.ok((await lines()).every((x) => typeOf2.get(x.id) === same2)); await same('번호별 하나');

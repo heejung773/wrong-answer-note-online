@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { BOOKS, isBook, MORE_BOOKS } from '../../lib/tracking/books.ts';
 import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
-import { isExam, keyName, kindOf } from '../../lib/tracking/exams.ts';
+import { isExam, keyName, kindOf, recordName } from '../../lib/tracking/exams.ts';
 import { putHandoff, takeHandoff } from '../../lib/tracking/handoff.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
@@ -26,6 +26,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i)
 test('이름과 자료: 고쟁이는 시험이 아니라 번호 교재', () => {
   assert.equal(kindOf(`${GO}/0053`), 'gojaengi'); assert.equal(isExam(kindOf(GO)), false); assert.equal(isExam(kindOf('naesin/x')), true);
   assert.equal(keyName(`${GO}/0053`), '고쟁이 공통수학1 53번');
+  assert.deepEqual([GO, 'synergy-common-math-1', 'naesin/동화고2_2026_1학기중간'].map(recordName), ['고쟁이 공통수학1', '시너지 공통수학1', '동화고2 2026 1중간'], '기록은 교재까지');
   const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   putHandoff(box, { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '고1', textbook: GO, numbers: [53, 54, 1] });
   assert.deepEqual(takeHandoff(box), { student: '가상 하나', studentId: '00000000-1111-4222-8333-444444444444', grade: '1학년', textbook: GO, numbers: '1, 53, 54' });

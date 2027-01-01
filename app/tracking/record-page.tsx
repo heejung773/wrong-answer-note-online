@@ -50,7 +50,7 @@ export function RecordPage() {
 }
 
 function EntryCards() {
-  const { sheetOf, student, view, store, period, book, exam, entry: { now: entry, dirty, set, clear }, write, say, busy, subjectOf } = useTracking();
+  const { sheetOf, student, view, store, period, book, exam, entry: { now: entry, dirty, set, clear }, write, say, busy, subjectOf, nameOf } = useTracking();
   const [failed, setFailed] = useState('');
   const [saved, setSaved] = useState<Session | null>(null);
   const saving = useRef(false), [unfold, setUnfold] = useState<boolean>();
@@ -76,7 +76,7 @@ function EntryCards() {
   if (!dateBad && entry.date > today()) notes.push('아직 오지 않은 날짜입니다.');
   const again = dateBad ? [] : sameDayOverlap(all, { studentId: student!.id, date: entry.date, textbook: view.textbook, solved: check.solved, skipped: check.skipped }, editing?.id);
   const before = exam && !editing && all.sessions.find((x) => examBase(x.textbook) === examBase(exam.textbook) && x.date !== entry.date);
-  if (again.length) notes.push(`같은 날 ${subject} ${formatNumbers(again)}번 기록이 이미 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다. 잘못 적은 것이면 아래 지난 기록에서 고치기를 눌러 주세요.`);
+  if (again.length) notes.push(`같은 날 ${nameOf(view.textbook)} ${formatNumbers(again)}번 기록이 이미 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다. 잘못 적은 것이면 아래 지난 기록에서 고치기를 눌러 주세요.`);
   else if (before) notes.push(`이 ${sheet ? '문제지는' : '시험은'}${shortDate(before.date)}에 넣은 기록이 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다.`);
   const untyped = (exam ?? book)!.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n));
   if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 오답 유형에는 나오지 않습니다.`);
@@ -113,7 +113,7 @@ function EntryCards() {
       setSaved({ ...input, id: editing?.id ?? entry.id, skipped: check.skipped, createdAt: '' });
       clear(entry.date);
       scrollTo(0, 0);
-      say(`${fullName(student!)} ${subject} ${shortDate(entry.date)} 기록을 저장했습니다. 틀린 문제 ${check.wrong.length}개`);
+      say(`${fullName(student!)} ${nameOf(view.textbook)} ${shortDate(entry.date)} 기록을 저장했습니다. 틀린 문제 ${check.wrong.length}개`);
     } catch (error) {
       setFailed(error instanceof Error ? error.message : '');
     } finally {
@@ -155,8 +155,8 @@ const extraOf = (x: Session, known: ReadonlySet<number>) => { const auto = new S
 
 /** 방금 넣은 기록에서 바로 오답노트로 */
 function SavedCard({ session: s }: { session: Session }) {
-  const { subjectOf } = useTracking(), kind = kindOf(s.textbook), fromExam = isExam(kind) || kind === 'sheet';
-  return <Card title="방금 저장한 기록" right={`${subjectOf(s.textbook)} · ${shortDate(s.date)}`}>
+  const { nameOf } = useTracking(), kind = kindOf(s.textbook), fromExam = isExam(kind) || kind === 'sheet';
+  return <Card title="방금 저장한 기록" right={`${nameOf(s.textbook)} · ${shortDate(s.date)}`}>
     {!s.wrong.length ? <p className="muted">{fromExam ? '틀린 번호가 없습니다.' : '틀린 번호가 없어 오답노트로 만들 번호가 없습니다.'}</p> : <>
       <div className="numbers"><span className="level">틀린 문제 {s.wrong.length}개</span>{formatNumbers(s.wrong)}</div>
       {fromExam ? <p className="muted">{kind === 'sheet' ? '원래 문항으로 바꿔 오답분석에 더했습니다.' : '시험 문항은 오답노트로 뽑지 못합니다.'} <a href="#weak">오답분석 보기</a></p>
@@ -165,7 +165,7 @@ function SavedCard({ session: s }: { session: Session }) {
 }
 
 function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: (id: string) => void }) {
-  const { sheetOf, store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, subjectOf } = useTracking();
+  const { sheetOf, store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, nameOf } = useTracking();
   const list = store.sessions.filter((s) => s.schoolYear === period.schoolYear && s.grade === period.grade).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const edit = (x: Session) => guard(async () => {
     const at = bookOf(books, x.textbook) ?? examOf(exams, x.textbook), sheet = sheetOf(x.textbook);
@@ -177,7 +177,7 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
     setTimeout(() => document.getElementById('entry')?.scrollIntoView());
   });
   const remove = (x: Session) => guard(async () => {
-    if (!await ask('기록 지우기', `${fullName(student!)} ${subjectOf(x.textbook)} ${shortDate(x.date)} 기록(틀린 문제 ${x.wrong.length}개)을 지웁니다.`, '지우기', true)) return;
+    if (!await ask('기록 지우기', `${fullName(student!)} ${nameOf(x.textbook)} ${shortDate(x.date)} 기록(틀린 문제 ${x.wrong.length}개)을 지웁니다.`, '지우기', true)) return;
     await write({ op: 'record-remove', id: x.id, rev: x.rev, studentId: x.studentId });
     if (entry.now.editing?.id === x.id) entry.clear();
     onRemoved?.(x.id);
@@ -187,8 +187,8 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
   /** 문항 수가 정해진 것. 교재의 푼 문항 수는 어림이라 보이지 않는다 */
   const whole = (x: Session) => isExam(kindOf(x.textbook)) || !!sheetOf(x.textbook);
   return <Card title="지난 기록" right={`${view.year} ${view.grade} · ${list.length}번`}>
-    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack past"><thead><tr><th>날짜</th><th>{list.some((x) => whole(x)) ? '과목·시험' : '과목'}</th><th>틀린 번호</th><th className="n">틀린 개수</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
-      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{subjectOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span">{x.wrong.length ? `${formatNumbers(x.wrong)}번` : '모두 맞음'}</td><td className="n half">{whole(x) && `${x.solved.length - x.skipped.length}문항 중 `}<b>{x.wrong.length}개</b></td>
+    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack past"><thead><tr><th>날짜</th><th>자료</th><th>틀린 번호</th><th className="n">틀린 개수</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
+      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{nameOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span">{x.wrong.length ? `${formatNumbers(x.wrong)}번` : '모두 맞음'}</td><td className="n half">{whole(x) && `${x.solved.length - x.skipped.length}문항 중 `}<b>{x.wrong.length}개</b></td>
         <td className="n"><button type="button" className="btn plain small" onClick={() => edit(x)}>고치기</button> <button type="button" className="btn danger small" onClick={() => remove(x)}>지우기</button></td></tr>)}</tbody></table>}
   </Card>;
 }

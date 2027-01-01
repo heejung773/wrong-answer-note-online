@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS, subjectIn } from '@/lib/tracking/books';
 import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
-import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
+import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, recordName, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
@@ -217,6 +217,8 @@ function useScreen(books: Books) {
     /** 이 학생의 문제지. 문제지 표가 아직 없으면 sheetsOn 이 거짓이고 단추도 감춘다 */
     sheets, sheetsOn: store.sheets !== null, sheetKeys, sheetOf,
     subjectOf: (textbook: string) => sheetOf(textbook)?.title ?? shortName(textbook),
+    /** 기록을 부르는 이름(교재까지) */
+    nameOf: (textbook: string) => sheetOf(textbook)?.title ?? recordName(textbook),
     setBook: (textbook: string) => show({ view: { ...view, textbook }, store }),
     /** 내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
     openKind: (kind: ExamKind) => guard(async () => {
