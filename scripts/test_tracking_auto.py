@@ -152,6 +152,40 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(({k: now[k] for k in old}, len(now)), (old, 5))
         self.assertEqual(r2.now("algebra")["prescriptions"], {"가-1": {"why": ["글"]}, "가-2": {"why": ["새 글"]}})
 
+    def test_unit_only_numbers(self):
+        """단원만 있는 번호: 처음엔 늘어난 것, 다시 만들어도 남고, 메타가 들어오면 통합본이 이긴다"""
+        live, new, args = base(), base(), ("--실행", "--더하기만", "--파일", "algebra")
+        new["algebra"]["unitOnly"] = {"synergy-algebra": [[8, 0], [9, 1]]}
+        r2, got = self.go(live, new, *args)
+        row = got["algebra"]
+        self.assertEqual((r2.puts, row["늘어난자료"], row["바뀜"], row["없어짐"]), (["algebra"], {"단원만/synergy-algebra": 2}, 0, 0))
+        up = {n: r2.now(n) for n in auto.NAMES}
+        self.assertEqual(self.go(up, new, *args)[0].puts, [])                     # 두 번째는 할 일 없음
+        # 목록을 모르는 옛 도구로 만든 것처럼 빠져 있어도, 단원 차례가 바뀌어도 운영의 단원은 남는다
+        grown = base()
+        grown["algebra"] = subject(count=4)
+        grown["algebra"]["units"] = ["새 단원", "지수", "로그"]
+        for p in grown["algebra"]["problems"]:
+            p[4] += 1
+        for t in grown["algebra"]["types"]:
+            t[2] += 1
+        r2, got = self.go(up, grown, *args)
+        now = auto.flat(r2.now("algebra"))
+        self.assertEqual((got["algebra"]["늘어남"], now["단원만/synergy-algebra/0008"], now["단원만/synergy-algebra/0009"]), (1, {"단원": "지수"}, {"단원": "로그"}))
+        # 9번 메타가 통합본에 들어옴: 늘어난 것으로 보고 단원만 목록에서는 빠진다
+        meta = copy.deepcopy(new)
+        meta["algebra"]["problems"].append([0, "0009", 9, 0, 0, 3, 1, "주제", "답", ""])
+        meta["algebra"]["unitOnly"] = {"synergy-algebra": [[8, 0]]}
+        for extra in (args, ("--실행", "--파일", "algebra")):
+            r2, got = self.go(up, meta, *extra)
+            now = auto.flat(r2.now("algebra"))
+            self.assertEqual((got["algebra"]["늘어남"], got["algebra"]["없어짐"], got["algebra"]["바뀜"]), (1, 0, 0))
+            self.assertEqual((now["synergy-algebra/0009"]["단원"], r2.now("algebra")["unitOnly"]), ("지수", {"synergy-algebra": [[8, 0]]}))
+        # 단원이 바뀌거나 없어진 것은 바뀐 것으로 잡힌다
+        new["algebra"]["unitOnly"] = {"synergy-algebra": [[8, 1]]}
+        _, got = self.go(up, new, "--실행", "--파일", "algebra")
+        self.assertEqual((got["algebra"]["판정"], got["algebra"]["바뀜"], got["algebra"]["없어짐"]), ("멈춤", 1, 1))
+
     def test_new_book_needs_permission(self):
         new = base()
         new["algebra"] = subject(("synergy-algebra", "gojaengi-algebra"))

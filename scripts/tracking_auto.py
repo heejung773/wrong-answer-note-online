@@ -68,6 +68,13 @@ def is_practice(index: dict) -> bool:
     return "items" in index
 
 
+UNIT_ONLY = "단원만/"  # 유형 없이 단원만 아는 번호(색인의 unitOnly). 나중에 메타가 들어오면 problems 로 옮겨 간다
+
+
+def unit_only(index: dict) -> dict[str, str]:
+    return {f"{UNIT_ONLY}{book}/{no:04d}": index["units"][u] for book, rows in (index.get("unitOnly") or {}).items() for no, u in rows}
+
+
 def flat(index: dict) -> dict[str, dict]:
     """문항 키 → 값. 유형·단원·출처의 자리 번호는 파일마다 다를 수 있어 이름으로 편다"""
     if is_practice(index):
@@ -86,7 +93,7 @@ def flat(index: dict) -> dict[str, dict]:
                 out[key] = {"과목": index["subjects"][s], "유형코드": code(t), "유형이름": name(t), "단원": units[u], "난이도": d, "세부주제": topic,
                             "정답": answer, "같은문제": same, "그림": f"{e['image']}{file}" if e["image"] else "", "글": texts.get(key, "")}
         return out
-    return {f"{index['sources'][s]['textbook']}/{key}": {"유형코드": code(t), "유형이름": name(t), "단원": units[u], "난이도": d, "선정": chosen, "세부주제": topic, "정답": answer, "그림": image}
+    return {key: {"단원": u} for key, u in unit_only(index).items()} | {f"{index['sources'][s]['textbook']}/{key}": {"유형코드": code(t), "유형이름": name(t), "단원": units[u], "난이도": d, "선정": chosen, "세부주제": topic, "정답": answer, "그림": image}
             for s, key, _no, t, u, d, chosen, topic, answer, image in index["problems"]}
 
 
@@ -141,7 +148,9 @@ def compare(live: dict, new: dict) -> dict:
                 changed.append({"문항": key, "칸": field, "전": a[field], "후": b[field]})
     before, after = live.get("prescriptions") or {}, new.get("prescriptions") or {}
     changed += [{"문항": f"처방 {code}", "칸": "처방", "전": "있음", "후": "글이 바뀜" if code in after else "없어짐"} for code in sorted(before) if before[code] != after.get(code)]
-    return {"added": sorted(now.keys() - old.keys()), "removed": sorted(old.keys() - now.keys()), "changed": changed,
+    # 단원만 있던 번호에 메타가 들어온 것은 늘어난 것이지 없어진 것이 아니다
+    both = lambda key, there: key.startswith(UNIT_ONLY) and key.removeprefix(UNIT_ONLY) in there  # noqa: E731
+    return {"added": sorted(k for k in now.keys() - old.keys() if not both(k, old)), "removed": sorted(k for k in old.keys() - now.keys() if not both(k, now)), "changed": changed,
             "drew": sum(1 for k in old.keys() & now.keys() if is_exams(live) and not old[k]["그림"] and now[k]["그림"]),
             "prescriptions": sorted(after.keys() - before.keys())}
 
@@ -214,6 +223,15 @@ def merge(live: dict, new: dict) -> dict:
     for p in out["problems"]:
         problems.append(kept.pop(f"{sources[p[0]]['textbook']}/{p[1]}", p))
     out["problems"] = [*problems, *kept.values()]
+    alone = {**unit_only(new), **unit_only(live)}
+    have = {f"{sources[p[0]]['textbook']}/{p[1]}" for p in out["problems"]}
+    left = defaultdict(list)
+    for key in sorted(k for k in alone if k.removeprefix(UNIT_ONLY) not in have):
+        _, book, no = key.split("/")
+        left[book].append([int(no), unit(alone[key])])
+    out.pop("unitOnly", None)
+    if left:
+        out["unitOnly"] = dict(left)
     out["prescriptions"] = {**(new.get("prescriptions") or {}), **(live.get("prescriptions") or {})}
     return out
 

@@ -14,6 +14,8 @@ export type IndexFile = {
   problems: [number, string, number | string, number, number, number, number, string, string, string][];
   /** 유형코드 → 처방 글(없는 유형은 빠져 있음) */
   prescriptions?: Record<string, Prescription>;
+  /** 교재 → 유형은 아직 없고 단원만 아는 번호 [번호, 단원]. problems 에는 없다(data/tracking-units) */
+  unitOnly?: Record<string, [no: number, unit: number][]>;
 };
 
 export type Problem = {
