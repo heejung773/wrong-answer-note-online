@@ -1,7 +1,7 @@
 /** 유사문제 미리보기: 트윈 쪽지를 주고받는 길. 이름은 모두 지어낸 것이다. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openLine, PREVIEW_URL, printUrl, readNews, showMessage, TWIN_ORIGIN } from '../../lib/tracking/preview.ts';
+import { fitRows, openLine, PREVIEW_URL, printUrl, readNews, showMessage, TWIN_ORIGIN, VIEW_MAX } from '../../lib/tracking/preview.ts';
 
 const TWIN = 'https://twin.kangmath.com', wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const items = [{ no: 1, twin: 'B:syn-alg:1', parent: 'B:syn-alg:1', subject: '대수' }, { no: 2, twin: 'B:syn-alg:3:V:x', parent: 'B:syn-alg:3', subject: '대수' }];
@@ -52,4 +52,34 @@ test('준비됐다는 말이 없으면 알리고, 늦게라도 오면 보여 준
   a.from({ type: 'twin-preview-ready', v: 1 });
   assert.equal(a.sent.length, 1);
   a.mine.close(); b.mine.close();
+});
+
+test('다른 목록으로 바꾸면 한 번 비워 맨 위로 돌린 뒤 보낸다. 그동안 온 높이는 쓰지 않고, 답이 없어도 보낸다', async () => {
+  const { sent, news, mine, from } = line(), shown = () => sent.map((s) => (s.message as { items: unknown[] }).items.length), size = (height: number) => from({ type: 'twin-preview-size', height });
+  from({ type: 'twin-preview-ready', v: 1 });
+  mine.show(items, null, true); // 그린 것이 없으면 비울 것도 없다
+  assert.deepEqual(shown(), [2]);
+  size(900); mine.show(items.slice(1), null, true); mine.show(items.slice(0, 1), 1);
+  assert.deepEqual(shown(), [2, 0]);
+  size(700); from({ type: 'twin-preview-missing', nos: [] }); // 앞 목록 때문에 늦게 온 것
+  assert.deepEqual(shown(), [2, 0]);
+  size(20);
+  assert.deepEqual(shown(), [2, 0, 1], '누른 문제가 없었으면 바로'); assert.deepEqual(sent.at(-1)!.message, showMessage(items.slice(0, 1), 1));
+  size(400);
+  assert.deepEqual(news.filter((n) => (n as { kind: string }).kind === 'size'), [{ kind: 'size', height: 900 }, { kind: 'size', height: 400 }]);
+  mine.show(items, null, true); size(20); // 방금 1번을 눌러 트윈이 굴러가는 중
+  assert.deepEqual(shown(), [2, 0, 1, 0]); await wait(800);
+  assert.deepEqual(shown(), [2, 0, 1, 0, 2]);
+  mine.show(items, null, true); await wait(900); // 답이 없어도
+  assert.deepEqual(shown().splice(5), [0, 2]); sent.splice(5);
+  mine.show(items, null, true); mine.close(); await wait(900);
+  assert.deepEqual(shown(), [2, 0, 1, 0, 2, 0]);
+});
+
+test('한 번에 펴는 줄은 트윈이 받는 수까지. 유형마다 처음 줄과 고른 줄이 먼저, 더 편 줄이 나머지', () => {
+  const list = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}${i}`), sum = (r: string[][]) => r.flat().length;
+  assert.deepEqual(fitRows([{ list: list('a', 3), extra: ['x'] }, { list: list('b', 7), extra: [] }], 5), [[...list('a', 3), 'x'], list('b', 7)]);
+  const full = fitRows([{ list: list('a', 200), extra: [] }, { list: list('b', 200), extra: list('y', 50) }], 5);
+  assert.equal(sum(full), VIEW_MAX); assert.deepEqual([full[0].length, full[1]], [95, [...list('b', 5), ...list('y', 50)]]);
+  assert.equal(sum(fitRows(Array.from({ length: 12 }, (_, i) => ({ list: list(`t${i}-`, 15), extra: list(`e${i}-`, 30) })), 5)), VIEW_MAX);
 });

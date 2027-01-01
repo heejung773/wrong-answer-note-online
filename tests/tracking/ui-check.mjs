@@ -505,35 +505,67 @@ try {
   const kinds = () => js('[...document.querySelectorAll("[aria-label=\\"유사문제 자료\\"] button")].map((e) => [e.querySelector("b").innerText, Number(e.querySelector("span").innerText)])');
   const lines = () => js('[...document.querySelectorAll("#similar li")].map((e) => ({ id: e.id.slice(5), on: e.querySelector("input").checked, label: e.querySelector(".what").innerText, at: e.classList.contains("at") }))');
   const open2 = (name) => click(name, '[aria-label="유사문제 자료"] button'), chosen = async () => Number((await text('.pick-bar')).match(/고른 (\d+)문항/)[1]);
-  const [[firstTab, sum], ...each] = await kinds(); assert.equal(firstTab, '전체'); assert.deepEqual(each.map((x) => x[0]), ['시너지', '고쟁이', '내신', '모의고사', '교과서']); assert.equal(sum, each.reduce((n, x) => n + x[1], 0));
+  /** 트윈 미리보기(진짜 preview.html) 안을 본다 */
+  const inTwin = async (code) => {
+    const { frameTree } = await cdp('Page.getFrameTree'), frame = frameTree.childFrames.find((f) => f.frame.url.includes('/preview.html'));
+    const { executionContextId: contextId } = await cdp('Page.createIsolatedWorld', { frameId: frame.frame.id }), r = await cdp('Runtime.evaluate', { expression: code, contextId, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description);
+    return r.result.value;
+  };
+  const real = existsSync(TWIN_SITE), CARDS = '[...document.querySelectorAll("#list > .card")].map((c) => [c.querySelector(".top b")?.innerText, c.querySelectorAll(".top span")[1]?.innerText])';
+  const numbered = () => js('[...document.querySelectorAll("#similar li")].map((e) => [e.querySelector(".no").innerText, e.querySelector(".what").firstChild.nodeValue.trim()])');
+  /** 오른쪽 문제가 왼쪽 줄과 번호·이름·차례까지 같고, 맨 위부터 보이는지 */
+  const same = async (name, top = true) => {
+    const left = await numbered(); assert.deepEqual(left.map((x) => x[0]), left.map((_, n) => String(n + 1)), name);
+    if (!real) return left.length;
+    try { await until(`${name}: 오른쪽`, async () => JSON.stringify((await inTwin(CARDS)).map((c, n) => [c[0], c[1]?.replace(/ · 변형$/, ' 변형') ?? left[n][1]])) === JSON.stringify(left), 15000); } catch (e) { const now = await inTwin(CARDS); console.log(left.length, now.length, JSON.stringify(left.map((x, n) => [x, now[n]]).filter(([x, y]) => x.join() !== y?.join()).slice(0, 6))); throw e; }
+    if (top) assert.equal(await inTwin('scrollY'), 0, `${name}: 맨 위부터`);
+    return left.length;
+  };
+  const [[firstTab, sum], ...rest] = await kinds(), [lastTab, pickedNow] = rest.pop(), each = rest; assert.equal(firstTab, '전체'); assert.deepEqual(each.map((x) => x[0]), ['시너지', '고쟁이', '내신', '모의고사', '교과서']); assert.equal(sum, each.reduce((n, x) => n + x[1], 0));
+  assert.deepEqual([lastTab, pickedNow], ['고른 문제', 9]);
   assert.equal(await chosen(), 9); assert.equal((await lines()).filter((x) => x.on).length, 9);
   assert.equal(await js('document.querySelectorAll("#similar .pick-type").length'), Number((await text('.subject .stats')).match(/오답 유형 (\d+)/)[1]));
-  const START = { 시너지: '시너지', 고쟁이: '고쟁이', 내신: '', 모의고사: '', 교과서: '' };
+  const START = { 시너지: '시너지', 고쟁이: '고쟁이', 내신: '', 모의고사: '', 교과서: '' }, speed = [];
+  await same('전체');
   for (const [name, n] of each) { // 탭에 적은 수 = 보이는 줄 + 더 보기에 남은 수
-    await open2(name); const rows = await lines(), left = await js('[...document.querySelectorAll("#similar .count")].reduce((n, e) => n + Number(e.innerText.match(/\\d+/)[0]), 0)');
+    if (real) await inTwin('scrollTo(0, 99999)');
+    const from = Date.now(); await open2(name); const rows = await lines(), left = await js('[...document.querySelectorAll("#similar .count")].reduce((n, e) => n + Number(e.innerText.match(/\\d+/)[0]), 0)');
     assert.equal(rows.length + left, n, name); assert.ok(rows.length > 0 && rows.every((x) => x.label.startsWith(START[name])), name);
+    await same(name); const drawn = Date.now() - from;
+    if (real) { await until(`${name} 그림`, () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 30000); speed.push(`${name} ${rows.length}문항 ${drawn}/${Date.now() - from}ms`); }
   }
   await open2('고쟁이'); const go5 = await lines(), add = go5.find((x) => !x.on);
-  await click('더 보기', '#similar button'); const go15 = await lines(); assert.ok(go15.length > go5.length); assert.deepEqual(go15.slice(0, 5).map((x) => x.id), go5.slice(0, 5).map((x) => x.id));
-  await click('', `[id="pick-${add.id}"] input`); await until('10문항', async () => await chosen() === 10);
-  await open2('내신'); const look = (await lines()).find((x) => !x.on); await click('', `[id="pick-${look.id}"] .what`); await until('누른 줄', async () => (await lines()).find((x) => x.id === look.id).at); assert.equal(await chosen(), 10, '보기만 한 것은 고르지 않는다');
+  await click('더 보기', '#similar button'); const go15 = await lines(); assert.ok(go15.length > go5.length); assert.deepEqual(go15.slice(0, 5).map((x) => x.id), go5.slice(0, 5).map((x) => x.id)); await same('고쟁이 더 보기', false);
+  await click('접기', '#similar button'); assert.equal((await lines()).length, go5.length); await same('고쟁이 접기', false);
+  await click('', `[id="pick-${add.id}"] input`); await until('10문항', async () => await chosen() === 10); await same('하나 더 고름', false);
+  await open2('내신'); const look = (await lines()).find((x) => !x.on); await click('', `[id="pick-${look.id}"] .what`); await until('누른 줄', async () => (await lines()).find((x) => x.id === look.id).at); assert.equal(await chosen(), 10, '보기만 한 것은 고르지 않는다'); await same('내신 보기만', false);
   await open2('전체'); assert.ok((await lines()).find((x) => x.id === add.id).on, '다른 탭에서 고른 것도 전체에 보인다');
   const drop = (await lines()).find((x) => x.on && x.id !== add.id); await click('', `[id="pick-${drop.id}"] input`); await until('9문항', async () => await chosen() === 9); assert.equal((await lines()).find((x) => x.id === drop.id).on, false);
-  await open2('고쟁이'); if (existsSync(TWIN_SITE)) { await until('미리보기', () => js('!!document.querySelector(".twin-view iframe:not(.yet)")')); await wait(2500); }
+  await open2('고른 문제'); assert.equal(await same('고른 문제'), 9); const order = (await lines()).map((x) => x.id); assert.ok((await lines()).every((x) => x.on) && order.includes(add.id) && !order.includes(drop.id));
+  await open2('고쟁이'); await same('고쟁이 다시');
+  if (real) { // 왼쪽 줄 → 오른쪽 문제, 오른쪽 문제 → 왼쪽 줄
+    const all = await lines(), last = all.at(-1); await click('', `[id="pick-${last.id}"] .what`);
+    await until('오른쪽이 따라감', () => inTwin(`(() => { const r = document.querySelector('.card.on')?.getBoundingClientRect(); return !!r && document.querySelector('.card.on .top b').innerText === '${all.length}' && r.top >= -2 && r.top < innerHeight; })()`), 9000);
+    await inTwin('document.querySelectorAll(".card")[1].click()'); await until('왼쪽 줄로', async () => (await lines())[1].at);
+    await until('왼쪽 줄이 보임', () => js('(() => { const r = document.querySelectorAll("#similar li")[1].getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()'));
+    await open2('전체'); await open2('고쟁이'); await same('고쟁이 사진');
+  }
   for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) { // 저장 단추는 긴 목록 가운데에서도 화면 안에
     await size(w, h, mobile); await js('document.querySelectorAll("#similar li")[6].scrollIntoView({ block: "center" })'); await wait(300);
     const bar = await js('(() => { const r = document.querySelector(".pick-bar").getBoundingClientRect(); return [r.top, r.bottom, innerHeight, document.documentElement.scrollWidth - innerWidth]; })()'); assert.ok(bar[0] > 0 && bar[1] <= bar[2] + 1 && bar[3] <= 0, `${w}: ${bar}`);
   }
   // 보이는 화면만 찍는다(길게 찍으면 아래에 붙은 단추가 가운데로 온다)
   const view = async (name, w, h, mobile) => { await size(w, h, mobile); await js('document.querySelector("#sheet-maker").scrollIntoView()'); await wait(1500); writeFileSync(path.join(SHOTS, `${name}_${w}.png`), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
-  await view('27_유사문제탭', 375, 812, true); await view('27_유사문제탭', 1440, 1300, false); await size(1440, 900);
-  await open2('전체'); const want = (await lines()).filter((x) => x.on).map((x) => x.id);
+  await view('27_고쟁이탭', 375, 812, true); await view('27_고쟁이탭', 1440, 1300, false); await open2('고른 문제'); await view('28_고른문제탭', 1440, 1300, false); await size(1440, 900);
+  const want = (await lines()).map((x) => x.id); assert.deepEqual(want, order);
   await click('저장하고 인쇄'); await has('9문항 · 아직 채점 전', '#sheets');
-  const made2 = db().tracking_sheets.at(-1); assert.deepEqual(made2.items.map((x) => x.twin).sort(), want.toSorted());
+  const made2 = db().tracking_sheets.at(-1); assert.deepEqual(made2.items.map((x) => [x.no, x.twin]), want.map((x, n) => [n + 1, x]), '고른 문제 탭의 차례와 번호 그대로 저장');
   await until('인쇄 화면', () => twin.printed.includes(`?sheet=${made2.id}&print=1`)); await cdp('Page.bringToFront'); assert.equal(await js('!!document.getElementById("sheet-maker")'), false);
   await click('유사문제 풀기', 'button'); await until('다음 문제지', () => js('document.querySelectorAll("#similar li").length > 0')); assert.ok((await lines()).filter((x) => x.on).every((x) => !want.includes(x.id)), '이미 뽑은 것 말고 새 문제로'); await click('유사문제 닫기', 'button');
   await click('틀린 번호 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '문제지');
   ok(`유사문제: 탭 ${[[firstTab, sum], ...each].map((x) => x.join(' ')).join(', ')}, 탭을 옮겨도 고른 것 그대로, 더 보기, 저장하고 인쇄, 문제지 번호 넣기`);
+  if (real) ok(`트윈 preview.html: 어느 탭에서나 오른쪽 문제 = 왼쪽 줄(번호·차례), 맨 위부터, 눌러 오가기. 그린 때/그림까지 ${speed.join(', ')}`);
   await tab('record', '지난 기록'); await pick('자료', '시너지'); await has('시너지 공통수학1');
   ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 오답 유형에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
   ok(`셀 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 새로 고쳐도 남음`);
@@ -559,6 +591,28 @@ try {
     await open('/tracking#record', '지난 기록'); await until('저절로 이어짐', () => linked().some((x) => x.textbook === GO2 && x.wrong.join() === '30,31'));
     ok('고쟁이 공통수학2: 번호 넣기 → 저장 → 공통수학2 오답 유형 → 문제 그림 → 만들기 화면, 전에 만든 오답노트 저절로 이어짐');
   }
+
+  // ── 틀린 유형이 많은 학생: 유형을 나누어 보이고, 아무리 펴도 트윈이 받는 150문항까지 ──
+  await note('가상 많음', '2027-06-01', range(1, 1400, 9)); await open('/', '오답추적', 'body'); await open('/tracking#record', '지난 기록'); await until('많이 틀린 학생', () => linked().some((x) => x.wrong.length > 150));
+  await tab('weak', '학년'); await pick('학년', '고1'); await student('가상 많음'); await has('가상 많음 · 공통수학1');
+  await click('유사문제 풀기', 'button'); await until('유사문제', () => js('document.querySelectorAll("#similar li").length > 0'));
+  const typesAll = Number((await text('.subject .stats')).match(/오답 유형 (\d+)/)[1]), turnText = () => text('#type-turn span'), seenTypes = [];
+  assert.ok(typesAll > 40);
+  const began = Date.now(), rows1 = await same('많은 유형'); if (real) await until('그림', () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 30000);
+  const took = Date.now() - began, big = Number((await turnText()).split('/')[1]);
+  for (let n = 0; ; n++) {
+    assert.equal(await turnText(), `유형 ${n * 12 + 1}-${Math.min(big, (n + 1) * 12)} / ${big}`); seenTypes.push(...await js('[...document.querySelectorAll("#similar .pick-type")].map((e) => e.ariaLabel)'));
+    if ((n + 1) * 12 >= big) break;
+    if (real && n < 2) await inTwin('scrollTo(0, 99999)');
+    await click('다음 유형', '#type-turn button'); if (n < 2) await same(`유형 ${n + 2}번째 묶음`);
+  }
+  assert.equal(new Set(seenTypes).size, big);
+  await open2('시너지'); const MORE = '[...document.querySelectorAll("#similar .pick-type button")].filter((e) => e.innerText.startsWith("더 보기"))';
+  for (let n = 0; n < 40 && await js(`${MORE}.some((e) => !e.disabled)`); n++) { await js(`${MORE}.find((e) => !e.disabled).click()`); await wait(60); }
+  await has('한 번에 150문항까지', '#similar'); const full = Date.now(); assert.equal(await same('끝까지 폄', false), 150); if (real) await until('그림', () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 60000);
+  await click('접기', '#similar button'); assert.ok(await js(`${MORE}.some((e) => !e.disabled)`)); await same('접기', false);
+  for (const w of [375, 1440]) { await size(w, 812, w < 640); await wait(200); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), `${w} 넘침`); }
+  ok(`틀린 유형 ${typesAll}개: 12개씩 넘겨 보기(처음 ${rows1}문항 그림까지 ${took}ms), 다 펴도 150문항(${Date.now() - full}ms 안), 접으면 더 펼 수 있음`);
 
   // ── 사이트 메뉴 ──
   await wait(1500);

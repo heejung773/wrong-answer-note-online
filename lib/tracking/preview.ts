@@ -11,6 +11,20 @@ export const PREVIEW_URL = `${TWIN}/preview.html`;
 export const printUrl = (id: string) => `${TWIN}/find.html?sheet=${id}&print=1`;
 /** 이만큼 기다려도 트윈이 준비됐다고 하지 않으면 로그인이 풀렸거나 꺼진 것으로 본다 */
 export const READY_MS = 5000;
+/** 트윈이 한 번에 받는 문항 수(트윈 find-core.js readItems). 넘으면 하나도 그리지 않으므로 화면에 펴는 줄도 여기까지 */
+export const VIEW_MAX = 150;
+/** 빈 목록일 때 트윈 쪽 높이는 둘레 여백뿐이다(12~20px) */
+const EMPTY_HEIGHT = 40, EMPTY_MS = 800;
+/** 트윈은 누른 문제로 부드럽게 굴러간다. 방금(MOVE_MS 안) 눌렀으면 그 움직임이 끝날 때까지(STOP_MS) 비워 둔다. 아니면 새 목록에서도 이어서 굴러간다 */
+const MOVE_MS = 3500, STOP_MS = 700;
+
+/** 한 번에 펴는 줄: 묶음마다 앞의 first 줄 → 따로 넣을 줄(extra) → 더 편 줄 차례로 max 까지 채운다 */
+export function fitRows<T>(groups: { list: T[]; extra: T[] }[], first: number, max = VIEW_MAX): T[][] {
+  let room = max - groups.reduce((n, g) => n + Math.min(first, g.list.length), 0);
+  const take = (want: number) => { const n = Math.max(0, Math.min(want, room)); room -= n; return n; };
+  const extra = groups.map((g) => g.extra.slice(0, take(g.extra.length)));
+  return groups.map((g, i) => [...g.list.slice(0, first + take(g.list.length - first)), ...extra[i]]);
+}
 
 export type PreviewItem = Pick<SheetItem, 'no' | 'twin' | 'parent' | 'subject'>;
 type News = { kind: 'ready' } | { kind: 'size'; height: number } | { kind: 'missing'; nos: number[] } | { kind: 'pick'; no: number };
@@ -37,16 +51,23 @@ export const showMessage = (items: PreviewItem[], focus: number | null) =>
 export function openLine(frame: () => Frame | null, on: { news: (n: News) => void; late: () => void }, { twin = TWIN_ORIGIN, wait = READY_MS } = {}) {
   let ready = false, last: ReturnType<typeof showMessage> | undefined;
   const timer = setTimeout(on.late, wait);
-  const send = () => { if (ready && last) frame()?.postMessage(last, twin); };
+  let drawn = 0, moved = -Infinity, clearing: ReturnType<typeof setTimeout> | undefined;
+  const send = () => { clearTimeout(clearing); clearing = undefined; if (ready && last) { drawn = last.items.length; if (last.focus !== null) moved = Date.now(); frame()?.postMessage(last, twin); } };
   return {
-    show(items: PreviewItem[], focus: number | null) { last = showMessage(items, focus); send(); },
+    /** fresh = 다른 목록으로 바꿈: 트윈에는 '맨 위로' 쪽지가 없어, 한 번 비워 굴러간 자리를 처음으로 돌린 뒤 보낸다 */
+    show(items: PreviewItem[], focus: number | null, fresh = false) {
+      last = showMessage(items, focus);
+      if (fresh && ready && drawn && !clearing) { frame()?.postMessage(showMessage([], null), twin); clearing = setTimeout(send, EMPTY_MS); }
+      else if (!clearing) send();
+    },
     receive(event: Got) {
       const news = readNews(event, frame(), twin);
       if (!news) return;
       if (news.kind === 'ready') { ready = true; clearTimeout(timer); }
+      else if (clearing && news.kind !== 'pick') { if (news.kind === 'size' && news.height < EMPTY_HEIGHT) { if (Date.now() - moved > MOVE_MS) send(); else { moved = -Infinity; clearTimeout(clearing); clearing = setTimeout(send, STOP_MS); } } return; } // 비운 동안의 높이는 쓰지 않는다
       on.news(news);
       if (news.kind === 'ready') send();
     },
-    close() { clearTimeout(timer); ready = false; },
+    close() { clearTimeout(timer); clearTimeout(clearing); ready = false; },
   };
 }

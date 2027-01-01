@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
-import { printUrl } from '@/lib/tracking/preview';
+import { fitRows, printUrl, VIEW_MAX } from '@/lib/tracking/preview';
 import type { Event } from '@/lib/tracking/records';
 import { candidates, doneOn, easyFirst, FRESH_NAME, newSheetId, pickItems, sheetBook, SHEET_MAX, usable, type Candidate, type Pool, type Sheet } from '@/lib/tracking/sheets';
 import type { WrongType } from '@/lib/tracking/wrong-types';
@@ -11,10 +11,10 @@ import { Card, MathText, shortDate, Tabs, today } from './parts';
 import { useTracking } from './tracking-app';
 import { WithView, type At } from './twin-view';
 
-/** 유형마다 처음에 골라 두는 수, 처음 보이는 줄 수, '더 보기'마다 늘어나는 수 */
-const PER = 3, FIRST = 5, STEP = 10;
+/** 유형마다 처음에 골라 두는 수, 처음 보이는 줄 수, '더 보기'마다 늘어나는 수, 한 번에 보이는 유형 수(문제를 모두 그리므로 나눈다) */
+const PER = 3, FIRST = 5, STEP = 10, TYPES = 12;
 /** 자료 이름. 탭도 이 차례 */
-const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' }, ALL = 'all';
+const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' }, ALL = 'all', PICKED = 'picked';
 
 type Props = { textbook: string; /** 오답 유형, 많이 틀린 것부터 */ types: WrongType[]; /** 처음에 골라 둘 유형 */ start: string[]; /** 끈 자료까지 모든 기록 */ events: Event[]; onClose: () => void };
 
@@ -37,7 +37,7 @@ function Maker({ types, start, events, onClose, pool, subject }: Props & { pool:
   /** 한 번이라도 고른 문항. 고르기를 풀어도 줄이 사라지지 않게 남겨 둔다 */
   const [touched, setTouched] = useState<Candidate[]>(() => pickItems(pool, start, PER, events, sheets));
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(touched.map((i) => i.twin)));
-  const [tab, setTab] = useState(ALL), [limits, setLimits] = useState<Record<string, number>>({});
+  const [tab, setTab] = useState(ALL), [turn, setTurn] = useState(0), [limits, setLimits] = useState<Record<string, number>>({});
   const [id, setId] = useState(newSheetId), [failed, setFailed] = useState(''), saving = useRef(false);
   const [at, setAt] = useState<At>(null), [missing, setMissing] = useState<string[]>([]);
 
@@ -45,13 +45,30 @@ function Maker({ types, start, events, onClose, pool, subject }: Props & { pool:
   const stock = useMemo(() => new Map(types.map((t) => [t.code, usable(pool, t.code, events, sheets)])), [pool, types, events, sheets]);
   const whole = useMemo(() => [...stock.values()].flat(), [stock]), inTab = (i: Candidate) => tab === ALL || i.source === tab;
   const tabs = Object.entries(KIND).map(([source, name]) => ({ id: source, name, note: String(whole.filter((i) => i.source === source).length) })).filter((t) => t.note !== '0');
-  const limitOf = (code: string) => limits[`${tab} ${code}`] ?? FIRST;
-  /** 유형마다 이 탭에서 보이는 줄 */
-  const ranked = useMemo(() => new Map(types.map((t) => [t.code, candidates(pool, t.code, events, sheets, { source: tab === ALL ? undefined : tab, limit: limits[`${tab} ${t.code}`] ?? FIRST })])), [pool, types, events, sheets, tab, limits]);
   /** 문제지에 실리는 차례: 많이 틀린 유형부터, 그 안에서는 쉬운 것부터 */
   const items = useMemo(() => types.flatMap((t) => easyFirst(touched.filter((i) => i.type === t.code && on.has(i.twin)))), [types, touched, on]), full = items.length >= SHEET_MAX;
-  /** 미리보기에는 고른 문항이 차례대로. 아직 안 고른 줄을 누르면 그 문제가 맨 뒤에 */
-  const shown = useMemo(() => { const seen = whole.find((i) => i.twin === at?.twin && !on.has(i.twin)); return [...items, ...(seen ? [seen] : [])].map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })); }, [whole, items, at, on]);
+  const own = useMemo(() => types.filter((t) => stock.get(t.code)!.some((i) => tab === ALL || i.source === tab)), [types, stock, tab]);
+  const turns = Math.max(1, Math.ceil(own.length / TYPES)), now = Math.min(turn, turns - 1), picked = tab === PICKED ? items : null;
+  /** 지금 보이는 줄, 유형마다. '고른 문제'에서는 문제지에 실리는 것 그대로 */
+  const board = useMemo(() => {
+    if (picked) return types.map((t) => ({ t, rows: picked.filter((i) => i.type === t.code) })).filter((g) => g.rows.length);
+    const here = own.slice(now * TYPES, (now + 1) * TYPES), source = tab === ALL ? undefined : tab;
+    const rows = fitRows(here.map((t) => {
+      const list = candidates(pool, t.code, events, sheets, { source, limit: limits[`${tab} ${t.code}`] ?? FIRST });
+      return { list, extra: touched.filter((i) => i.type === t.code && (!source || i.source === source) && !list.some((x) => x.twin === i.twin)) };
+    }), FIRST);
+    return here.map((t, n) => ({ t, rows: rows[n] }));
+  }, [picked, types, own, now, pool, events, sheets, tab, limits, touched]);
+  /** 오른쪽 문제: 왼쪽 줄과 같은 차례, 같은 번호. '고른 문제' 말고는 화면용 번호다 */
+  const shown = useMemo(() => board.flatMap((g) => g.rows).map((i, n) => ({ no: n + 1, twin: i.twin, parent: i.parent, subject: i.subject })), [board]);
+  const noOf = useMemo(() => new Map(shown.map((i) => [i.twin, i.no])), [shown]);
+
+  function go(to: string, next = 0) { setTab(to); setTurn(next); setAt(null); }
+  /** 더 편 줄의 첫 문제로 오른쪽도 옮긴다 */
+  function more(code: string, limit: number) {
+    setLimits({ ...limits, [`${tab} ${code}`]: limit + STEP });
+    setAt({ twin: candidates(pool, code, events, sheets, { source: tab === ALL ? undefined : tab, limit: limit + 1 }).at(-1)!.twin });
+  }
 
   function toggle(i: Candidate) {
     const next = new Set(on);
@@ -60,13 +77,8 @@ function Maker({ types, start, events, onClose, pool, subject }: Props & { pool:
       setAt({ twin: i.twin });
       if (!touched.some((x) => x.twin === i.twin)) setTouched([...touched, i]);
     }
+    else if (picked) setAt(null);
     setOn(next); setFailed(''); setId(newSheetId());
-  }
-  /** 미리보기에서 누른 문항의 줄이 이 탭에 없으면 전체 탭에서 보인다 */
-  function fromView(twin: string) {
-    setAt({ twin });
-    if (!document.getElementById(`pick-${twin}`)) setTab(ALL);
-    setTimeout(() => toLine(`pick-${twin}`));
   }
   async function save(print: boolean) {
     if (saving.current) return;
@@ -87,18 +99,21 @@ function Maker({ types, start, events, onClose, pool, subject }: Props & { pool:
   if (!whole.length) return <p className="muted">줄 수 있는 유사문제가 없습니다. 이미 맞힌 문제는 뺐습니다.</p>;
   const none = types.filter((t) => !stock.get(t.code)!.length);
   return <>
-    {tabs.length > 1 && <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(whole.length) }, ...tabs]} value={tab} onPick={setTab} />}
-    <div id="similar" {...(tabs.length > 1 && { role: 'tabpanel', 'aria-labelledby': `tab-${tab}` })}><WithView items={shown} at={at} onMissing={setMissing} onPick={fromView}>
-      {types.map((t) => {
-        const list = ranked.get(t.code)!, rows = [...list, ...touched.filter((i) => i.type === t.code && inTab(i) && !list.some((x) => x.twin === i.twin))], left = stock.get(t.code)!.filter(inTab).length - rows.length;
-        return rows.length > 0 && <section className="pick-type" key={t.code} aria-label={t.name}>
+    <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(whole.length) }, ...(tabs.length > 1 ? tabs : []), { id: PICKED, name: '고른 문제', note: String(items.length) }]} value={tab} onPick={go} />
+    <div id="similar" role="tabpanel" aria-labelledby={`tab-${tab}`}><WithView items={shown} page={`${tab} ${now}`} at={at} onMissing={setMissing} onPick={(twin) => { setAt({ twin }); toLine(`pick-${twin}`); }}>
+      {board.map(({ t, rows }) => {
+        const left = picked ? 0 : stock.get(t.code)!.filter(inTab).length - rows.length, limit = limits[`${tab} ${t.code}`] ?? FIRST;
+        return <section className="pick-type" key={t.code} aria-label={t.name}>
           <header><h3><MathText>{t.name}</MathText></h3><span className="muted">{t.wrong}개 틀림</span></header>
-          <ol>{rows.map((i) => <li key={i.twin} id={`pick-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}>
+          <ol>{rows.map((i) => <li key={i.twin} id={`pick-${i.twin}`} className={at?.twin === i.twin ? 'at' : ''}><b className="no">{noOf.get(i.twin)}</b>
             <label className="check"><input type="checkbox" aria-label={`${i.label} 고르기`} checked={on.has(i.twin)} disabled={full && !on.has(i.twin)} onChange={() => toggle(i)} /></label><span className="level">{i.level}</span>
             <button type="button" className="what" aria-pressed={at?.twin === i.twin} onClick={() => setAt({ twin: i.twin })}>{i.label} <span className={`tag ${i.variant ? 'made' : ''}`}>{i.variant ? '변형' : '원본'}</span>{i.fresh !== 'new' && <span className="tag">{FRESH_NAME[i.fresh]}</span>}{missing.includes(i.twin) && <span className="tag">트윈에 없음</span>}</button></li>)}</ol>
-          {left > 0 && <button type="button" className="btn small plain" onClick={() => setLimits({ ...limits, [`${tab} ${t.code}`]: limitOf(t.code) + STEP })}>더 보기 <span className="count">{left}개 남음</span></button>}
+          {!picked && (left > 0 || limit > FIRST) && <div className="row">{left > 0 && <button type="button" className="btn small plain" disabled={shown.length >= VIEW_MAX} onClick={() => more(t.code, limit)}>더 보기 <span className="count">{left}개 남음</span></button>}{limit > FIRST && <button type="button" className="btn small plain" onClick={() => { setAt(null); setLimits({ ...limits, [`${tab} ${t.code}`]: FIRST }); }}>접기</button>}</div>}
         </section>;
       })}
+      {picked && !items.length && <p className="muted">고른 문제가 없습니다.</p>}
+      {shown.length >= VIEW_MAX && !picked && <p className="muted">한 번에 {VIEW_MAX}문항까지 보입니다. 다 본 유형은 접어 주세요.</p>}
+      {!picked && turns > 1 && <div className="row" id="type-turn"><button type="button" className="btn small" disabled={!now} onClick={() => go(tab, now - 1)}>앞 유형</button><span>유형 {now * TYPES + 1}-{Math.min(own.length, (now + 1) * TYPES)} / {own.length}</span><button type="button" className="btn small" disabled={now === turns - 1} onClick={() => go(tab, now + 1)}>다음 유형</button></div>}
       {tab === ALL && none.length > 0 && <p className="muted">줄 문제가 없는 유형: {none.map((t, i) => <span key={t.code}>{i > 0 && ', '}<MathText>{t.name}</MathText></span>)}</p>}
     </WithView></div>
     <div className="pick-bar">{failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}

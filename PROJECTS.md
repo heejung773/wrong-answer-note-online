@@ -209,12 +209,12 @@
 - 화면 틀(12-28, 가지 `tracking-ui2-1228`): 세 탭 모두 2단(`parts.tsx` 의 `Split`). 왼쪽 250px = 고르기, 오른쪽 = 내용. 719px 이하에서만 1단. 하나 고르기는 리스트박스(`Pick`), 여러 개 켜고 끄기는 체크박스(`Checks`), 큰 단추 줄은 쓰지 않는다. 오답입력은 저장까지 한 화면(980x950)에 들어와야 하고 눌러 보기 시험이 이것을 잰다. 연도는 숫자만(2027, 2028 …), 올해와 다음 해를 고를 수 있다. 뻔한 설명 글은 넣지 않는다(경고·오류·되묻기만).
   - 학교·학년·연도를 바꾸면 골랐던 시험은 비워진다(고른 것과 저장되는 시험이 어긋나지 않게).
 - 유사문제 문제지(12-31, 가지 `feat/tracking-menu-demo-1231`, 시험판): 오답분석 '유사문제 풀기' → 문제를 보며 고르기 → '저장하고 인쇄' → 트윈 인쇄 화면(`find.html?sheet=<id>&print=1`)이 바로 열림 → 오답입력 자료 '문제지'에 문제지 번호로 넣기 → 다시 판정. 주소에는 id 만, 학생 이름은 로그인한 응답에만.
-  - 고르기(2027-01-01, `app/tracking/sheet-maker.tsx`): 자료별 탭 전체·시너지·고쟁이·내신·모의고사·교과서. 탭의 수 = 줄 수 있는 문항 수(`sheets.ts` `usable`: 이미 맞힌 문제와 똑같은 문제는 뺌), 0개인 탭은 안 나온다. 차례는 탭마다 그 자료 안에서 따로 매긴다(`candidates` 의 `source`). 유형마다 5줄, '더 보기'에 10줄씩. 많이 틀린 유형 3개에서 3문항씩 골라진 채 열리고, 탭을 옮겨도 고른 것은 그대로. 문제지에는 많이 틀린 유형부터, 유형 안에서는 쉬운 것부터 실린다. 50문항까지.
+  - 고르기(2027-01-01, `app/tracking/sheet-maker.tsx`): 자료별 탭 전체·시너지·고쟁이·내신·모의고사·교과서, 맨 끝에 '고른 문제'. 오른쪽에는 왼쪽에 보이는 줄의 문제가 같은 차례와 같은 번호로 모두 나온다(화면용 번호. '고른 문제' 탭만 문제지에 실리는 차례와 번호). 탭의 수 = 줄 수 있는 문항 수(`sheets.ts` `usable`: 이미 맞힌 문제와 똑같은 문제는 뺌), 0개인 탭은 안 나온다. 차례는 탭마다 그 자료 안에서 따로 매긴다(`candidates` 의 `source`). 유형은 12개씩 넘겨 보고, 유형마다 5줄, '더 보기'에 10줄씩. 트윈 preview.html 이 한 번에 150문항까지만 받아(넘으면 하나도 안 그림) 펴는 줄도 `fitRows` 가 150에서 멈춘다. 트윈에는 '맨 위로' 쪽지가 없어 탭을 옮기면 빈 목록을 한 번 보내 자리를 처음으로 돌린다(`openLine` 의 fresh). 많이 틀린 유형 3개에서 3문항씩 골라진 채 열리고, 탭을 옮겨도 고른 것은 그대로. 문제지에는 많이 틀린 유형부터, 유형 안에서는 쉬운 것부터 실린다. 50문항까지.
   - 기록은 `tracking_records` 그대로(textbook 'sheet/<id>', 번호 = 문제지 번호). 셀 때 `lib/tracking/sheets.ts` 가 원래 문항으로 바꾼다. 새 표는 `tracking_sheets` 하나(`supabase/tracking_sheets.sql`, 초안·아직 실행 안 함). 표가 없으면 문제지 화면만 감춰진다.
   - 문제 미리보기: 트윈 `preview.html` 을 iframe 으로 두고 쪽지로 이야기한다(`lib/tracking/preview.ts` 약속과 검사, `app/tracking/twin-view.tsx` 화면). 문제·수식·인쇄 틀은 트윈 것만 쓴다. 보내는 것은 번호·트윈 문항 id·과목뿐, 받는 것은 트윈 주소의 그 iframe 것만. 5초 안에 답이 없으면 트윈 로그인 안내가 나오고 고르기·저장은 그대로 된다. 트윈 주소는 `NEXT_PUBLIC_TWIN_URL`(없으면 https://twin.kangmath.com).
   - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다.
   - 가상 학생 시험판: `node scripts/tracking_demo/start.mjs --처음부터`(5191, 트윈 시험판은 5192). 바깥에 쓰지 않는다.
-- 시험: `npm run test:tracking`(123개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 30가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 를 읽어 대신함). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
+- 시험: `npm run test:tracking`(125개), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 32가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지
