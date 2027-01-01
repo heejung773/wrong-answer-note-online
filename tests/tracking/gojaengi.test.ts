@@ -81,6 +81,13 @@ test('단원만 있는 번호(STEP 1)는 제 단원으로 세고, 판정·유형
   assert.deepEqual([now.problems, [...now.byKey], [...now.byType], now.units, now.more!.map((m) => m.untyped)], [plain.problems, [...plain.byKey], [...plain.byType], plain.units, plain.more!.map((m) => m.untyped)]);
 });
 
+test('고쟁이 공통수학2 STEP 1 222문항도 제 단원으로 센다', { skip }, () => {
+  const index2: IndexFile = read(path.join(DATA, 'common-math-2.json')), two = MORE_BOOKS[1].textbook, opened = openSubject(index2, BOOKS[1].textbook);
+  assert.deepEqual([index2.unitOnly![two].length, [...opened.loose!.values()].filter((p) => !p.unit)], [222, []]);
+  const r = wrongTypes(opened, eventsOf([session(two, '2026-10-08', [1, 2, 477], [1, 477])]));
+  assert.deepEqual([r.units.map((u) => [u.unit.split(' > ').pop(), u.count]), r.types, r.untyped.left.length], [[['평면좌표', 1], ['함수', 1]], [], 2]);
+});
+
 test('색인에 고쟁이가 아직 없으면 시너지만 연다(사이트를 먼저 올려도 됨)', { skip }, () => {
   const s = index.sources.map((x) => x.textbook), before: IndexFile = { ...index, problems: index.problems.filter((p) => s[p[0]] === CM1) }, only = openSubject(before, CM1);
   assert.equal(only.more, undefined); assert.deepEqual(only.units, old.units); assert.equal(only.byKey.size, old.problems.length);
