@@ -7,10 +7,10 @@ import { isExam, KIND_NAME, keyName, kindOf, problemName, shortName, type Kind }
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { redoList } from '@/lib/tracking/recommend';
 import { eventsOf, fullName, periodsOf, samePeriod, type Event, type Result } from '@/lib/tracking/records';
-import { counted, inSubject, PART_NAME, partOf, partsIn, type Part } from '@/lib/tracking/use';
+import { counted, inSubject, PART_NAME, partOf, partsIn, readUnitsOpen, saveUnitsOpen, type Part } from '@/lib/tracking/use';
 import { wrongLog, wrongTypes, type WrongSummary } from '@/lib/tracking/wrong-types';
 import { call, light } from './client';
-import { Card, Checks, MARK, MathText, Pick, shortDate, Split, Tabs } from './parts';
+import { Checks, FoldCard, MARK, MathText, Pick, shortDate, Split, Tabs } from './parts';
 import { SheetList } from './sheet-maker';
 import { subjectColor } from './subject-color';
 import { Chooser, NoteButtons, useTracking } from './tracking-app';
@@ -54,39 +54,27 @@ function Weak() {
     {student && (parts.length > 1 || off.length > 0) && <Checks label="볼 자료" items={parts.map((k) => ({ value: k, label: PART_NAME[k], on: !off.includes(k) }))} onToggle={(v) => { const k = v as Part; setPicked(scope); /* 자료를 꺼도 보던 과목에 머문다 */ setUse({ off: use.off.includes(k) ? use.off.filter((x) => x !== k) : [...use.off, k] }); }} />}
     {lost.map((x) => <div className="msg bad" key={x}>{x}</div>)}
   </>}>
-    {student && (!row ? (sessions.length ? <p className="muted">보여 줄 기록이 없습니다.</p> : <EmptyGuide />) : <>
-      {rows.length > 1 && <><Total rows={rows} /><Tabs label="과목" panel="subject" items={rows.map((x) => { const name = subjectOf(x.textbook); return { id: x.textbook, name, note: `틀린 문제 ${x.redo}`, style: colorOf(name) }; })} value={row.textbook} onPick={setPicked} /></>}
-      <div className="subject" id="subject" style={colorOf(subjectOf(row.textbook))} {...(rows.length > 1 && { role: 'tabpanel', 'aria-labelledby': `tab-${row.textbook}` })}>
-        {row.result.solved + row.redo ? <Subject key={row.textbook} row={row} events={events} mine={mine} all={all} /> : <p className="muted">켜 둔 자료에는 {subjectOf(row.textbook)} 기록이 없습니다.</p>}</div></>)}
+    {/* 같은 사실은 한 번만(선생님 2027-01-02): 이름·학년은 맨 위 줄, 틀린 개수는 과목 단추, 번호는 교재별 줄에만 */}
+    {student && <><section className="card who" aria-label="학생"><h2>{fullName(student)}</h2><span>{view.year} {view.grade}</span></section>
+      {!row ? <section className="card"><div className="body">{sessions.length ? <p className="muted">보여 줄 기록이 없습니다.</p> : <p>아직 기록이 없습니다. <a href="#record">오답입력</a></p>}</div></section> : <>
+        <div className="subjects"><span>틀린 문제</span><Tabs label="과목별 틀린 문제" panel="subject" items={rows.map((x) => { const name = subjectOf(x.textbook); return { id: x.textbook, name, note: String(x.redo), style: colorOf(name) }; })} value={row.textbook} onPick={setPicked} /></div>
+        <div className="subject" id="subject" style={colorOf(subjectOf(row.textbook))} role="tabpanel" aria-labelledby={`tab-${row.textbook}`}>
+          {row.result.solved + row.redo ? <Subject key={row.textbook} row={row} events={events} mine={mine} all={all} /> : <p className="muted">켜 둔 자료에는 기록이 없습니다.</p>}</div></>}</>}
   </Split>;
 }
 
-function EmptyGuide() {
-  const { student, view } = useTracking();
-  return <Card title={fullName(student!)} right={`${view.year} ${view.grade}`}><p>아직 기록이 없습니다. <a href="#record">오답입력</a></p></Card>;
-}
-
 type Row = { textbook: string; result: WrongSummary; redo: number };
-
-/** 모든 과목의 틀린 문제를 더한 수(= 탭에 적은 수의 합). 과목이 하나면 과목 제목과 같은 수라 나오지 않는다 */
-function Total({ rows }: { rows: Row[] }) {
-  const { student, view } = useTracking();
-  return <section className="card total" aria-label="전체 요약"><h2>{fullName(student!)} · 전체</h2>
-    <p>틀린 문제 <b>{rows.reduce((n, x) => n + x.redo, 0)}</b></p>
-    <span className="muted">{view.year} {view.grade} · {rows.length}과목</span></section>;
-}
 
 const colorOf = (subject: string) => ({ '--subject': subjectColor(subject) }) as CSSProperties;
 
 /** events = 보고 있는 학년, mine = 모든 학년(둘 다 켜 둔 자료만). all = 끈 자료까지 모두(이미 푼 문제를 권하지 않으려고) */
 function Subject({ row: { textbook, result }, events, mine, all }: { row: Row; events: Event[]; mine: Event[]; all: Event[] }) {
-  const { student, view, books, subjectOf, sheetsOn } = useTracking();
+  const { student, books, sheetsOn } = useTracking();
   const { catalog } = books.get(textbook)!;
-  const log = wrongLog(catalog, events, result);
   return <>
-    <Card id="redo" title={`${fullName(student!)} · ${subjectOf(textbook)}`} right={`${view.year} ${view.grade} · ${partsIn(catalog, events).map((k) => PART_NAME[k]).join('·')}`}><Redo catalog={catalog} list={redoList(catalog, events, mine)} later={log.later} /></Card>
+    <section className="card" id="redo" aria-label="틀린 번호"><div className="body"><Redo catalog={catalog} list={redoList(catalog, events, mine)} /></div></section>
     <Units units={result.units} />
-    <WrongLogCard key={student!.id} log={log} />
+    <WrongLogCard key={student!.id} log={wrongLog(catalog, events, result)} />
     <TypeList textbook={textbook} result={result} events={all} />
     {sheetsOn && <SheetList subject={catalog.subject} />}
   </>;
@@ -106,30 +94,26 @@ function useIssued(textbook: string): Issued {
 
 type RedoItems = ReturnType<typeof redoList>;
 /** 아직 틀린 문제 모두와 오답노트 만들기. 오답노트는 교재마다 따로 뽑는다 */
-function Redo({ catalog, list: whole, later }: { catalog: Catalog; list: RedoItems; later: number }) {
+function Redo({ catalog, list: whole }: { catalog: Catalog; list: RedoItems }) {
   const exams = whole.filter((r) => isExam(kindOf(r.problem.textbook))), extra = whole.filter((r) => r.problem.textbook === 'twin');
   const books = [catalog, ...(catalog.more ?? [])].map((c) => ({ textbook: c.textbook, name: c === catalog ? '시너지' : '고쟁이', list: whole.filter((r) => r.problem.textbook === c.textbook) })).filter((b) => b.list.length > 0);
-  const parts = [...books.map((b) => [b.name, b.list.length] as const), ...(extra.length ? [['유사문제', extra.length] as const] : []), ...(exams.length ? [['시험', exams.length] as const] : [])];
-  const plain = parts.length === 1 && books[0]?.textbook === catalog.textbook; // 시너지뿐이면 이름을 붙이지 않는다
   if (!whole.length) return <p className="muted">남은 틀린 문제가 없습니다.</p>;
   return <>
-    <h3 className="missed">틀린 문제 <b>{whole.length}</b>개{parts.length > 1 && <span className="muted"> ({parts.map(([name, n]) => `${name} ${n}`).join(', ')})</span>}{later > 0 && <span className="muted"> 나중에 맞힌 {later}개는 뺌</span>}</h3>
-    {books.map((b) => <RedoBook key={b.textbook} textbook={b.textbook} title={plain ? '' : b.name} id={b.textbook === catalog.textbook ? 'issued' : `issued-${b.textbook}`} list={b.list} />)}
+    {books.map((b) => <RedoBook key={b.textbook} textbook={b.textbook} title={b.name} id={b.textbook === catalog.textbook ? 'issued' : `issued-${b.textbook}`} list={b.list} />)}
     {extra.length > 0 && <div id="redo-extra"><p className="strong">유사문제 <span className="muted">만든 문제지에서 틀린 문제</span></p><ExamItems list={extra} /></div>}
     {exams.length > 0 && <div id="redo-exams"><p className="strong">시험 <span className="muted">오답노트에는 안 들어갑니다</span></p><ExamItems list={exams} /></div>}
   </>;
 }
 
-/** 교재 하나의 틀린 번호. 오답노트 만든 날은 만든 기록이 있을 때만 */
+/** 교재 하나의 틀린 번호. 오답노트를 만든 적이 있으면 만든 날마다 줄을 나눈다(번호는 여기 한 번만) */
 function RedoBook({ textbook, title, id, list }: { textbook: string; title: string; id: string; list: RedoItems }) {
   const issued = useIssued(textbook), dates = issued && 'dates' in issued ? issued.dates : {};
   const byDate = [...Map.groupBy(list.map((r) => r.problem), (p) => dates[p.problemKey] ?? '')].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : b.localeCompare(a)));
   const numbers = list.map((r) => r.problem.number), left = byDate.find(([d]) => !d)?.[1].map((p) => p.number) ?? [], picked = left.length < numbers.length;
-  return <div className="redo">{title && <b>{title}</b>}
-    <div className="numbers">{formatNumbers(numbers)}</div>
+  return <div className="redo"><b>{title}</b>
+    <div className="numbers" id={id}>{picked ? byDate.map(([d, ps]) => <p key={d}>{formatNumbers(ps.map((p) => p.number))} <small>{d ? `${shortDate(d)} 오답노트 만듦` : '아직 안 만듦'}</small></p>) : formatNumbers(numbers)}</div>
     <div className="row"><NoteButtons textbook={textbook} numbers={numbers} />{picked && left.length > 0 && <NoteButtons textbook={textbook} numbers={left} label="아직 안 만든 것만" />}</div>
-    {issued && 'error' in issued ? <p className="muted">오답노트 만든 날을 읽지 못했습니다. {issued.error}</p>
-      : picked && <p className="issued" id={id}>오답노트 만든 날 {byDate.filter(([d]) => d).map(([d, ps]) => <span key={d}>{shortDate(d)} ({ps.length}문항){byDate.length > 1 && ` ${formatNumbers(ps.map((p) => p.number))}`}</span>)}</p>}
+    {issued && 'error' in issued && <p className="muted">오답노트 만든 날을 읽지 못했습니다. {issued.error}</p>}
   </div>;
 }
 
@@ -153,13 +137,14 @@ function ProblemView({ problem: p, onClose }: { problem: Problem; onClose: () =>
   return <div className="in"><h2>{p.source} {p.label}</h2>
     {/* oxlint-disable-next-line next/no-img-element -- 5분짜리 주소라 미리 줄여 둘 수 없다 */}
     {outside ? <p className="muted">트윈의 문항이라 여기에는 그림이 없습니다. 문제지를 트윈에서 열어 봐 주세요.</p> : problem ? <div className="msg bad">{problem}</div> : text ? <div className="problem">{text.split('\n').map((line, i) => <p key={i}><MathText>{line}</MathText></p>)}</div> : src ? <img src={src} alt={`${p.label} 문제 그림`} onError={() => setProblem('문제 그림을 불러오지 못했습니다.')} /> : <p className="muted wait">그림을 불러오는 중입니다.</p>}
-    <p><MathText>{p.typeName}</MathText><br /><span className="muted">{shortUnit(p.unit)} · 난이도 {p.difficulty}{p.topic && <> · <MathText>{p.topic}</MathText></>}{p.same && <><br />똑같은 문제: {keyName(p.same)}</>}</span></p>
+    {/* 유형을 모르는 번호의 유형 이름·난이도는 채워 둔 기본값이라 보이지 않는다 */}
+    <p>{p.typeCode && <><MathText>{p.typeName}</MathText><br /></>}<span className="muted">{shortUnit(p.unit)}{p.typeCode && ` · 난이도 ${p.difficulty}`}{p.topic && <> · <MathText>{p.topic}</MathText></>}{p.same && <><br />똑같은 문제: {keyName(p.same)}</>}</span></p>
     <div className="row"><button type="button" className="btn plain" data-close onClick={onClose}>닫기</button></div></div>;
 }
 
-/** 단원마다 아직 틀린 문제 수. 막대는 가장 많이 틀린 단원이 가득 */
+/** 단원마다 아직 틀린 문제 수. 막대는 가장 많이 틀린 단원이 가득. 접어 둔 것은 이 브라우저에 남는다 */
 function Units({ units }: { units: WrongSummary['units'] }) {
-  const top = Math.max(...units.map((u) => u.count));
+  const top = Math.max(...units.map((u) => u.count)), [open, setOpen] = useState(() => readUnitsOpen(localStorage));
   if (!units.length) return null;
-  return <Card id="units" title="단원별 오답분석"><ul className="units">{units.map((u) => <li key={u.unit}><span>{u.unit ? shortUnit(u.unit) : '단원 없음'}</span><div><i style={{ width: `calc((100% - 52px) * ${(u.count / top).toFixed(3)})` }} /><b>{u.count}개</b></div></li>)}</ul></Card>;
+  return <FoldCard id="units" title="단원별 오답분석" open={open} onToggle={() => { setOpen(!open); saveUnitsOpen(localStorage, !open); }}><ul className="units">{units.map((u) => <li key={u.unit}><span>{u.unit ? shortUnit(u.unit) : '단원 없음'}</span><div><i style={{ width: `calc((100% - 52px) * ${(u.count / top).toFixed(3)})` }} /><b>{u.count}개</b></div></li>)}</ul></FoldCard>;
 }

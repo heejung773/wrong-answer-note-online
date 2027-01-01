@@ -9,7 +9,7 @@ import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Session } from '../../lib/tracking/records.ts';
-import { ALL_ON, counted, partOf, partsIn, readUse, saveUse, type Part, type Use } from '../../lib/tracking/use.ts';
+import { ALL_ON, counted, partOf, partsIn, readUnitsOpen, readUse, saveUnitsOpen, saveUse, type Part, type Use } from '../../lib/tracking/use.ts';
 
 const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), skip = existsSync(path.join(DATA, 'exams-naesin.json')) ? false : 'data/tracking 이 없음(npm run tracking:index)';
 const read = (name: string) => JSON.parse(readFileSync(path.join(DATA, `${name}.json`), 'utf8'));
@@ -77,4 +77,13 @@ test('시험 색인의 유형 이름이 옛것이어도 과목 색인의 이름�
     for (const p of c.byKey.values()) if (p.typeCode) names.set(p.typeCode, (names.get(p.typeCode) ?? new Set()).add(p.typeName));
     assert.deepEqual([...names].filter(([code, x]) => x.size > 1 || !x.has(c.types.get(code)!.name)), [], file);
   }
+});
+
+test('단원별 오답분석 접기: 처음엔 펴짐, 접은 것과 편 것이 남고, 저장소를 못 쓰면 펴짐', () => {
+  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  assert.equal(readUnitsOpen(box), true);
+  saveUnitsOpen(box, false); assert.equal(readUnitsOpen(box), false);
+  saveUnitsOpen(box, true); assert.equal(readUnitsOpen(box), true);
+  const broken = { getItem: () => { throw new Error(); }, setItem: () => { throw new Error(); } };
+  saveUnitsOpen(broken, false); assert.equal(readUnitsOpen(broken), true);
 });

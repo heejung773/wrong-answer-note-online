@@ -20,6 +20,16 @@ export function Card({ title, right, id, children }: { title: ReactNode; right?:
   );
 }
 
+/** 제목 줄을 누르면 접히고 펴지는 카드 */
+export function FoldCard({ title, id, open, onToggle, children }: { title: string; id: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <section className="card fold-card" id={id}>
+      <header><h2><button type="button" aria-expanded={open} aria-controls={open ? `${id}-body` : undefined} onClick={onToggle}>{title}<span aria-hidden="true">{open ? '접기' : '펼치기'}</span></button></h2></header>
+      {open && <div className="body" id={`${id}-body`}>{children}</div>}
+    </section>
+  );
+}
+
 /** 왼쪽 좁은 칸(고르기) + 오른쪽 넓은 칸. 휴대폰 폭에서만 위아래로 */
 export const Split = ({ side, children }: { side: ReactNode; children: ReactNode }) => (
   <div className="split"><aside className="side card" aria-label="고르기"><div className="body">{side}</div></aside><div className="cards">{children}</div></div>
