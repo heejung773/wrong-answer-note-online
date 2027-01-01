@@ -9,7 +9,7 @@ import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, 
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
-import { displayName, fullName, nameKey, nameProblem, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
+import { fullName, nameKey, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { keysOf, sheetIdOf, type Sheet } from '@/lib/tracking/sheets';
 import { readUse, saveUse, type Use } from '@/lib/tracking/use';
@@ -329,8 +329,8 @@ export function TrackingApp() {
 
 // ── 여러 화면이 같이 쓰는 것 ─────────────────────────────────
 
-/** 연도·학년 → 학생 고르기 */
-export function Chooser({ students = true, add = false }: { students?: boolean; /** 새 학생 이름 칸도 */ add?: boolean }) {
+/** 연도·학년 → 학생 고르기. 새 학생은 학생 목록에서만 넣는다 */
+export function Chooser({ students = true }: { students?: boolean }) {
   const { view, store, period, student, move } = useTracking();
   const all = light(store), list: Student[] = studentsIn(all, period);
   if (student && !list.includes(student)) list.push(student); // 학년은 바뀌었지만 이 학년 기록이 남은 학생
@@ -341,36 +341,8 @@ export function Chooser({ students = true, add = false }: { students?: boolean; 
     </div>
     {students && (list.length
       ? <Pick label="학생" value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
-      : !add && <p className="muted">학생이 없습니다. <a href="#record">오답입력</a></p>)}
-    {add && <NewStudent key={`${view.year}${view.grade}`} />}
+      : <p className="muted">학생이 없습니다. <a href="#students">학생 목록</a>에서 넣어 주세요.</p>)}
   </>;
-}
-
-/** 이름만 적으면 고른 연도·학년의 학생이 되고 바로 골라진다. 이미 있는 이름이면 그 학생을 고른다(같은 이름의 다른 학생은 학생 목록에서 넣는다) */
-function NewStudent() {
-  const { view, store, write, say, busy, move, leaveEntry } = useTracking(), [name, setName] = useState('');
-  async function add() {
-    const all = light(store), same = all.students.filter((s) => s.key === nameKey(name)), here = same.filter((s) => s.grades[view.year] === view.grade);
-    if (same.length) {
-      const s = here[0] ?? same[0], grade = s.grades[view.year];
-      if (here.length > 1 || (!here.length && same.length > 1)) { say(`${displayName(name)} 학생이 둘입니다. 학생 목록에서 확인해 주세요.`, { bad: true }); return; }
-      if (grade) move({ studentId: s.id, grade });
-      else { if (!await leaveEntry()) return; await write({ op: 'grade', id: s.id, schoolYear: view.year, grade: view.grade }, { studentId: s.id }); }
-      setName('');
-      say(`이미 있는 ${fullName(s)} 학생을 골랐습니다.`);
-      return;
-    }
-    const bad = nameProblem(all, name);
-    if (bad) { say(bad, { bad: true }); return; }
-    if (!await leaveEntry()) return;
-    const id = crypto.randomUUID();
-    await write({ op: 'student-add', id, name: displayName(name), tag: '', schoolYear: view.year, grade: view.grade }, { studentId: id });
-    setName('');
-    say(`${displayName(name)} 학생을 ${view.year} ${view.grade}에 넣었습니다.`);
-  }
-  return <form className="field" onSubmit={(e) => { e.preventDefault(); add().catch((error: Error) => say(`넣지 못했습니다. ${error.message}`, { bad: true })); }}>
-    <label className="field"><span>새 학생</span><span className="row new"><input type="text" className="grow" value={name} placeholder="이름" aria-label="새 학생 이름" autoComplete="off" onChange={(e) => setName(e.target.value)} /><button className="btn small" disabled={busy || !name.trim()}>넣기</button></span></label>
-  </form>;
 }
 
 /** [오답노트 만들기]. 100문항이 넘으면 나눈 단추 여러 개. count = 문항 수도 적기(번호 옆에 이미 수가 있는 화면에서는 끔) */

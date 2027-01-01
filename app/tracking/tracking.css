@@ -15,7 +15,6 @@
   & .generator-topbar nav a[aria-current] { background: #1e293b; color: #f8fafc; box-shadow: inset 0 -2px 0 #2dd4bf; }
   main a { color: var(--teal2); }
   .links { margin-bottom: 14px; }
-  label.field > span.new { display: flex; flex-wrap: nowrap; margin: 0; } .new input.grow { min-width: 0; } .new .btn { flex: none; min-height: 40px; }
   .left-one { border-top: 1px solid var(--soft); padding-top: 12px; } .left-one > * + * { margin-top: 8px; }
   .from { display: block; color: var(--ink3); font-size: 12.5px; line-height: 1.3; }
   :focus-visible { outline: 2px solid var(--teal2); outline-offset: 2px; }

@@ -37,18 +37,19 @@ export function StudentsPage() {
   </Split>;
 }
 
-/** 이름만 적는다. 같은 이름이 이미 있을 때만 구분할 말 칸이 나온다. */
+/** 이름만 적는다. 같은 이름이 이미 있을 때만 구분할 말 칸이 나온다. 그 학생이 이 연도에 학년이 없으면(지난해 학생) 새로 만들지 않고 학년만 붙인다. 넣은 학생이 골라져 다른 화면에서도 그대로다 */
 function AddStudent() {
   const { view, store, write, say, busy, leaveEntry } = useTracking();
   const [name, setName] = useState(''), [tag, setTag] = useState(''), [bad, setBad] = useState('');
   const all = light(store), twin = all.students.some((s) => s.key === nameKey(name));
   async function add() {
-    const label = twin ? tag : '', problem = nameProblem(all, name, undefined, label);
+    const label = twin ? tag : '', past = all.students.find((s) => s.key === nameKey(name) && nameKey(s.tag ?? '') === nameKey(label) && !s.grades[view.year]), problem = past ? null : nameProblem(all, name, undefined, label);
     if (problem) { setBad(problem); return; }
     if (!await leaveEntry()) return;
     const id = crypto.randomUUID();
     try {
-      await write({ op: 'student-add', id, name: displayName(name), tag: displayName(label), schoolYear: view.year, grade: view.grade }, { studentId: id });
+      if (past) await write({ op: 'grade', id: past.id, schoolYear: view.year, grade: view.grade }, { studentId: past.id });
+      else await write({ op: 'student-add', id, name: displayName(name), tag: displayName(label), schoolYear: view.year, grade: view.grade }, { studentId: id });
       setName(''); setTag(''); setBad('');
       say(`${fullName({ name: displayName(name), tag: displayName(label) })} 학생을 ${view.year} ${view.grade}에 넣었습니다.`);
     } catch (error) { setBad(`넣지 못했습니다. ${error instanceof Error ? error.message : ''}`); }
