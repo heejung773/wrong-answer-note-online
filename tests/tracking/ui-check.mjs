@@ -405,7 +405,7 @@ try {
   // 오답 유형: 기준 없이 모두 한 칸씩, 많이 틀린 것부터. 접은 것도 판정 글도 없다
   await subject('대수'); assert.deepEqual(await js('[...document.querySelectorAll("[aria-label=\\"볼 자료\\"] label")].map((e) => e.innerText.trim())'), ['시너지', '내신', '고3 모의고사']);
   const boxes = () => js('[...document.querySelectorAll("#wrong-types .type-box:not(#untyped)")].map((e) => e.id.slice(5))');
-  assert.equal((await boxes()).length, Number((await text('#wrong-types')).match(/오답 유형 (\d+)개/)[1])); assert.equal(await js('document.querySelectorAll("#wrong-types details").length'), 0);
+  assert.ok((await boxes()).length > 1); assert.ok(!/오답 유형/.test(await text('#wrong-types'))); assert.equal(await js('document.querySelectorAll("#wrong-types details").length'), 0);
   assert.ok(!/약함|약한 유형|지켜보기|나아지는 중|판정한|후보로/.test(await text('body'))); assert.ok(!/자세히|처방|개 틀림|틀린 유형|풀릴 문제|이번에 풀 번호|푼 문항|더 풀 문항|단원으로 묶어/.test(await text('main')));
   ok('오답 유형: 틀린 유형이 모두 펼쳐져 한 칸씩, 판정 글 없음');
   const flip = (name) => click(name, '[aria-label="볼 자료"] label');
@@ -492,7 +492,7 @@ try {
   await tab('weak', '볼 자료'); await has('고쟁이', '#redo'); await has('시너지', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
   await flip('고쟁이'); await until('고쟁이 끔', async () => (await offs()).join() === '고쟁이'); assert.ok(!(await text('#redo')).includes('53, 55')); const synergyOnly = await attempts();
   await js('window.before = true'); await cdp('Page.reload'); await until('고쟁이 끔', async () => !(await js('window.before')) && (await offs()).join() === '고쟁이'); assert.equal(await attempts(), synergyOnly); // 새로 고쳐도 그대로
-  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await offs()).join() === '시너지'); assert.equal(await attempts(), goAll); await has('유형 없음', '#untyped'); await has('단원 없음', '#units'); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
+  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await offs()).join() === '시너지'); assert.equal(await attempts(), goAll); assert.ok(!(await text()).includes('유형 없음')); await has('단원 없음', '#units'); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
   assert.equal(synergyOnly + goAll, both1); await flip('시너지');
   await both('24_고쟁이약점');
   await click('오답노트 만들기', '.redo:has(#issued-gojaengi-common-math-1) button'); await has('오답추적에서 가져온 번호입니다', 'body');
@@ -596,7 +596,7 @@ try {
     await click('고쟁이 공통수학2 저장'); await has('방금 저장한 기록'); await has('1, 19, 24');
     assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], [GO2, [1, 19, 24]]);
     await tab('weak', '볼 자료'); await subject('공통수학2'); await has('1, 19, 24', '#redo'); await both('30_고쟁이공수2약점');
-    assert.equal(await attempts(), 3); await click('틀린 번호', '#untyped button'); await has('고쟁이 1번', '#untyped'); assert.equal(await js('!!document.querySelector(".pick-bar")'), false); await click('닫기', '#untyped button');
+    assert.equal(await attempts(), 3); assert.ok(!/유형 없음/.test(await text('#wrong-types')));
     await click('오답노트 만들기', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
     assert.deepEqual([(await filled()).numbers, (await filled()).left], ['1, 19, 24', 0]); await has('고쟁이 공통수학2', 'body');
     // 전에 만든 오답노트는 화면을 열 때 저절로 이어진다
@@ -647,6 +647,11 @@ try {
   assert.equal(await js('localStorage.getItem("tracking-units")'), 'open');
   ok('단원별 오답분석: 제목 줄을 누르거나 엔터로 접고 펴며, 과목·학생을 바꾸고 새로 열어도 그대로');
   }
+
+  // ── 유형을 모르는 번호뿐인 학생: 단원별에만 세고 유사문제 카드는 나오지 않는다 ──
+  await note('가상 단원만', '2027-06-01', [264], { textbook: 'gojaengi-common-math-1' }); await into('가상 단원만', '고1'); await has('264', '#redo'); assert.equal(await attempts(), 1);
+  await wait(800); assert.equal(await js('!!document.getElementById("wrong-types")'), false); await both('39_단원만');
+  ok('유형을 모르는 번호뿐이면 단원별 오답분석에만 나오고 유사문제 카드는 없음');
 
   // ── 분수·적분이 든 유형 이름: 아랫줄이나 칸 밖과 겹치지 않는다(유형 칸, 연 유형, 고른 문제 탭의 작은 제목) ──
   await note('가상 분수', '2027-06-01', [45, 46, 1047, 1807]); await into('가상 분수', '고1');
@@ -699,11 +704,11 @@ try {
     await type('input[name=wrong]', '3'); await has('기록이 이미 있습니다', '#entry'); await setDate('2027-06-20'); await has('에 넣은 기록이 있습니다', '#entry'); await press(); await until('일부러 다시 푼 기록', () => made().length === from + 3); await has('방금 저장한 기록');
     await click('고치기', '.past button'); await has('기록 고치기', '#entry'); assert.equal(await js(`!!document.querySelector('${all}')`), false); await type('input[name=wrong]', ''); await click('고친 대로 저장'); await until('모두 맞음으로 고침', () => made().at(-1).wrong.length === 0); assert.equal(made().length, from + 3);
   });
-  await step('오답 유형 수는 아직 틀린 문제가 있는 유형만', async () => {
+  await step('나중에 모두 맞힌 유형은 그렇게 적고, 유형 수는 적지 않음', async () => {
     await pick('자료', '시너지'); await pick('과목', '공통수학1'); await setDate('2027-06-21'); await type('input[name=wrong]', `${mid - 1}, ${mid + 1}`); await click('', `.cell[aria-label^="${mid}번"]`); await click('공통수학1 저장'); await has('방금 저장한 기록');
     await tab('weak', '학년'); await subject('공통수학1'); await wait(300);
-    const look = () => js('(() => { const b = [...document.querySelectorAll(".type-box:not(#untyped)")]; return { all: b.length, left: b.filter((e) => !e.querySelector(".type-head").innerText.includes("나중에 맞힘")).length, title: document.querySelector("#wrong-types .right")?.innerText ?? "" }; })()');
-    const x = await look(); assert.ok(x.all > x.left && x.left > 0, JSON.stringify(x)); assert.equal(x.title, `오답 유형 ${x.left}개`); await both('37_유형수');
+    const look = () => js('(() => { const b = [...document.querySelectorAll(".type-box:not(#untyped)")]; return { all: b.length, left: b.filter((e) => !e.querySelector(".type-head").innerText.includes("나중에 맞힘")).length, title: document.querySelector("#wrong-types header").innerText.trim() }; })()');
+    const x = await look(); assert.ok(x.all > x.left && x.left > 0, JSON.stringify(x)); assert.equal(x.title, '유사문제 풀기'); await both('37_유형수');
   });
 
   // ── 사이트 메뉴 ──
