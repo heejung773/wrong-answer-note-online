@@ -73,7 +73,7 @@ function EmptyGuide() {
 }
 
 /** 한 줄짜리 요약: 이름과 수 */
-const Stats = ({ items }: { items: [string, number, string?][] }) => <ul className="stats">{items.map(([name, n, more]) => <li key={name}>{name} <b>{n}</b>{more && ` ${more}`}</li>)}</ul>;
+const Stats = ({ items }: { items: [string, number][] }) => <ul className="stats">{items.map(([name, n]) => <li key={name}>{name} <b>{n}</b></li>)}</ul>;
 
 type Row = { textbook: string; result: WrongSummary; redo: number };
 
@@ -82,7 +82,7 @@ function Total({ rows }: { rows: Row[] }) {
   const { student, view } = useTracking();
   const sum = (get: (x: Row) => number) => rows.reduce((n, x) => n + get(x), 0);
   return <section className="card total" aria-label="전체 요약"><h2>{fullName(student!)} · 전체</h2>
-    <Stats items={[['오답 유형', sum((x) => x.result.types.length)], ['다시 풀 문제', sum((x) => x.redo)], ['푼 문항', sum((x) => x.result.solved), `(틀림 ${sum((x) => x.result.wrong)})`]]} />
+    <Stats items={[['오답 유형', sum((x) => x.result.types.length)], ['다시 풀 문제', sum((x) => x.redo)]]} />
     <span className="muted">{view.year} {view.grade} · {rows.length}과목</span></section>;
 }
 
@@ -113,7 +113,7 @@ function Subject({ row: { textbook, result, redo }, events, mine, all }: { row: 
   const from = mixed ? used.map((k) => PART_NAME[k]).join('·') : name;
   return <>
     <Card title={`${fullName(student!)} · ${subjectOf(textbook)}`} right={`${view.year} ${view.grade} · ${from} · ${result.days}일 기록`}>
-      <Stats items={[['오답 유형', result.types.length], ['다시 풀 문제', redo], ['푼 문항', result.solved, `(틀림 ${result.wrong})`]]} />
+      <Stats items={[['오답 유형', result.types.length], ['다시 풀 문제', redo]]} />
     </Card>
     <Card id="wrong-types" title="오답 유형" right={result.types.length ? `${result.types.length}개 · 많이 틀린 것부터` : '0개 · 틀린 유형이 없습니다'}>
       {result.types.length > 0 && <>
@@ -191,7 +191,7 @@ function wrongNumbers(items: WrongItem[]): string {
 function TypeCard({ type: t, at }: { type: WrongType; at: Scope }) {
   const [open, setOpen] = useState(false), left = t.items.filter((i) => !i.again), again = t.items.filter((i) => i.again);
   return <div className="type-box"><details className="type" onToggle={(e) => setOpen(e.currentTarget.open)}>
-    <summary><p className="missed"><b>{t.wrong}개 틀림</b><small>푼 {t.solved}문항 중</small></p><h3><MathText>{t.name}</MathText><small>{shortUnit(t.unit)}</small></h3><span className="more" />
+    <summary><p className="missed"><b>{t.wrong}개 틀림</b></p><h3><MathText>{t.name}</MathText><small>{shortUnit(t.unit)}</small></h3><span className="more" />
       <p className="why">{left.length > 0 && <span>╱ {wrongNumbers(left)}</span>}{again.length > 0 && <span className="muted">○ 다시 맞힘 {wrongNumbers(again)}</span>}</p></summary>
     <div className="inner">{open && <TypeDetail type={t} at={at} />}</div></details><Rx type={t} /></div>;
 }
@@ -249,12 +249,13 @@ function ProblemView({ problem: p, onClose }: { problem: Problem; onClose: () =>
     <div className="row"><button type="button" className="btn plain" data-close onClick={onClose}>닫기</button></div></div>;
 }
 
-/** 막대 = 푼 문항, 색칠한 곳 = 틀린 문항 */
+/** 틀린 단원만. 막대는 가장 많이 틀린 단원이 가득 */
 function Units({ result }: { result: WrongSummary }) {
-  const top = Math.max(...result.units.map((u) => u.solved), 1), at = (v: number) => ((v / top) * 100).toFixed(1);
-  return <Card title="단원으로 묶어 보기" right="막대 = 푼 문항, 색칠 = 틀림">
+  const units = result.units.filter((u) => u.wrong > 0), top = Math.max(...units.map((u) => u.wrong));
+  if (!units.length) return null;
+  return <Card id="units" title="단원으로 묶어 보기" right="막대 = 틀린 개수">
     <table className="stack"><thead><tr><th>단원</th><th className="n">오답 유형</th><th style={{ width: '42%' }}>틀림</th></tr></thead><tbody>
-      {result.units.map((u) => <tr key={u.unit}><td><b>{shortUnit(u.unit)}</b></td><td className="n" data-name="오답 유형">{u.types}</td>
-        <td><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect className="whole" y="1" width={at(u.solved)} height="12" /><rect y="1" width={at(u.wrong)} height="12" /></svg><span className="muted">푼 {u.solved}문항 중 틀림 {u.wrong}</span></td></tr>)}</tbody></table>
+      {units.map((u) => <tr key={u.unit}><td><b>{shortUnit(u.unit)}</b></td><td className="n" data-name="오답 유형">{u.types}</td>
+        <td><svg className="bar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect y="1" width={((u.wrong / top) * 100).toFixed(1)} height="12" /></svg><span className="muted">틀림 {u.wrong}</span></td></tr>)}</tbody></table>
   </Card>;
 }

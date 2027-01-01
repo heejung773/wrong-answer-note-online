@@ -84,7 +84,7 @@
   details.type > summary::-webkit-details-marker { display: none; }
   details.type > summary .more::before { content: '자세히'; color: var(--teal2); font-size: 13.5px; font-weight: 700; }
   details.type[open] > summary .more::before { content: '접기'; }
-  .missed b { display: block; color: var(--bad); font-size: 19px; font-weight: 800; line-height: 1.3; white-space: nowrap; } .missed small { color: var(--ink3); font-size: 13px; }
+  .missed b { display: block; color: var(--bad); font-size: 19px; font-weight: 800; line-height: 1.3; white-space: nowrap; }
   details.type h3 { font-size: 16px; font-weight: 750; }
   details.type h3 small { display: block; color: var(--ink3); font-size: 13px; font-weight: 400; }
   details.type .why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--ink2); font-size: 14.5px; }
@@ -116,7 +116,6 @@
   .fold > summary { cursor: pointer; color: var(--ink2); font-weight: 700; padding: 6px 0; }
 
   .bar rect { fill: var(--subject, var(--teal)); }
-  .bar .whole { fill: #33465e; }
 
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   th { text-align: left; color: var(--ink3); font-weight: 600; font-size: 13.5px; padding: 6px 8px; border-bottom: 1px solid var(--soft); }
