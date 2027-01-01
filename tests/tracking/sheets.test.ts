@@ -75,6 +75,14 @@ test('문제지 문항: 고른 차례대로 1번부터. 모르는 문항·두 �
   assert.ok(Array.from({ length: 50 }, newSheetId).every(isSheetId));
 });
 
+test("원본이 '문제 오류'라 목록에서 빠져도 그 변형은 이름과 원본 번호가 그대로다", () => {
+  const items = toy.items.filter((i) => i[0] !== 'B:a:3').map((i): PracticeFile['items'][number] => (i[1] === 'B:a:3' ? [i[0], i[1], i[2], i[3], i[4], i[5], i[6], '시너지 대수 3번 변형'] : i));
+  const less = openPool({ ...toy, items });
+  assert.equal(less.byId.has('B:a:3'), false);
+  for (const id of ['B:a:3:V:x', 'B:a:3:V:y']) assert.deepEqual(less.byId.get(id), pool.byId.get(id));
+  assert.ok(!twins(candidates(less, '가', [ev(3, 'wrong')], [])).includes('B:a:3'));
+});
+
 test('이름: 문제지와 트윈 문항은 시너지로 새지 않는다', () => {
   assert.deepEqual(['sheet/abc', 'twin/B:a:1', 'sheet', 'synergy-algebra', 'gojaengi-common-math-1', 'mock/고1_2026-06_학평'].map(kindOf), ['sheet', 'sheet', 'sheet', 'synergy', 'gojaengi', 'mock']);
   assert.equal(shortName('twin'), '유사문제');
@@ -182,6 +190,19 @@ test('원래 문항으로 바꿔 판정: 원본은 시너지 기록과 이어지
   // 문제지가 없으면(또는 표를 모르는 옛 판이면) 시너지 기록만 전과 똑같이 센다
   assert.equal(judge(catalog, eventsOf(view.sessions)).attempts, 1);
   assert.equal(withSheets(catalog, []), catalog);
+});
+
+test('저장한 문제지의 문항이 나중에 목록에서 빠져도 열기·채점·판정은 전처럼 된다', { skip }, async () => {
+  const { pool: p, catalog } = algebra(), student = await add('가상 하나'), id = newSheetId(), twin = 'B:syn-alg:1255', key = 'synergy-algebra/1255';
+  await make(student, three(p), id);
+  // 목록에 없는 문항이 든 옛 문제지를 흉내 낸다(표에 저장된 문항만 바꿈)
+  const row = (fake.db.data.tracking_sheets as { items: Sheet['items'] }[])[0];
+  row.items[0] = { ...row.items[0], twin: `${twin}:빠짐`, parent: `${twin}:빠짐`, key, type: catalog.byKey.get(key)!.typeCode, label: '시너지 대수 1255번' };
+  assert.equal(p.byId.has(`${twin}:빠짐`), false);
+  assert.equal((await open(id)).body.items[0].label, '시너지 대수 1255번');
+  const { status, view } = await enter(student, id, { wrong: [1] }), events = eventsOf(view.sessions, keysOf(view.sheets!));
+  assert.deepEqual([status, events.find((e) => e.result === 'wrong')!.key], [200, key]);
+  assert.ok(redoList(withSheets(catalog, view.sheets!), events).some((r) => r.problem.key === key), '오답입력·분석에서는 빠지지 않는다');
 });
 
 test('문제지 표가 아직 없으면 전처럼 쓰고, 문제지만 감춘다', { skip }, async () => {

@@ -63,7 +63,7 @@ export const doneOn = <T extends { textbook: string; date: string }>(sheet: Shee
 /** data/tracking/practice-<과목>.json (scripts/tracking_practice.mjs 가 트윈 자료에서 만듦) */
 export type PracticeFile = {
   version: number; builtAt: string; subject: string; types: string[];
-  /** [트윈 id, 변형이면 원본 id, 유형, 난이도, 출처(B 시너지·G 고쟁이·N 내신·M 모의고사·T 교과서), 오답추적 키, 똑같은 문제를 대표하는 키, 이름(변형은 '')] */
+  /** [트윈 id, 변형이면 원본 id, 유형, 난이도, 출처(B 시너지·G 고쟁이·N 내신·M 모의고사·T 교과서), 오답추적 키, 똑같은 문제를 대표하는 키, 이름(변형은 '', 원본이 '문제 오류'라 목록에 없으면 변형에도 적음)] */
   items: [string, string, number, number, string, string, string, string][];
 };
 export type PracticeItem = Omit<SheetItem, 'no'> & { variant: boolean; source: string; same: string };
@@ -71,10 +71,10 @@ export type Pool = { subject: string; byId: ReadonlyMap<string, PracticeItem>; b
 
 export function openPool(file: PracticeFile): Pool {
   const byId = new Map<string, PracticeItem>(), names = new Map(file.items.map((i) => [i[0], i[7]]));
-  for (const [twin, parent, type, level, source, key, same] of file.items) {
+  for (const [twin, parent, type, level, source, key, same, name] of file.items) {
     byId.set(twin, {
       twin, parent: parent || twin, subject: file.subject, key: key || null, type: file.types[type], level: DIFFICULTIES[level],
-      label: parent ? `${names.get(parent)} 변형` : names.get(twin)!, variant: !!parent, source, same,
+      label: name || `${names.get(parent)} 변형`, variant: !!parent, source, same,
     });
   }
   return { subject: file.subject, byId, byType: Map.groupBy(byId.values(), (i) => i.type) };
