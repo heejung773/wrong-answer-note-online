@@ -96,8 +96,13 @@ try {
   };
   const picked = (name) => js(`(() => { const e = document.querySelector('main select[aria-label="${name}"]'); return e && e.selectedOptions[0]?.text; })()`);
   const student = (name) => pick('학생', name);
-  /** 그 과목에서 센 틀린 문제 수(단원 표를 더한 것) */
-  const attempts = () => js('[...document.querySelectorAll("#units .bar + span")].reduce((n, e) => n + Number(e.innerText.match(/^틀림 (\\d+)$/)[1]), 0)');
+  /** 그 과목에서 센 틀린 문제 수. 단원 그래프의 합 = 유형 칸의 틀린 번호 모두 + 유형 없음 = 맨 위 틀린 문제 */
+  const attempts = async () => {
+    const x = await js(`({ units: [...document.querySelectorAll("#units b")].reduce((n, e) => n + Number(e.innerText.match(/^(\\d+)개$/)[1]), 0), redo: Number(document.querySelector("#redo").innerText.match(/틀린 문제\\s*(\\d+)개/)?.[1] ?? 0),
+      boxes: [...document.querySelectorAll(".type-box .wrong > span:not(.muted)")].flatMap((e) => e.innerText.replace("틀린 문제", "").split(" · ")).reduce((n, t) => n + t.match(/([\\d, -]+)번$/)[1].split(",").reduce((m, r) => { const [a, b = a] = r.split("-").map(Number); return m + b - a + 1; }, 0), 0),
+      log: (() => { const t = document.querySelector('#log').innerText, left = t.match(/지금 틀린 문제 (\\d+)개/) ?? t.match(/번 · 누적 (\\d+)개/); return Number(left[1]); })() })`);
+    assert.deepEqual([x.units, x.boxes, x.log], [x.redo, x.redo, x.redo], JSON.stringify(x)); return x.redo;
+  };
   /** 오답분석의 과목 탭 */
   const subject = async (name) => { await click(name, '[role=tab]'); await until(`${name} 탭`, async () => (await text('[role=tab][aria-selected=true] b')) === name && (await text('.subject h2')).endsWith(name)); };
   /** 카드 안에서 옆이 잘린 것(카드는 넘친 것을 가린다) */
@@ -192,7 +197,7 @@ try {
   ok('2026 을 기억한 브라우저도 2027 로 열리고, 직접 고른 자리는 비어 있어도 그대로');
   assert.deepEqual(linked().map((x) => x.wrong.length).sort((x, y) => x - y), [2, 5, 24, 54]);
   await has('이어지지 않은 오답노트 기록 1건'); await both('02_저절로이어짐'); await layout('30_저절로이어짐');
-  await student('나시험(평내)'); await has('9-12, 688-700, 1233번');
+  await student('나시험(평내)'); await has('9, 12, 688, 700, 1233번', '.past'); await has('5개', '.past');
   await tab('students', '2027 고1 학생'); assert.ok(!/올리기|마시험|바시험/.test(await text('body'))); await has('나시험(평내)', 'main table'); await has('오답추적에 없는 교재로 만든 오답노트 1건'); await both('05_학생목록'); await layout('32_학생목록');
   ok('오답노트 기록 7묶음 → 학생 3명과 기록 4개가 저절로 생김, 끝 숫자 괄호는 한 학생, 겹친 묶음은 세지 않음');
   await click('학생 고르기'); await has('학년이 적혀 있지 않습니다', 'dialog'); await shot('03_학생고르기');
@@ -215,7 +220,7 @@ try {
   await cdp('Page.reload'); await has('오답노트에서'); await wait(2000);
   assert.deepEqual(linked().filter((x) => x.textbook === 'synergy-algebra').map((x) => x.wrong), [[3, 5, 8]]);
   ok('지운 기록은 다시 열어도 살아나지 않고, 고친 것은 그대로');
-  await pick('학년', '고1'); await student('나시험'); await tab('weak', '다시 풀 문제'); await until('뽑은 날', async () => /2027\. 11\. 20\. \(30문항\)/.test(await text('#issued'))); await both('04_이어진약점'); await layout('31_약점');
+  await pick('학년', '고1'); await student('나시험'); await tab('weak', '유사문제 풀기'); await until('뽑은 날', async () => /2027\. 11\. 20\. \(30문항\)/.test(await text('#issued'))); await both('04_이어진약점'); await layout('31_약점');
 
   // ── 2026 에만 있던 학생(감춰짐) 이름을 2027 에 넣기 ──
   const put = async (table, row) => assert.ok((await fetch(`http://127.0.0.1:${PORT + 1}/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(row) })).ok), old = '20000000-0000-4000-8000-000000000001';
@@ -270,7 +275,7 @@ try {
   await both('08_저장뒤');
 
   // ── 오답분석 → 오답노트 만들기 ──
-  await tab('weak', '다시 풀 문제'); await has('아직 오답노트로 뽑은 문제가 없습니다');
+  await tab('weak', '유사문제 풀기'); await wait(1500); assert.ok(!/오답노트 만든/.test(await text('#redo')), '뽑은 적이 없으면 아무 글도 없다'); assert.ok(!/다시 풀|틀림|번호 복사/.test(await text('#redo')));
   await both('09_약점_내기록');
   assert.equal(await js('document.querySelectorAll("#redo .check").length'), 0); await has('8문항', '#redo'); // 틀린 것은 모두 넣는다
   assert.ok(!/[△]|세모/.test(await text())); assert.equal(await attempts(), 8); assert.ok(!/푼 문항|문항 중/.test(await text('.cards')));
@@ -297,17 +302,17 @@ try {
   ok('PDF 가 받아지고(로컬 기록 8줄), 새로 고치면 가져온 것이 남지 않음');
 
   // ── 뽑은 날짜 → 다시 푼 결과 → 빠짐 ──
-  await open('/tracking#weak', '다시 풀 문제'); await has('뽑은 날');
-  await until('뽑은 날짜', async () => { const t = await text('#issued'); return /\d+\. \d+\. \d+\. \(8문항\)/.test(t) && t.includes('1-3, 5, 7, 9, 12, 20'); });
+  await open('/tracking#weak', '유사문제 풀기'); await has('만든 날', '#issued');
+  await until('뽑은 날짜', async () => { const t = await text('#issued'); return /^오답노트 만든 날 \d+\. \d+\. \d+\. \(8문항\)$/.test(t.trim()) && (await text('#redo')).includes('1-3, 5, 7, 9, 12, 20'); });
   await both('11_뽑은날');
   await tab('record', '번호 넣기');
   await setDate('2027-01-08'); await type('input[name=wrong]', '7, 41'); await has('전에 틀린 9, 12, 20번은 안 푼 것으로 두었습니다'); await shot('10_전에틀린번호');
   await click('', '.cell[aria-label^="9번"]'); await has('전에 틀린 12, 20번은'); await click('대수 저장'); await has('방금 저장한 기록');
   assert.deepEqual([made().at(-1).solved.length, made().at(-1).skipped], [35, [12, 20]]);
-  await tab('weak', '다시 풀 문제');
-  assert.match(await text('#redo'), /╱ 틀림 8\s*1-3, 5, 7, 12, 20, 41/);
-  await until('안 뽑음', async () => /아직 안 뽑음 \(1문항\)\s*41/.test(await text('#issued')));
-  assert.match(await text('#redo'), /안 뽑은 것만 만들기 1문항/);
+  await tab('weak', '유사문제 풀기');
+  assert.match(await text('#redo'), /틀린 문제 8개 나중에 맞힌 1개는 뺌\s*1-3, 5, 7, 12, 20, 41/);
+  await until('만든 날', async () => /\(7문항\) 1-3, 5, 7, 12, 20$/.test((await text('#issued')).trim()));
+  assert.match(await text('#redo'), /아직 안 만든 것만 1문항/);
   ok('다시 풀어 맞힌 것은 다시 풀 문제에서 빠지고, 뽑은 것과 안 뽑은 것이 나뉨');
 
   // ── 고치기·지우기·되돌리기, 같은 이름 ──
@@ -320,7 +325,7 @@ try {
   await tab('students', '가상 하나');
   await type('input[aria-label="새 학생 이름"]', '가상하나'); await type('input[aria-label="구분할 말"]', '도농'); await click('고2에 넣기'); await has('가상하나(도농)', 'main table');
   await both('12_학생목록');
-  await tab('record', '지난 기록'); await student('가상 하나'); await has('지난 기록'); await tab('weak', '다시 풀 문제');
+  await tab('record', '지난 기록'); await student('가상 하나'); await has('지난 기록'); await tab('weak', '유사문제 풀기');
   await until('뽑은 날', async () => /\d+\. \d+\. \d+\. \(\d문항\)/.test(await text('#issued')));
   await shot('13_같은이름');
   ok('고치기·지우기·되돌리기, 이름이 같은 학생이 둘이어도 뽑은 날이 제 학생에게만 보임');
@@ -379,44 +384,41 @@ try {
   await type('input[name=wrong]', '12, 22'); await click('고친 대로 저장'); await has('방금 저장한 기록');
   assert.deepEqual(records().find((r) => r.textbook.startsWith('mock/')).wrong, [12, 22]);
   ok('모의고사: 회차 → 선택과목(학생마다 처음 한 번), 23~30번 미적분은 알려 주고 기록만, 고치기');
-  await tab('weak', '셀 자료');
+  await tab('weak', '볼 자료');
   // 과목 탭: 오답 유형이 가장 많은 과목(같으면 다시 풀 문제가 많은 과목)이 먼저 열리고, 글쇠로도 옮긴다
   {
   const tabs = () => js('[...document.querySelectorAll("[role=tab]")].map((e) => ({ name: e.querySelector("b").innerText, weak: Number(e.innerText.match(/오답 유형 (\\d+)/)[1]), on: e.ariaSelected === "true", focus: e === document.activeElement, color: e.style.getPropertyValue("--subject") }))');
   const first = await tabs(), on = first.find((t) => t.on); assert.ok(first.length > 1 && on.weak === Math.max(...first.map((t) => t.weak)), JSON.stringify(first));
   assert.equal(new Set(first.map((t) => t.color)).size, first.length); assert.equal(await js('!!document.querySelector("select[aria-label=\\"볼 과목\\"]")'), false);
-  const redos = []; for (const t of first) { await subject(t.name); redos.push([t, ...(await text('.subject .stats')).match(/오답 유형 (\d+)[^]*다시 풀 문제 (\d+)/).slice(1).map(Number)]); }
+  const redos = []; for (const t of first) { await subject(t.name); redos.push([t, Number((await text('#wrong-types')).match(/오답 유형 (\d+)개/)?.[1] ?? 0), await attempts()]); }
   assert.ok(redos.every(([t, weak]) => t.weak === weak)); assert.ok(redos.filter(([t]) => t.weak === on.weak).every(([, , redo]) => redo <= redos.find(([t]) => t.on)[2]), JSON.stringify(redos));
-  const plus = (i) => redos.reduce((n, r) => n + r[i], 0), total = await text('.total'); assert.ok(total.includes(`오답 유형 ${plus(1)}`) && total.includes(`다시 풀 문제 ${plus(2)}`) && !total.includes('푼 문항'), total);
+  const plus = (i) => redos.reduce((n, r) => n + r[i], 0), total = await text('.total'); assert.ok(total.includes(`오답 유형 ${plus(1)}`) && total.includes(`틀린 문제 ${plus(2)}`) && !total.includes('푼 문항'), total);
   const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { End: 35, Home: 36, ArrowLeft: 37, ArrowRight: 39 }[k] }); await wait(150); const t = await tabs(), i = t.findIndex((x) => x.on); assert.ok(t[i].focus); assert.ok((await text('.subject h2')).endsWith(t[i].name)); return i; };
   await subject(first[0].name); assert.deepEqual([await key('ArrowRight'), await key('ArrowLeft'), await key('ArrowLeft'), await key('ArrowRight'), await key('End'), await key('Home')], [1, 0, first.length - 1, 0, first.length - 1, 0]);
   ok(`과목 탭 ${first.length}개: 오답 유형이 많은 과목이 먼저, 전체 줄 = 과목 합, 색이 모두 다름, 글쇠로 옮기기`);
   }
-  // 오답 유형: 기준 없이 모두, 많이 틀린 것부터. 1개짜리는 접혀 있다. 판정 글은 어디에도 없다
+  // 오답 유형: 기준 없이 모두 한 칸씩, 많이 틀린 것부터. 접은 것도 판정 글도 없다
   await subject('대수'); await has('시너지·내신·고3 모의고사');
-  { const t = await js('[...document.querySelectorAll("#wrong-types details.type")].map((e) => [Number(e.querySelector(".missed b").textContent.match(/(\\d+)개 틀림/)[1]), !!e.closest("#once"), e.checkVisibility({ contentVisibilityAuto: true })])'); assert.deepEqual(t.map((x) => x[0]), t.map((x) => x[0]).toSorted((a, b) => b - a)); assert.ok(t.every(([n, once, shown]) => once === (n === 1) && shown !== once), JSON.stringify(t)); }
-  { const n = Number((await text('.subject .stats')).match(/오답 유형 (\d+)/)[1]), t = await js('document.querySelectorAll("#wrong-types details.type").length'); assert.equal(t, n); assert.ok((await text('#once')).includes(`1개 틀린 유형 ${await js('document.querySelectorAll("#once details.type").length')}개`)); }
-  assert.ok(!/약함|약한 유형|지켜보기|나아지는 중|판정한|후보로/.test(await text('body')));
-  ok('오답 유형: 틀린 유형이 모두, 1개 틀린 유형은 접힘, 판정 글 없음');
-  const flip = (name) => click(name, '[aria-label="셀 자료"] label');
-  const offs = () => js('[...document.querySelectorAll("[aria-label=\\"셀 자료\\"] label")].filter((e) => !e.querySelector("input").checked).map((e) => e.innerText.trim())');
+  const boxes = () => js('[...document.querySelectorAll("#wrong-types .type-box:not(#untyped)")].map((e) => e.id.slice(5))');
+  assert.equal((await boxes()).length, Number((await text('#wrong-types')).match(/오답 유형 (\d+)개/)[1])); assert.equal(await js('document.querySelectorAll("#wrong-types details").length'), 0);
+  assert.ok(!/약함|약한 유형|지켜보기|나아지는 중|판정한|후보로/.test(await text('body'))); assert.ok(!/자세히|처방|개 틀림|틀린 유형|풀릴 문제|이번에 풀 번호|푼 문항|더 풀 문항|단원으로 묶어/.test(await text('main')));
+  ok('오답 유형: 틀린 유형이 모두 펼쳐져 한 칸씩, 판정 글 없음');
+  const flip = (name) => click(name, '[aria-label="볼 자료"] label');
+  const offs = () => js('[...document.querySelectorAll("[aria-label=\\"볼 자료\\"] label")].filter((e) => !e.querySelector("input").checked).map((e) => e.innerText.trim())');
   const whole = await attempts();
-  await until('뽑은 날이 온 뒤', async () => (await text('#issued')).includes('아직 안 뽑음')); // 늦게 온 글이 화면을 밀면 엉뚱한 데를 누른다
-  await click('', 'details.type summary'); await has('틀린 문제', 'details.type[open]');
-  assert.ok(await js('[...document.querySelectorAll("details.type[open] .item.r-right")].every((e) => e.ariaLabel.includes("다시 맞힘"))')); // 틀린 적 없이 맞힌 것은 없다
-  assert.ok(!/풀릴 문제|이번에 풀 번호|푼 문항|더 풀 문항/.test(await text('main')));
+  await wait(1500); // 늦게 온 글이 화면을 밀면 엉뚱한 데를 누른다
   await both('19_약점_합침');
   await flip('내신'); await flip('고3 모의고사'); await until('둘 끔', async () => (await offs()).join() === '내신,고3 모의고사'); assert.equal(await js('!!document.getElementById("redo-exams")'), false); const only = await attempts();
   await flip('시너지'); await has('켜 둔 자료에는 대수 기록이 없습니다');
-  await flip('내신'); await has('· 내신 ·'); const school = await attempts();
-  await flip('내신'); await flip('고3 모의고사'); await has('· 고3 모의고사 ·'); const mockN = await attempts();
+  await flip('내신'); await until('내신만', async () => (await text('#redo header')).trim().endsWith('· 내신')); const school = await attempts();
+  await flip('내신'); await flip('고3 모의고사'); await until('모의만', async () => (await text('#redo header')).trim().endsWith('· 고3 모의고사')); const mockN = await attempts();
   assert.equal(school, 3);
   assert.equal(only + school + mockN, whole);
   await flip('시너지'); await flip('내신'); assert.equal(await attempts(), whole);
   await click('', '#redo-exams .item'); await until('시험 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()'));
   await shot('20_시험문항'); await click('닫기');
   await tab('record', '지난 기록'); await click('지우기', 'tbody tr button'); await click('지우기'); await until('시험 기록 지워짐', () => !records().some((r) => r.textbook.startsWith('mock/')));
-  await tab('weak', '셀 자료'); assert.ok(!(await text('main')).includes('고3 모의고사'));
+  await tab('weak', '볼 자료'); assert.ok(!(await text('main')).includes('고3 모의고사'));
   ok(`오답 유형: 세 자료를 합쳐 셈(대수 ${whole} = 시너지 ${only} + 내신 ${school} + 모의 ${mockN}), 자료별로 보기, 시험 문항 그림, 지우면 빠짐`);
 
   // 그림이 아직 R2 에 없는 시험은 문제 글로
@@ -424,14 +426,14 @@ try {
   await pick('학교', '와부고');
   await pick('시험', '고1 2026 1중간'); await has('와부고1 2026 1중간 번호 넣기');
   await setDate('2027-04-27'); await type('input[name=wrong]', '3'); await click('와부고1 2026 1중간 저장'); await has('방금 저장한 기록');
-  await tab('weak', '셀 자료'); await subject('공통수학1'); await click('', '#redo-exams .item');
+  await tab('weak', '볼 자료'); await subject('공통수학1'); await click('', '#redo-exams .item');
   await until('문제 글', () => js('document.querySelector("dialog .problem")?.innerText.length > 10')); await shot('21_시험문항_글'); await click('닫기');
   ok('그림이 없는 시험 문항은 문제 글과 수식으로 보임');
 
   // 시험 자료를 못 받아도(아직 올리지 않았거나 끊김) 시너지는 그대로
   await cdp('Network.setBlockedURLs', { urls: ['*/index/exams-*'] });
   await open('/tracking#weak', '가상 하나'); await cdp('Page.reload'); await wait(500); await has('가상 하나'); await student('가상 하나');
-  await has('내신 자료를 읽지 못해 그 기록은 빼고 보였습니다'); await subject('대수').catch(() => undefined); await has('다시 풀 문제');
+  await has('내신 자료를 읽지 못해 그 기록은 빼고 보였습니다'); await subject('대수').catch(() => undefined); await has('유사문제 풀기');
   await shot('22_시험자료없음_약점');
   await tab('record', '지난 기록'); await has('내신 자료를 읽지 못했습니다'); await shot('22_시험자료없음_기록');
   await pick('자료', '시너지'); await pick('과목', '대수'); await setDate('2027-05-20'); await type('input[name=wrong]', '60'); await click('대수 저장'); await has('방금 저장한 기록');
@@ -455,15 +457,15 @@ try {
   await pick('자료', '모의고사'); await has('회차'); await both('34_요즘칸없음_모의'); assert.ok(!(await text('main')).includes('요즘 넣은'));
   await mockOf('고1', 9, '2027-05-02', '1-30'); await mockOf('고2', 3, '2027-05-03', '1-30');
   const mockFile = JSON.parse(readFileSync('data/tracking/exams-mock.json', 'utf8')), tally = (grade, subject) => mockFile.exams.find((e) => e.id === `${grade}_2025-0${grade === '고1' ? 9 : 3}_학평`).problems.filter((p) => p[2] >= 0 && mockFile.subjects[p[1]] === subject).length;
-  await tab('weak', '셀 자료'); const seen = [];
+  await tab('weak', '볼 자료'); const seen = [];
   for (const [name, id] of [['공통수학1', 'synergy-common-math-1'], ['공통수학2', 'synergy-common-math-2'], ['대수', 'synergy-algebra'], ['미적분Ⅰ', 'synergy-calculus']]) {
     const want = [tally('고1', id), tally('고2', id)]; if (!want[0] && !want[1]) continue;
     await subject(name); await until(`${name} 수`, async () => await attempts() === want[0] + want[1]);
-    const chips = await js('[...document.querySelectorAll("[aria-label=\\"셀 자료\\"] label")].map((e) => e.innerText.trim())');
+    const chips = await js('[...document.querySelectorAll("[aria-label=\\"볼 자료\\"] label")].map((e) => e.innerText.trim())');
     for (const [i, grade] of ['고1', '고2'].entries()) assert.equal(chips.some((c) => c.includes(`${grade} 모의고사`)), want[i] > 0 && chips.length > 0, `${name} ${chips}`);
     assert.ok(!chips.some((c) => c.includes('고3'))); seen.push(`${name} ${want.join('+')}`);
     if (want[0] && want[1]) {
-      const turn = (g) => click(`${g} 모의고사`, '[aria-label="셀 자료"] label'), now = attempts;
+      const turn = (g) => click(`${g} 모의고사`, '[aria-label="볼 자료"] label'), now = attempts;
       await turn('고1'); assert.deepEqual(await offs(), ['고1 모의고사']); assert.equal(await now(), want[1]); await both('28_학년끄기');
       await turn('고1'); await turn('고2'); assert.equal(await now(), want[0]); await turn('고2'); assert.equal(await now(), want[0] + want[1]);
     }
@@ -479,15 +481,14 @@ try {
   await pick('자료', '고쟁이'); await has('고쟁이 공통수학1 번호 넣기'); await has('1-895번');
   await setDate('2027-05-24'); await type('input[name=wrong]', '53, 896'); await has('896번은 이 교재에 없습니다(1-895번)');
   await type('input[name=wrong]', '53, 55, 79, 519'); await has('이 범위로 셉니다: 53-79, 519'); await has('은 유형 정보가 없어');
-  const cm1 = JSON.parse(readFileSync('data/tracking/common-math-1.json', 'utf8')), goTyped = cm1.problems.filter((p) => cm1.sources[p[0]].textbook === 'gojaengi-common-math-1' && p[3] >= 0 && [53, 55, 79, 519].includes(Number(p[2]))).length;
+  const cm1 = JSON.parse(readFileSync('data/tracking/common-math-1.json', 'utf8')), goTyped = cm1.problems.filter((p) => cm1.sources[p[0]].textbook === 'gojaengi-common-math-1' && p[3] >= 0 && [53, 55, 79, 519].includes(Number(p[2]))).length, goAll = 4;
   await both('23_고쟁이번호'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록'); await has('53, 55, 79, 519');
   assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], ['gojaengi-common-math-1', [53, 55, 79, 519]]);
-  await tab('weak', '셀 자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
-  await until('고쟁이 뽑은 날', async () => (await text('#redo')).includes('아직 오답노트로 뽑은 문제가 없습니다'));
+  await tab('weak', '볼 자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
   await flip('고쟁이'); await until('고쟁이 끔', async () => (await offs()).join() === '고쟁이'); assert.ok(!(await text('#redo')).includes('53, 55')); const synergyOnly = await attempts();
   await js('window.before = true'); await cdp('Page.reload'); await until('고쟁이 끔', async () => !(await js('window.before')) && (await offs()).join() === '고쟁이'); assert.equal(await attempts(), synergyOnly); // 새로 고쳐도 그대로
-  await flip('고쟁이'); await flip('시너지'); await has('· 고쟁이 ·'); assert.equal(await attempts(), goTyped); // 유형 있는 것만
-  assert.equal(synergyOnly + goTyped, both1); await flip('시너지');
+  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await text('#redo header')).trim().endsWith('· 고쟁이')); assert.equal(await attempts(), goAll); await has('유형 없음', '#untyped'); await has('단원 없음', '#units'); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
+  assert.equal(synergyOnly + goAll, both1); await flip('시너지');
   await both('24_고쟁이약점');
   await click('오답노트 만들기 4문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
   assert.deepEqual([(await filled()).numbers, (await filled()).left], ['53, 55, 79, 519', 0]); await has('고쟁이 공통수학1', 'body');
@@ -496,12 +497,15 @@ try {
   await click('다운로드', 'button'); const goPdf = await until('고쟁이 PDF', () => readdirSync(DOWN).find((f) => f.endsWith('.pdf')), 90000); await wait(800);
   writeFileSync(path.join(SHOTS, '받은_고쟁이.pdf'), readFileSync(path.join(DOWN, goPdf)));
   await until('고쟁이 오답 기록', () => mine().filter((r) => r.textbook === 'gojaengi-common-math-1').length === 4);
-  await open('/tracking#weak', '셀 자료'); await until('고쟁이 뽑은 날짜', async () => /\(4문항\)/.test(await text('#redo')));
+  await open('/tracking#weak', '볼 자료'); await until('고쟁이 뽑은 날짜', async () => /\(4문항\)/.test(await text('#redo')));
   // ── 유사문제: 단추 → 자료별 탭 → 고르기 → 저장하고 인쇄 → 문제지 ──
   await tab('record', '지난 기록'); await pick('자료', '고쟁이'); await setDate('2027-05-28'); await type('input[name=wrong]', '104-125'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록');
   await tab('weak', '유사문제 풀기'); await both('26_분석');
-  assert.deepEqual(await js('[...document.querySelectorAll(".subject > .card h2")].map((e) => e.innerText)'), ['가상 둘 · 공통수학1', '틀린 문제 다시 풀기', '유사문제 풀기', '단원으로 묶어 보기']);
-  await click('유사문제 풀기', 'button'); await until('유사문제', () => js('document.querySelectorAll("#similar li").length > 0'));
+  assert.deepEqual(await js('[...document.querySelectorAll(".subject > .card h2")].map((e) => e.innerText)'), ['가상 둘 · 공통수학1', '단원별 오답분석', '오답 기록', '유사문제 풀기']);
+  /** 유형 칸의 단추 */
+  const openType = async (code, words = '유사문제 풀기') => { await click(words, `[id="type-${code}"] .type-head button`); if (words !== '닫기') await until(`${code} 유사문제`, () => js(`document.querySelectorAll('[id="type-${code}"] #similar li').length > 0`)); };
+  /** 자료 다섯이 모두 있는 첫 유형과 그다음 유형 */
+  const { items: every, types: codeOf } = JSON.parse(readFileSync('data/tracking/practice-common-math-1.json', 'utf8')), codes = await boxes(), first5 = codes.findIndex((c) => new Set(every.filter((i) => codeOf[i[2]] === c).map((i) => i[4])).size === 5), [A, B] = codes.slice(first5); await openType(A);
   const kinds = () => js('[...document.querySelectorAll("[aria-label=\\"유사문제 자료\\"] button")].map((e) => [e.querySelector("b").innerText, Number(e.querySelector("span").innerText)])');
   const lines = () => js('[...document.querySelectorAll("#similar li")].map((e) => ({ id: e.id.slice(5), on: e.querySelector("input").checked, label: e.querySelector(".what").innerText, at: e.classList.contains("at") }))');
   const open2 = (name) => click(name, '[aria-label="유사문제 자료"] button'), chosen = async () => Number((await text('.pick-bar')).match(/고른 (\d+)문항/)[1]);
@@ -523,26 +527,25 @@ try {
     return left.length;
   };
   const [[firstTab, sum], ...rest] = await kinds(), [lastTab, pickedNow] = rest.pop(), each = rest; assert.equal(firstTab, '전체'); assert.deepEqual(each.map((x) => x[0]), ['시너지', '고쟁이', '내신', '모의고사', '교과서']); assert.equal(sum, each.reduce((n, x) => n + x[1], 0));
-  assert.deepEqual([lastTab, pickedNow], ['고른 문제', 9]);
-  assert.equal(await chosen(), 9); assert.equal((await lines()).filter((x) => x.on).length, 9);
-  assert.equal(await js('document.querySelectorAll("#similar .pick-type").length'), Number((await text('.subject .stats')).match(/오답 유형 (\d+)/)[1]));
+  assert.deepEqual([lastTab, pickedNow], ['고른 문제', 3]);
+  assert.equal(await chosen(), 3); assert.equal((await lines()).filter((x) => x.on).length, 3);
+  /** 그 문항의 유형(유사문제 목록에서) */
+  const typeMap = (subjectFile) => { const d = JSON.parse(readFileSync(`data/tracking/practice-${subjectFile}.json`, 'utf8')); return new Map(d.items.map((i) => [i[0], d.types[i[2]]])); }, typeOf = typeMap('common-math-1');
   const START = { 시너지: '시너지', 고쟁이: '고쟁이', 내신: '', 모의고사: '', 교과서: '' }, speed = [];
   await same('전체');
   for (const [name, n] of each) { // 탭에 적은 수 = 보이는 줄 + 더 보기에 남은 수
     if (real) await inTwin('scrollTo(0, 99999)');
     const from = Date.now(); await open2(name); const rows = await lines(), left = await js('[...document.querySelectorAll("#similar .count")].reduce((n, e) => n + Number(e.innerText.match(/\\d+/)[0]), 0)');
-    assert.equal(rows.length + left, n, name); assert.ok(rows.length > 0 && rows.every((x) => x.label.startsWith(START[name])), name);
+    assert.equal(rows.length + left, n, name); assert.ok(rows.length > 0 && rows.every((x) => x.label.startsWith(START[name]) && typeOf.get(x.id) === A), name);
     await same(name); const drawn = Date.now() - from;
     if (real) { await until(`${name} 그림`, () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 30000); speed.push(`${name} ${rows.length}문항 ${drawn}/${Date.now() - from}ms`); }
   }
   await open2('고쟁이'); const go5 = await lines(), add = go5.find((x) => !x.on);
-  await click('더 보기', '#similar button'); const go15 = await lines(); assert.ok(go15.length > go5.length); assert.deepEqual(go15.slice(0, 5).map((x) => x.id), go5.slice(0, 5).map((x) => x.id)); await same('고쟁이 더 보기', false);
-  await click('접기', '#similar button'); assert.equal((await lines()).length, go5.length); await same('고쟁이 접기', false);
-  await click('', `[id="pick-${add.id}"] input`); await until('10문항', async () => await chosen() === 10); await same('하나 더 고름', false);
-  await open2('내신'); const look = (await lines()).find((x) => !x.on); await click('', `[id="pick-${look.id}"] .what`); await until('누른 줄', async () => (await lines()).find((x) => x.id === look.id).at); assert.equal(await chosen(), 10, '보기만 한 것은 고르지 않는다'); await same('내신 보기만', false);
+  await click('', `[id="pick-${add.id}"] input`); await until('4문항', async () => await chosen() === 4); await same('하나 더 고름', false);
+  await open2('내신'); const look = (await lines()).find((x) => !x.on); await click('', `[id="pick-${look.id}"] .what`); await until('누른 줄', async () => (await lines()).find((x) => x.id === look.id).at); assert.equal(await chosen(), 4, '보기만 한 것은 고르지 않는다'); await same('내신 보기만', false);
   await open2('전체'); assert.ok((await lines()).find((x) => x.id === add.id).on, '다른 탭에서 고른 것도 전체에 보인다');
-  const drop = (await lines()).find((x) => x.on && x.id !== add.id); await click('', `[id="pick-${drop.id}"] input`); await until('9문항', async () => await chosen() === 9); assert.equal((await lines()).find((x) => x.id === drop.id).on, false);
-  await open2('고른 문제'); assert.equal(await same('고른 문제'), 9); const order = (await lines()).map((x) => x.id); assert.ok((await lines()).every((x) => x.on) && order.includes(add.id) && !order.includes(drop.id));
+  const drop = (await lines()).find((x) => x.on && x.id !== add.id); await click('', `[id="pick-${drop.id}"] input`); await until('3문항', async () => await chosen() === 3); assert.equal((await lines()).find((x) => x.id === drop.id).on, false);
+  await open2('고른 문제'); assert.equal(await same('고른 문제'), 3); const order = (await lines()).map((x) => x.id); assert.ok((await lines()).every((x) => x.on) && order.includes(add.id) && !order.includes(drop.id));
   await open2('고쟁이'); await same('고쟁이 다시');
   if (real) { // 왼쪽 줄 → 오른쪽 문제, 오른쪽 문제 → 왼쪽 줄
     const all = await lines(), last = all.at(-1); await click('', `[id="pick-${last.id}"] .what`);
@@ -552,23 +555,28 @@ try {
     await open2('전체'); await open2('고쟁이'); await same('고쟁이 사진');
   }
   for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) { // 저장 단추는 긴 목록 가운데에서도 화면 안에
-    await size(w, h, mobile); await js('document.querySelectorAll("#similar li")[6].scrollIntoView({ block: "center" })'); await wait(300);
+    await size(w, h, mobile); await js('(() => { const l = document.querySelectorAll("#similar li"); l[Math.floor(l.length / 2)].scrollIntoView({ block: "center" }); })()'); await wait(300);
     const bar = await js('(() => { const r = document.querySelector(".pick-bar").getBoundingClientRect(); return [r.top, r.bottom, innerHeight, document.documentElement.scrollWidth - innerWidth]; })()'); assert.ok(bar[0] > 0 && bar[1] <= bar[2] + 1 && bar[3] <= 0, `${w}: ${bar}`);
   }
   // 보이는 화면만 찍는다(길게 찍으면 아래에 붙은 단추가 가운데로 온다)
   const view = async (name, w, h, mobile) => { await size(w, h, mobile); await js('document.querySelector("#sheet-maker").scrollIntoView()'); await wait(1500); writeFileSync(path.join(SHOTS, `${name}_${w}.png`), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
-  await view('27_고쟁이탭', 375, 812, true); await view('27_고쟁이탭', 1440, 1300, false); await open2('고른 문제'); await view('28_고른문제탭', 1440, 1300, false); await size(1440, 900);
-  const want = (await lines()).map((x) => x.id); assert.deepEqual(want, order);
-  await click('저장하고 인쇄'); await has('9문항 · 아직 채점 전', '#sheets');
+  // 다른 유형을 열면 앞 것은 닫히고, 고른 것은 남고, 연 유형의 3문항만 더 담긴다
+  await openType(B); assert.equal(await js('document.querySelectorAll("#similar").length'), 1); assert.ok((await lines()).every((x) => typeOf.get(x.id) === B), '다른 유형 문항이 섞이지 않는다'); assert.equal(await chosen(), 6); await same('둘째 유형');
+  await openType(A); assert.equal(await chosen(), 6, '다시 열어도 더 담지 않는다'); assert.ok((await lines()).find((x) => x.id === add.id).on && !(await lines()).find((x) => x.id === drop.id).on);
+  await open2('고른 문제'); await same('고른 문제, 두 유형');
+  const want = (await lines()).map((x) => x.id); assert.deepEqual(want.slice(0, 3), order); assert.deepEqual([...new Set(want.map((x) => typeOf.get(x)))], [A, B], '열지 않은 유형은 없다');
+  await openType(A, '닫기'); assert.equal(await chosen(), 6, '닫아도 남는다'); assert.match(await text(`[id="type-${B}"] .type-head`), /3문항 고름/); await size(1440, 900);
+  await click('저장하고 인쇄'); await has('6문항 · 아직 채점 전', '#sheets');
   const made2 = db().tracking_sheets.at(-1); assert.deepEqual(made2.items.map((x) => [x.no, x.twin]), want.map((x, n) => [n + 1, x]), '고른 문제 탭의 차례와 번호 그대로 저장');
   await until('인쇄 화면', () => twin.printed.includes(`?sheet=${made2.id}&print=1`)); await cdp('Page.bringToFront'); assert.equal(await js('!!document.getElementById("sheet-maker")'), false);
-  await click('유사문제 풀기', 'button'); await until('다음 문제지', () => js('document.querySelectorAll("#similar li").length > 0')); assert.ok((await lines()).filter((x) => x.on).every((x) => !want.includes(x.id)), '이미 뽑은 것 말고 새 문제로'); await click('유사문제 닫기', 'button');
+  assert.equal(await js('!!document.querySelector(".pick-bar")'), false); await openType(A); assert.equal(await chosen(), 3); assert.ok((await lines()).filter((x) => x.on).every((x) => !want.includes(x.id)), '이미 뽑은 것 말고 새 문제로');
+  await click('모두 빼기', '.pick-bar button'); assert.equal(await chosen(), 0); assert.equal(await js('document.querySelector("#save-sheet").disabled'), true); await openType(A, '닫기');
   await click('틀린 번호 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '문제지');
-  ok(`유사문제: 탭 ${[[firstTab, sum], ...each].map((x) => x.join(' ')).join(', ')}, 탭을 옮겨도 고른 것 그대로, 더 보기, 저장하고 인쇄, 문제지 번호 넣기`);
+  ok(`유사문제: 탭 ${[[firstTab, sum], ...each].map((x) => x.join(' ')).join(', ')}, 한 번에 한 유형만, 탭과 유형을 바꿔도 고른 것 그대로, 안 연 유형은 안 담김, 저장하고 인쇄, 문제지 번호 넣기`);
   if (real) ok(`트윈 preview.html: 어느 탭에서나 오른쪽 문제 = 왼쪽 줄(번호·차례), 맨 위부터, 눌러 오가기. 그린 때/그림까지 ${speed.join(', ')}`);
   await tab('record', '지난 기록'); await pick('자료', '시너지'); await has('시너지 공통수학1');
   ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 오답 유형에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
-  ok(`셀 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 새로 고쳐도 남음`);
+  ok(`볼 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 새로 고쳐도 남음`);
 
   // ── 고쟁이 공통수학2: 색인에 들어 있을 때만 나온다 ──
   const cm2 = JSON.parse(readFileSync('data/tracking/common-math-2.json', 'utf8')), GO2 = 'gojaengi-common-math-2';
@@ -582,37 +590,50 @@ try {
     await type('input[name=wrong]', '1, 19, 24'); await has('은 유형 정보가 없어'); await both('29_고쟁이공수2번호');
     await click('고쟁이 공통수학2 저장'); await has('방금 저장한 기록'); await has('1, 19, 24');
     assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], [GO2, [1, 19, 24]]);
-    await tab('weak', '셀 자료'); await subject('공통수학2'); await has('1, 19, 24', '#redo'); await both('30_고쟁이공수2약점');
-    await has('2개 틀림', '#wrong-types'); await has('고쟁이 19, 24번', '#wrong-types'); await has('유형 정보가 없는 틀린 문제 1개', '#wrong-types'); await click('', 'details.type summary'); await click('고쟁이 공통수학2 19번', 'details.type[open] .item'); await until('고쟁이 공통수학2 그림', () => js(`(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50 && i.src.includes("/${GO2}/"); })()`)); await shot('31_고쟁이공수2그림'); await click('닫기');
+    await tab('weak', '볼 자료'); await subject('공통수학2'); await has('1, 19, 24', '#redo'); await both('30_고쟁이공수2약점');
+    await has('틀린 문제 고쟁이 19, 24번', '#wrong-types'); await has('고쟁이 1번', '#untyped'); assert.equal(await attempts(), 3);
     await click('오답노트 만들기 3문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');
     assert.deepEqual([(await filled()).numbers, (await filled()).left], ['1, 19, 24', 0]); await has('고쟁이 공통수학2', 'body');
     // 전에 만든 오답노트는 화면을 열 때 저절로 이어진다
     await note('가상 둘', '2027-05-30', [30, 31], { grade: '2학년', textbook: GO2 });
     await open('/tracking#record', '지난 기록'); await until('저절로 이어짐', () => linked().some((x) => x.textbook === GO2 && x.wrong.join() === '30,31'));
-    ok('고쟁이 공통수학2: 번호 넣기 → 저장 → 공통수학2 오답 유형 → 문제 그림 → 만들기 화면, 전에 만든 오답노트 저절로 이어짐');
+    ok('고쟁이 공통수학2: 번호 넣기 → 저장 → 공통수학2 오답 유형 → 만들기 화면, 전에 만든 오답노트 저절로 이어짐');
   }
 
-  // ── 틀린 유형이 많은 학생: 유형을 나누어 보이고, 아무리 펴도 트윈이 받는 150문항까지 ──
-  await note('가상 많음', '2027-06-01', range(1, 1400, 9)); await open('/', '오답추적', 'body'); await open('/tracking#record', '지난 기록'); await until('많이 틀린 학생', () => linked().some((x) => x.wrong.length > 150));
-  await tab('weak', '학년'); await pick('학년', '고1'); await student('가상 많음'); await has('가상 많음 · 공통수학1');
-  await click('유사문제 풀기', 'button'); await until('유사문제', () => js('document.querySelectorAll("#similar li").length > 0'));
-  const typesAll = Number((await text('.subject .stats')).match(/오답 유형 (\d+)/)[1]), turnText = () => text('#type-turn span'), seenTypes = [];
-  assert.ok(typesAll > 40);
-  const began = Date.now(), rows1 = await same('많은 유형'); if (real) await until('그림', () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 30000);
-  const took = Date.now() - began, big = Number((await turnText()).split('/')[1]);
-  for (let n = 0; ; n++) {
-    assert.equal(await turnText(), `유형 ${n * 12 + 1}-${Math.min(big, (n + 1) * 12)} / ${big}`); seenTypes.push(...await js('[...document.querySelectorAll("#similar .pick-type")].map((e) => e.ariaLabel)'));
-    if ((n + 1) * 12 >= big) break;
-    if (real && n < 2) await inTwin('scrollTo(0, 99999)');
-    await click('다음 유형', '#type-turn button'); if (n < 2) await same(`유형 ${n + 2}번째 묶음`);
-  }
-  assert.equal(new Set(seenTypes).size, big);
-  await open2('시너지'); const MORE = '[...document.querySelectorAll("#similar .pick-type button")].filter((e) => e.innerText.startsWith("더 보기"))';
-  for (let n = 0; n < 40 && await js(`${MORE}.some((e) => !e.disabled)`); n++) { await js(`${MORE}.find((e) => !e.disabled).click()`); await wait(60); }
-  await has('한 번에 150문항까지', '#similar'); const full = Date.now(); assert.equal(await same('끝까지 폄', false), 150); if (real) await until('그림', () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 60000);
-  await click('접기', '#similar button'); assert.ok(await js(`${MORE}.some((e) => !e.disabled)`)); await same('접기', false);
+  // ── 세 번에 나눠 넣은 학생: 150번은 두 번 틀림, 310번은 나중에 맞힘. 남은 것은 4개 틀린 유형 하나와 1개 틀린 유형 아홉(평면좌표 1 · 직선 7 · 원 5) ──
+  const into = async (name, grade) => { await open('/', '오답추적', 'body'); await open('/tracking#record', '지난 기록'); await until(`${name} 이어짐`, () => db().tracking_students.some((x) => x.name === name)); await tab('weak', '학년'); await pick('학년', grade); await student(name); await has(`${name} · `); };
+  const images = () => until('그림', () => inTwin('[...document.images].every((i) => i.complete && i.naturalWidth > 0)'), 30000);
+  await note('가상 열', '2027-06-01', [72, 150, 220, 225, 300, 310], { textbook: 'synergy-common-math-2' }); await into('가상 열', '고1');
+  await tab('record', '지난 기록'); await pick('자료', '시너지'); await pick('과목', '공통수학2');
+  for (const [date, wrong, right] of [['2027-06-05', '117, 150, 209, 229'], ['2027-06-08', '309, 344, 357, 387, 429', '310']]) { await setDate(date); await type('input[name=wrong]', wrong); if (right) await click('', `.cell[aria-label^="${right}번"]`); await click('공통수학2 저장'); await has('방금 저장한 기록'); await until('빈 칸', () => js('!document.querySelector("input[name=wrong]").value')); }
+  await has('117, 150, 209, 229번', '.past'); assert.ok(!/푼 범위|안에서|문항/.test(await text('.past')));
+  await tab('weak', '유사문제 풀기'); assert.equal(await attempts(), 13); assert.match(await text('#redo'), /틀린 문제 13개 나중에 맞힌 1개는 뺌/);
+  assert.deepEqual(await js('[...document.querySelectorAll("#units li")].map((e) => e.innerText.replace(/\\s+/g, " "))'), ['평면좌표 1개', '직선의 방정식 7개', '원의 방정식 5개']);
+  const logs = () => js('[...document.querySelectorAll("#log li")].map((e) => e.innerText.replace(/\\s+/g, " "))');
+  assert.deepEqual((await logs()).map((x) => x.replace(/^\S+ \S+ \S+ /, '')), ['시너지 309, 344, 357, 387, 429 5개', '시너지 117, 150, 209, 229 150번 2번째 틀림 4개', '시너지 72, 150, 220, 225, 300, 310 310번 나중에 맞힘 6개']);
+  await has('모두 3번 · 누적 15개', '#log'); await has('15개에서 또 틀린 1개와 나중에 맞힌 1개를 빼면 지금 틀린 문제 13개입니다', '#log');
+  const ten = await boxes(), typeOf2 = typeMap('common-math-2'); assert.equal(ten.length, 10); assert.match(await text(`[id="type-${ten[0]}"]`), /틀린 문제 150, 220, 225, 300번/);
+  await wait(5000); // 앞 저장 알림이 사라질 때까지
+  await both('27_유형열칸');
+  await openType(ten[0]); await same('넷 틀린 유형'); assert.ok((await lines()).every((x) => typeOf2.get(x.id) === ten[0])); if (real) await images(); await both('28_유형하나엶');
+  await size(1440, 1300); await js(`document.getElementById('type-${ten[0]}').scrollIntoView()`); await wait(1200); writeFileSync(path.join(SHOTS, '28_유형하나엶_화면_1440.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); await size(1440, 900);
+  await openType(ten[4]); await click('저장만'); await has('6문항 · 아직 채점 전', '#sheets'); assert.deepEqual([...new Set(db().tracking_sheets.at(-1).items.map((x) => typeOf2.get(x.twin)))], [ten[0], ten[4]]);
+  // 내신이 섞이면: 한 줄이 늘고, 시험 이름이 보인다
+  await tab('record', '지난 기록'); await pick('자료', '내신'); await pick('학교', '동화고'); await pick('시험', '고1 2026 2기말'); await has('동화고1 2026 2기말 번호 넣기'); await setDate('2027-06-12'); await type('input[name=wrong]', '5, 11, 18'); await click('동화고1 2026 2기말 저장'); await has('방금 저장한 기록');
+  await has('25문항 중 3개', '.past'); await open('/tracking#record', '지난 기록'); await wait(5000); await both('29_지난기록');
+  await tab('weak', '유사문제 풀기'); assert.equal(await attempts(), 16); await has('모두 4번 · 누적 18개', '#log'); assert.match((await logs())[0], /동화고1 2026 2기말 5, 11, 18 3개$/); await wait(1500); await both('30_내신섞임');
+  ok('오답 기록: 세 번 넣은 15개 = 남은 13 + 또 틀림 1 + 나중에 맞힘 1, 내신이 섞여도 맞음. 지난 기록에는 틀린 번호와 개수');
+  ok('13문제: 단원 1·7·5, 유형 10칸, 연 두 유형만 한 장으로 저장');
+
+  // ── 틀린 유형이 많은 학생, 유사문제가 아주 많은 유형: 아무리 펴도 트윈이 받는 150문항까지 ──
+  await note('가상 많음', '2027-06-01', [...range(1, 1500, 9), 1579], { textbook: 'synergy-algebra' }); await into('가상 많음', '고1');
+  const many = await boxes(), BIG = '대-수합-01'; assert.ok(many.length > 40 && many.includes(BIG)); assert.equal(await attempts(), 168);
+  const began = Date.now(); await openType(BIG); assert.equal(await same('많은 유형'), 50); if (real) await images(); const took = Date.now() - began;
+  await click('더 보기', '#similar button'); assert.equal(await same('더 보기', false), 100); await click('더 보기', '#similar button'); assert.equal(await same('끝까지 폄', false), 150); await has('한 번에 150문항까지', '#similar'); if (real) await images();
+  await open2('시너지'); await same('시너지만');
   for (const w of [375, 1440]) { await size(w, 812, w < 640); await wait(200); assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), `${w} 넘침`); }
-  ok(`틀린 유형 ${typesAll}개: 12개씩 넘겨 보기(처음 ${rows1}문항 그림까지 ${took}ms), 다 펴도 150문항(${Date.now() - full}ms 안), 접으면 더 펼 수 있음`);
+  for (const code of many.slice(0, 19)) { if (await js(`!!document.querySelector('[id="type-${code}"] .type-head button')`) && code !== BIG) await openType(code); } assert.equal(await chosen(), 50, '50문항까지만 담긴다');
+  ok(`틀린 유형 ${many.length}개, 191문항 유형: 50개씩(처음 50문항 그림까지 ${took}ms), 다 펴도 150문항, 담는 것은 50문항까지`);
 
   // ── 사이트 메뉴 ──
   await wait(1500);

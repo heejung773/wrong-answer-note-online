@@ -6,7 +6,6 @@ import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS } from '@/lib/tracking/books';
 import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
 import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, shortName, type ExamKind } from '@/lib/tracking/exams';
-import { formatNumbers } from '@/lib/tracking/numbers';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
@@ -377,9 +376,4 @@ export function NoteButtons({ textbook, numbers, label = '오답노트 만들기
       {label}{parts.length > 1 ? ` ${i + 1}/${parts.length}` : ''} <span className="count">{part.length}문항</span>
     </button>
   ));
-}
-
-export function CopyButton({ numbers }: { numbers: number[] }) {
-  const { say, guard } = useTracking();
-  return <button type="button" className="btn small plain" onClick={() => guard(async () => { await navigator.clipboard.writeText(formatNumbers(numbers)); say('번호를 복사했습니다.'); })}>번호 복사</button>;
 }

@@ -1,6 +1,9 @@
 'use client';
 
 import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import type { Problem } from '@/lib/tracking/catalog';
+import { isExam, KIND_NAME, kindOf, shortName } from '@/lib/tracking/exams';
+import { formatNumbers } from '@/lib/tracking/numbers';
 import { MACROS, splitMath, type Prescription } from '@/lib/tracking/prescription';
 import { renderToString } from '@/lib/tracking/katex/katex.min.js';
 
@@ -76,4 +79,10 @@ export function PrescriptionBody({ rx, before }: { rx: Prescription; before: { n
     <div className="rx-two"><div>{part('왜 틀리나', rx.why)}{part('먼저 다시 볼 것', rx.review)}</div><div>{part('풀이 첫 단추', rx.start, 'ol')}{part('스스로 확인', rx.check)}</div></div>
     {before.length > 0 && <p className="rx-before"><b>먼저 볼 유형</b> {before.map((t) => <span key={t.name}><MathText>{t.name}</MathText> <small>{t.unit}</small></span>)}</p>}
   </>;
+}
+
+/** 틀린 번호. 시너지뿐이면 번호만, 다른 자료가 섞이면 어디 것인지 함께. named = 늘 함께 */
+export function numbersOf(list: Problem[], named = false): string {
+  const books = [...Map.groupBy(list, (p) => p.textbook)], plain = !named && books.length === 1 && kindOf(books[0][0]) === 'synergy';
+  return books.map(([t, ps]) => t === 'twin' ? ps.map((p) => p.label).join(', ') : `${plain ? '' : `${isExam(kindOf(t)) ? shortName(t) : KIND_NAME[kindOf(t)]} `}${formatNumbers(ps.map((p) => p.number))}번`).join(' · ');
 }

@@ -112,7 +112,7 @@ function EntryCards() {
       setSaved({ ...input, id: editing?.id ?? entry.id, skipped: check.skipped, createdAt: '' });
       clear(entry.date);
       scrollTo(0, 0);
-      say(`${fullName(student!)} ${subject} ${shortDate(entry.date)} ${check.solved.length - check.skipped.length}문항을 저장했습니다.`);
+      say(`${fullName(student!)} ${subject} ${shortDate(entry.date)} 기록을 저장했습니다. 틀린 문제 ${check.wrong.length}개`);
     } catch (error) {
       setFailed(error instanceof Error ? error.message : '');
     } finally {
@@ -126,7 +126,7 @@ function EntryCards() {
       ? `${known.size}문항 · ${exam.subjects.map((s) => `${subjectOf(s.textbook)} ${s.count}`).join(', ')}`
       : `${book!.name} · 1-${known.size}번`}>
       <div className="entry"><label className="field"><span>푼 날짜</span><input type="date" id="date" min={FIRST_DATE} value={entry.date} onChange={(e) => change({ date: e.target.value })} /></label>
-        <label className="field"><span>╱ 틀린 번호</span><input type="text" name="wrong" value={text.wrong} placeholder="예) 3, 7, 12-15" autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === 'wrong')} onChange={(e) => type(e.target.value)} /></label></div>
+        <label className="field"><span>틀린 번호</span><input type="text" name="wrong" value={text.wrong} placeholder="예) 3, 7, 12-15" autoComplete="off" aria-invalid={active && check.errors.some((e) => e.box === 'wrong')} onChange={(e) => type(e.target.value)} /></label></div>
       <div aria-live="polite">{early && <div className="msg bad">{FIRST_SCHOOL_YEAR}년 1월 1일부터 푼 것만 넣을 수 있습니다.</div>}{active && <>
         {dateBad && !early && <div className="msg bad">푼 날짜를 넣어 주세요.</div>}
         {check.errors.map((e) => <div className="msg bad" key={e.message}>{e.message}</div>)}
@@ -156,13 +156,11 @@ function SavedCard({ session: s }: { session: Session }) {
   const { subjectOf } = useTracking(), kind = kindOf(s.textbook), fromExam = isExam(kind) || kind === 'sheet';
   return <Card title="방금 저장한 기록" right={`${subjectOf(s.textbook)} · ${shortDate(s.date)}`}>
     {!s.wrong.length ? <p className="muted">{fromExam ? '틀린 번호가 없습니다.' : '틀린 번호가 없어 오답노트로 만들 번호가 없습니다.'}</p> : <>
-      <div className="numbers"><span className="level">╱ 틀림 {s.wrong.length}</span>{formatNumbers(s.wrong)}</div>
+      <div className="numbers"><span className="level">틀린 문제 {s.wrong.length}개</span>{formatNumbers(s.wrong)}</div>
       {fromExam ? <p className="muted">{kind === 'sheet' ? '원래 문항으로 바꿔 오답분석에 더했습니다.' : '시험 문항은 오답노트로 뽑지 못합니다.'} <a href="#weak">오답분석 보기</a></p>
         : <div className="row"><NoteButtons textbook={s.textbook} numbers={s.wrong} /></div>}</>}
   </Card>;
 }
-
-const spanText = (numbers: number[]) => { const t = formatNumbers(numbers); return t.length > 30 ? `${numbers[0]}-${numbers.at(-1)}번 안에서` : `${t}번`; };
 
 function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: (id: string) => void }) {
   const { sheetOf, store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, subjectOf } = useTracking();
@@ -177,16 +175,18 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
     setTimeout(() => document.getElementById('entry')?.scrollIntoView());
   });
   const remove = (x: Session) => guard(async () => {
-    if (!await ask('기록 지우기', `${fullName(student!)} ${subjectOf(x.textbook)} ${shortDate(x.date)} 기록 ${x.solved.length - x.skipped.length}문항을 지웁니다.`, '지우기', true)) return;
+    if (!await ask('기록 지우기', `${fullName(student!)} ${subjectOf(x.textbook)} ${shortDate(x.date)} 기록(틀린 문제 ${x.wrong.length}개)을 지웁니다.`, '지우기', true)) return;
     await write({ op: 'record-remove', id: x.id, rev: x.rev, studentId: x.studentId });
     if (entry.now.editing?.id === x.id) entry.clear();
     onRemoved?.(x.id);
     const { id, rev: _rev, createdAt, updatedAt: _updatedAt, ...input } = x;
     say('기록을 지웠습니다.', { undo: () => guard(() => write({ op: 'record-add', id, input, createdAt })) });
   });
+  /** 문항 수가 정해진 것. 교재의 푼 문항 수는 어림이라 보이지 않는다 */
+  const whole = (x: Session) => isExam(kindOf(x.textbook)) || !!sheetOf(x.textbook);
   return <Card title="지난 기록" right={`${view.year} ${view.grade} · ${list.length}번`}>
-    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack past"><thead><tr><th>날짜</th><th>{list.some((x) => isExam(kindOf(x.textbook)) || sheetOf(x.textbook)) ? '과목·시험' : '과목'}</th><th>푼 범위</th><th className="n">문항</th><th className="n">틀림</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
-      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{subjectOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span">{spanText(x.solved)}</td><td className="n half" data-name="푼 문항">{x.solved.length - x.skipped.length}</td><td className="n half" data-name="틀림">{x.wrong.length}</td>
+    {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack past"><thead><tr><th>날짜</th><th>{list.some((x) => whole(x)) ? '과목·시험' : '과목'}</th><th>틀린 번호</th><th className="n">틀린 개수</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
+      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{subjectOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span">{x.wrong.length ? `${formatNumbers(x.wrong)}번` : '모두 맞음'}</td><td className="n half">{whole(x) && `${x.solved.length - x.skipped.length}문항 중 `}<b>{x.wrong.length}개</b></td>
         <td className="n"><button type="button" className="btn plain small" onClick={() => edit(x)}>고치기</button> <button type="button" className="btn danger small" onClick={() => remove(x)}>지우기</button></td></tr>)}</tbody></table>}
   </Card>;
 }

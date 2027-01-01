@@ -1,7 +1,7 @@
 /** 유사문제 미리보기: 트윈 쪽지를 주고받는 길. 이름은 모두 지어낸 것이다. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitRows, openLine, PREVIEW_URL, printUrl, readNews, showMessage, TWIN_ORIGIN, VIEW_MAX } from '../../lib/tracking/preview.ts';
+import { openLine, PREVIEW_URL, printUrl, readNews, showMessage, TWIN_ORIGIN } from '../../lib/tracking/preview.ts';
 
 const TWIN = 'https://twin.kangmath.com', wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const items = [{ no: 1, twin: 'B:syn-alg:1', parent: 'B:syn-alg:1', subject: '대수' }, { no: 2, twin: 'B:syn-alg:3:V:x', parent: 'B:syn-alg:3', subject: '대수' }];
@@ -74,12 +74,4 @@ test('다른 목록으로 바꾸면 한 번 비워 맨 위로 돌린 뒤 보낸�
   assert.deepEqual(shown().splice(5), [0, 2]); sent.splice(5);
   mine.show(items, null, true); mine.close(); await wait(900);
   assert.deepEqual(shown(), [2, 0, 1, 0, 2, 0]);
-});
-
-test('한 번에 펴는 줄은 트윈이 받는 수까지. 유형마다 처음 줄과 고른 줄이 먼저, 더 편 줄이 나머지', () => {
-  const list = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}${i}`), sum = (r: string[][]) => r.flat().length;
-  assert.deepEqual(fitRows([{ list: list('a', 3), extra: ['x'] }, { list: list('b', 7), extra: [] }], 5), [[...list('a', 3), 'x'], list('b', 7)]);
-  const full = fitRows([{ list: list('a', 200), extra: [] }, { list: list('b', 200), extra: list('y', 50) }], 5);
-  assert.equal(sum(full), VIEW_MAX); assert.deepEqual([full[0].length, full[1]], [95, [...list('b', 5), ...list('y', 50)]]);
-  assert.equal(sum(fitRows(Array.from({ length: 12 }, (_, i) => ({ list: list(`t${i}-`, 15), extra: list(`e${i}-`, 30) })), 5)), VIEW_MAX);
 });

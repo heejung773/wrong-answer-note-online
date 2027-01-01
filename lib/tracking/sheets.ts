@@ -89,7 +89,7 @@ export function sheetItems(pool: Pool, twins: string[]): SheetItem[] | null {
 }
 
 export type Fresh = 'new' | 'given' | 'missed';
-export const FRESH_NAME: Record<Fresh, string> = { new: '', given: '전에 뽑음', missed: '전에 틀림' };
+export const FRESH_NAME: Record<Fresh, string> = { new: '', given: '전에 문제지에 넣음', missed: '전에 틀린 문제' };
 export type Candidate = PracticeItem & { fresh: Fresh };
 const levelAt = (d: Difficulty) => DIFFICULTIES.indexOf(d);
 const TIER: Record<Fresh, number> = { new: 0, given: 1, missed: 2 };

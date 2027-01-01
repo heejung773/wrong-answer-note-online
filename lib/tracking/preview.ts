@@ -18,14 +18,6 @@ const EMPTY_HEIGHT = 40, EMPTY_MS = 800;
 /** 트윈은 누른 문제로 부드럽게 굴러간다. 방금(MOVE_MS 안) 눌렀으면 그 움직임이 끝날 때까지(STOP_MS) 비워 둔다. 아니면 새 목록에서도 이어서 굴러간다 */
 const MOVE_MS = 3500, STOP_MS = 700;
 
-/** 한 번에 펴는 줄: 묶음마다 앞의 first 줄 → 따로 넣을 줄(extra) → 더 편 줄 차례로 max 까지 채운다 */
-export function fitRows<T>(groups: { list: T[]; extra: T[] }[], first: number, max = VIEW_MAX): T[][] {
-  let room = max - groups.reduce((n, g) => n + Math.min(first, g.list.length), 0);
-  const take = (want: number) => { const n = Math.max(0, Math.min(want, room)); room -= n; return n; };
-  const extra = groups.map((g) => g.extra.slice(0, take(g.extra.length)));
-  return groups.map((g, i) => [...g.list.slice(0, first + take(g.list.length - first)), ...extra[i]]);
-}
-
 export type PreviewItem = Pick<SheetItem, 'no' | 'twin' | 'parent' | 'subject'>;
 type News = { kind: 'ready' } | { kind: 'size'; height: number } | { kind: 'missing'; nos: number[] } | { kind: 'pick'; no: number };
 type Got = { origin: string; source: unknown; data: unknown };
