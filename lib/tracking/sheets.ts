@@ -108,12 +108,12 @@ export function usable(pool: Pool, typeCode: string, events: Event[], sheets: Sh
  * 그 유형에서 줄 문항을 줄 차례대로. source 를 주면 그 자료 안에서만 차례를 매긴다(전체에서 자른 뒤 거르지 않는다). limit 은 앞에서부터 몇 개.
  * 안 푼 것 → 전에 문제지로 뽑아 간 것 → 전에 틀린 것 차례이고, 그 안에서 난이도는 틀린 난이도의 한 단계 아래 → 같은 단계 → 한 단계 위를 돌아가며(없으면 가까운 것).
  * 같은 단계는 틀린 문항의 변형을 먼저, 아래·위 단계는 원본을 먼저 준다. taken 과 한 식구(원본과 그 변형, 똑같은 문제)인 것은 맨 뒤로 보낸다.
- * limit 을 늘려도 앞의 차례는 그대로다. events = 그 학생의 모든 기록(끈 자료까지), 문제지 번호는 원래 문항으로 바꾼 것
+ * level = 한 문항의 난이도를 기준으로 줄 때(번호별). 없으면 그 유형에서 틀린 문항들의 난이도. limit 을 늘려도 앞의 차례는 그대로다. events = 그 학생의 모든 기록(끈 자료까지), 문제지 번호는 원래 문항으로 바꾼 것
  */
-export function candidates(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[], { taken = [], source, limit = Infinity }: { taken?: PracticeItem[]; source?: string; limit?: number } = {}): Candidate[] {
+export function candidates(pool: Pool, typeCode: string, events: Event[], sheets: Sheet[], { taken = [], source, level, limit = Infinity }: { taken?: PracticeItem[]; source?: string; level?: Difficulty; limit?: number } = {}): Candidate[] {
   const all = usable(pool, typeCode, events, sheets), missed = all.filter((i) => i.fresh === 'missed'), near = new Set(missed.map((i) => i.parent));
   // 틀린 문항이 가장 많은 난이도(같으면 쉬운 쪽). 목록에 없는 교재에서만 틀렸으면 '중'
-  const count = DIFFICULTIES.map((d) => missed.filter((i) => i.level === d).length), most = Math.max(...count), base = most ? count.indexOf(most) : 1;
+  const count = DIFFICULTIES.map((d) => missed.filter((i) => i.level === d).length), most = Math.max(...count), base = level ? levelAt(level) : most ? count.indexOf(most) : 1;
   const left = source ? all.filter((i) => i.source === source) : all;
   const used = new Set(taken.flatMap(family)), out: Candidate[] = [];
   const start = taken.filter((i) => i.type === typeCode).length;

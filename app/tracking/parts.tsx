@@ -20,11 +20,11 @@ export function Card({ title, right, id, children }: { title: ReactNode; right?:
   );
 }
 
-/** 제목 줄을 누르면 접히고 펴지는 카드 */
-export function FoldCard({ title, id, open, onToggle, children }: { title: string; id: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+/** 제목 줄을 누르면 접히고 펴지는 카드. extra = 펴 있을 때만 제목 줄에 놓는 단추(눌러도 접히지 않는다) */
+export function FoldCard({ title, id, open, onToggle, extra, children }: { title: string; id: string; open: boolean; onToggle: () => void; extra?: ReactNode; children: ReactNode }) {
   return (
     <section className="card fold-card" id={id}>
-      <header><h2><button type="button" aria-expanded={open} aria-controls={open ? `${id}-body` : undefined} onClick={onToggle}>{title}<span aria-hidden="true">{open ? '접기' : '펼치기'}</span></button></h2></header>
+      <header><h2><button type="button" aria-expanded={open} aria-controls={open ? `${id}-body` : undefined} onClick={onToggle}>{title}</button></h2>{open && extra}<span className={`arrow ${open ? 'up' : ''}`} aria-hidden="true">{open ? '접기' : '펼치기'}</span></header>
       {open && <div className="body" id={`${id}-body`}>{children}</div>}
     </section>
   );
@@ -54,6 +54,10 @@ export function Tabs({ label, panel, items, value, onPick }: { label: string; pa
   return <div className="tabs" role="tablist" aria-label={label} tabIndex={-1} onKeyDown={move}>{items.map((x) => { const on = x.id === value; return (
     <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} aria-selected={on} aria-controls={panel} tabIndex={on ? 0 : -1} style={x.style} onClick={() => onPick(x.id)}><b>{x.name}</b> <span>{x.note}</span></button>); })}</div>;
 }
+/** 둘 가운데 하나 고르기: 붙은 단추 */
+export const Switch = <T extends string>({ label, items, value, onPick }: { label: string; items: { value: T; label: string }[]; value: T; onPick: (value: T) => void }) => (
+  <fieldset className="switch" aria-label={label}>{items.map((x) => <button key={x.value} type="button" aria-pressed={x.value === value} onClick={() => onPick(x.value)}>{x.label}</button>)}</fieldset>
+);
 /** 여러 개 켜고 끄기 */
 export const Checks = ({ label, items, onToggle }: { label: string; items: { value: string; label: string; on: boolean }[]; onToggle: (value: string) => void }) => (
   <fieldset className="checks" aria-label={label}><span>{label}</span>{items.map((x) => <label className="check" key={x.value}><input type="checkbox" checked={x.on} onChange={() => onToggle(x.value)} /> {x.label}</label>)}</fieldset>

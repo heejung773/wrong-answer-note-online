@@ -77,8 +77,11 @@
   .subject > .card:first-child { border-color: var(--subject); }
   .subject > .card > header:last-child { border-bottom: 0; }
   /* 제목 줄을 누르면 접히는 카드: 줄 전체가 단추, 오른쪽 끝에 화살표 */
-  .subject > .fold-card > header { padding: 0; } .fold-card h2 { flex: 1; } .fold-card h2 button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 42px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .fold-card h2 button:hover { background: rgba(255, 255, 255, .05); } .fold-card h2 button:focus-visible { outline-offset: -3px; }
-  .fold-card h2 span { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--teal2); font-size: 13.5px; font-weight: 700; } .fold-card h2 span::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .fold-card h2 [aria-expanded=true] span::after { transform: translateY(2px) rotate(225deg); }
+  .subject > .fold-card > header { position: relative; flex-wrap: nowrap; min-height: 42px; } .fold-card > header:hover { background: #26465a; } .fold-card h2 { flex: 1; min-width: 0; }
+  .fold-card h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .fold-card h2 button::after { content: ''; position: absolute; inset: 0; } .fold-card h2 button:focus-visible { outline: none; } .fold-card h2 button:focus-visible::after { outline: 2px solid var(--teal2); outline-offset: -3px; }
+  .fold-card .arrow { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--teal2); font-size: 13.5px; font-weight: 700; } .arrow::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .arrow.up::after { transform: translateY(2px) rotate(225deg); }
+  /* 제목 줄의 고르기 단추: 줄 전체를 덮은 접기 단추 위에 */
+  .switch { position: relative; z-index: 1; flex: none; display: flex; border: 1px solid var(--line); border-radius: 9px; background: #111c2c; padding: 2px; } .switch button { border: 0; border-radius: 7px; background: none; color: var(--ink2); min-height: 30px; padding: 2px 12px; font-size: 13.5px; font-weight: 700; white-space: nowrap; } .switch button:hover { color: var(--ink); } .switch button[aria-pressed=true] { background: var(--subject); color: #08111f; }
 
   /* 단원마다 막대 하나, 낮은 줄 */
   .units { list-style: none; margin: 0; padding: 0; } .units li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 4px 12px; align-items: center; min-height: 28px; }
@@ -93,6 +96,7 @@
   .type-box + .type-box { margin-top: 7px; } .type-box > * + * { margin-top: 10px; }
   .type-head { display: flex; align-items: center; gap: 4px 12px; } .type-head > div { flex: 1; min-width: 0; } .type-head > :not(div) { flex: none; }
   .type-head h3 { font-size: 16px; font-weight: 750; line-height: 1.45; } .type-head small { color: var(--ink3); font-size: 13px; font-weight: 400; margin-left: 4px; }
+  .type-head .num { color: var(--teal2); margin-right: 8px; }
   .wrong { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--ink2); font-size: 14.5px; line-height: 1.5; }
   .inner h4 { font-size: 14.5px; color: #d3e0ee; margin-bottom: 6px; }
   details.rx > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 4px 14px; color: #d3e0ee; font-size: 14px; font-weight: 700; }

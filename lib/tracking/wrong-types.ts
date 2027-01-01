@@ -4,6 +4,7 @@
  * 아직 틀림(left)은 '다시 풀 문제'(redoList)와 늘 같다: 모든 유형과 '유형 없음'을 더하거나 모든 단원을 더하면 그 수다. 틀린 뒤 다시 풀어 맞힌 문항은 again.
  */
 import type { Catalog, Problem } from './catalog.ts';
+import { isExam, kindOf } from './exams.ts';
 import { redoList } from './recommend.ts';
 import type { Event } from './records.ts';
 
@@ -21,6 +22,13 @@ export type WrongSummary = {
 
 /** 아직 틀린 문제가 있는 유형. 나중에 모두 맞힌 유형은 칸만 남고 세지 않는다 */
 export const openTypes = (types: WrongType[]) => types.filter((t) => t.left.length > 0);
+
+/** 아직 틀린 번호마다 한 줄, 화면의 교재별 번호 줄과 같은 차례: 시너지 → 고쟁이 → 문제지 → 시험(안에서는 번호 차례). 유형을 모르는 번호는 없다 */
+export function wrongNumbers(types: WrongType[]): { problem: Problem; type: WrongType }[] {
+  const all = types.flatMap((type) => type.left.map((problem) => ({ problem, type }))).sort((a, b) => a.problem.number - b.problem.number);
+  const rank = ({ problem: { textbook } }: { problem: Problem }) => (textbook === 'twin' ? 2 : isExam(kindOf(textbook)) ? 3 : kindOf(textbook) === 'synergy' ? 0 : 1);
+  return [...Map.groupBy(all, (x) => x.problem.textbook).values()].sort((a, b) => rank(a[0]) - rank(b[0])).flat();
+}
 
 /** events = 보고 있는 학년의 기록, all = 모든 학년 기록(다음 학년에 다시 맞힌 것도 알기 위해) */
 export function wrongTypes(catalog: Catalog, events: Event[], all: Event[] = events): WrongSummary {
