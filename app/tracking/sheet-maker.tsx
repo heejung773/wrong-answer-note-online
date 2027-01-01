@@ -65,7 +65,7 @@ export function SheetList({ subject }: { subject: string }) {
     await write({ op: 'sheet-remove', id: s.id, studentId: s.studentId });
     say('문제지를 지웠습니다.');
   });
-  return <Card id="sheets" title="만든 문제지" right={`${list.length}개`}>
+  return <Card id="sheets" title="만든 유사문제지" right={`${list.length}개`}>
     {list.map((s) => {
       const done = doneOn(s, store.sessions);
       return <div className="sheet" key={s.id}><div><b>{s.title}</b> <span className="muted">{shortDate(s.date)} · {s.items.length}문항 · {done ? `${shortDate(done.date)} 채점: ${done.wrong.length}개 틀림` : '아직 채점 전'}</span></div>

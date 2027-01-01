@@ -100,7 +100,7 @@ function Redo({ catalog, list: whole }: { catalog: Catalog; list: RedoItems }) {
   if (!whole.length) return <p className="muted">남은 틀린 문제가 없습니다.</p>;
   return <>
     {books.map((b) => <RedoBook key={b.textbook} textbook={b.textbook} title={b.name} id={b.textbook === catalog.textbook ? 'issued' : `issued-${b.textbook}`} list={b.list} />)}
-    {extra.length > 0 && <div id="redo-extra"><p className="strong">유사문제 <span className="muted">만든 문제지에서 틀린 문제</span></p><ExamItems list={extra} /></div>}
+    {extra.length > 0 && <div id="redo-extra"><p className="strong">유사문제 <span className="muted">만든 유사문제지에서 틀린 문제</span></p><ExamItems list={extra} /></div>}
     {exams.length > 0 && <div id="redo-exams"><p className="strong">시험 <span className="muted">오답노트에는 안 들어갑니다</span></p><ExamItems list={exams} /></div>}
   </>;
 }

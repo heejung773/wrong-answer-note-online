@@ -12,7 +12,7 @@ import { DIFFICULTIES } from './settings.ts';
 export type ExamKind = 'naesin' | 'mock';
 /** sheet = 유사문제 문제지(sheets.ts) */
 export type Kind = 'synergy' | 'gojaengi' | ExamKind | 'sheet';
-export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '모의고사', sheet: '문제지' };
+export const KIND_NAME: Record<Kind, string> = { synergy: '시너지', gojaengi: '고쟁이', naesin: '내신', mock: '모의고사', sheet: '유사문제' };
 export const EXAM_KINDS: ExamKind[] = ['naesin', 'mock'];
 export const kindOf = (textbook: string): Kind => EXAM_KINDS.find((k) => textbook === k || textbook.startsWith(`${k}/`)) ?? (textbook.startsWith('gojaengi-') ? 'gojaengi' : /^(sheet|twin)(\/|$)/.test(textbook) ? 'sheet' : 'synergy');
 /** 시험(내신·모의고사)인지. 아니면 오답노트로 뽑을 수 있는 번호 교재다 */

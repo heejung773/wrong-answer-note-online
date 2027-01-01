@@ -104,7 +104,7 @@ try {
       again: document.querySelectorAll(".type-box .wrong, .log, .missed, .total").length })`);
     assert.deepEqual([x.units, x.numbers, x.again], [x.tab, x.tab, 0], JSON.stringify(x));
     const shown = await text('.cards'), name = await picked('학생');
-    assert.equal(shown.split(name).length, 2, `이름은 한 번만: ${name}`); assert.ok(shown.split('틀린 문제').length <= 2 + Number(shown.includes('만든 문제지에서')) + Number(shown.includes('남은 틀린')), '틀린 문제라는 말은 한 번만'); assert.ok(!/누적|나중에 맞힌/.test(shown)); return x.tab;
+    assert.equal(shown.split(name).length, 2, `이름은 한 번만: ${name}`); assert.ok(shown.split('틀린 문제').length <= 2 + Number(shown.includes('만든 유사문제지에서')) + Number(shown.includes('남은 틀린')), '틀린 문제라는 말은 한 번만'); assert.ok(!/누적|나중에 맞힌/.test(shown)); return x.tab;
   };
   /** 오답분석의 과목 탭 */
   const subject = async (name) => { await click(name, '[role=tab]'); await until(`${name} 탭`, async () => (await text('[role=tab][aria-selected=true] b')) === name); };
@@ -582,7 +582,7 @@ try {
     assert.ok(b.n === 3 && new Set(b.tall.map(Math.round)).size === 1 && b.tall[0] < 50 && !b.out && b.over <= 0, `${w}: ${JSON.stringify(b)}`);
   }
   await size(1440, 900);
-  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '문제지');
+  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '유사문제');
   ok(`유사문제: 탭 ${[[firstTab, sum], ...each].map((x) => x.join(' ')).join(', ')}, 한 번에 한 유형만, 탭과 유형을 바꿔도 고른 것 그대로, 안 연 유형은 안 담김, 저장하고 인쇄, 문제지 번호 넣기`);
   if (real) ok(`트윈 preview.html: 어느 탭에서나 오른쪽 문제 = 왼쪽 줄(번호·차례), 맨 위부터, 눌러 오가기. 그린 때/그림까지 ${speed.join(', ')}`);
   await tab('record', '지난 기록'); await pick('자료', '시너지'); await has('시너지 공통수학1');

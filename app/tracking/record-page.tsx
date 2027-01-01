@@ -42,7 +42,7 @@ export function RecordPage() {
     {student && <Pick label="자료" value={kind} options={KINDS.filter((k) => (k !== 'gojaengi' || more.length > 0) && (k !== 'sheet' || mine.length > 0)).map((k) => ({ value: k, label: KIND_NAME[k] }))} onChange={(k) => choose(k as Kind)} />}
     {/* 과목을 바꿔도 적던 번호는 그대로 두고 새로 고른 책 기준으로 다시 확인한다 */}
     {student && (isExam(kind) ? <ExamPicker key={`${kind} ${student.id}`} kind={kind} onPick={setBook} />
-      : kind === 'sheet' ? <Pick label="문제지" value={view.textbook} options={mine.map((s) => ({ value: sheetBook(s.id), label: `${s.title} · ${shortDate(s.date)}` }))} onChange={setBook} />
+      : kind === 'sheet' ? <Pick label="유사문제" value={view.textbook} options={mine.map((s) => ({ value: sheetBook(s.id), label: `${s.title} · ${shortDate(s.date)}` }))} onChange={setBook} />
       : <Pick label="과목" value={view.textbook} options={(kind === 'synergy' ? BOOKS : more).map((b) => ({ value: b.textbook, label: b.subject }))} onChange={setBook} />)}
   </>}>
     {!student ? <p className="muted">{view.year} {view.grade} 학생이 없습니다. 오답노트를 만들면 저절로 등록됩니다.</p> : book || exam ? <EntryCards /> : <PastSessions />}
