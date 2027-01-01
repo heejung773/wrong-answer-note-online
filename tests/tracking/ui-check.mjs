@@ -576,7 +576,13 @@ try {
   await until('인쇄 화면', () => twin.printed.includes(`?sheet=${made2.id}&print=1`)); await cdp('Page.bringToFront'); assert.equal(await js('!!document.getElementById("sheet-maker")'), false);
   assert.equal(await js('!!document.querySelector(".pick-bar")'), false); await openType(A); assert.equal(await chosen(), 3); assert.ok((await lines()).filter((x) => x.on).every((x) => !want.includes(x.id)), '이미 뽑은 것 말고 새 문제로');
   await click('모두 빼기', '.pick-bar button'); assert.equal(await chosen(), 0); assert.equal(await js('document.querySelector("#save-sheet").disabled'), true); await openType(A, '닫기');
-  await click('틀린 번호 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '문제지');
+  for (const w of [360, 375, 390]) { // 휴대폰: 단추 글이 꺾이거나 카드 밖으로 나가지 않는다
+    await size(w, 812, true); await wait(300);
+    const b = await js('(() => { const row = document.querySelector("#sheets .row"), card = row.closest(".card").getBoundingClientRect(); return { n: row.children.length, tall: [...row.children].map((e) => e.getBoundingClientRect().height), out: [...row.children].some((e) => e.getBoundingClientRect().right > card.right - 8 || e.scrollWidth > e.clientWidth + 1), over: document.documentElement.scrollWidth - innerWidth }; })()');
+    assert.ok(b.n === 3 && new Set(b.tall.map(Math.round)).size === 1 && b.tall[0] < 50 && !b.out && b.over <= 0, `${w}: ${JSON.stringify(b)}`);
+  }
+  await size(1440, 900);
+  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); assert.equal(await picked('자료'), '문제지');
   ok(`유사문제: 탭 ${[[firstTab, sum], ...each].map((x) => x.join(' ')).join(', ')}, 한 번에 한 유형만, 탭과 유형을 바꿔도 고른 것 그대로, 안 연 유형은 안 담김, 저장하고 인쇄, 문제지 번호 넣기`);
   if (real) ok(`트윈 preview.html: 어느 탭에서나 오른쪽 문제 = 왼쪽 줄(번호·차례), 맨 위부터, 눌러 오가기. 그린 때/그림까지 ${speed.join(', ')}`);
   await tab('record', '지난 기록'); await pick('자료', '시너지'); await has('시너지 공통수학1');
