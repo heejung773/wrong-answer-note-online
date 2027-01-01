@@ -491,7 +491,7 @@ try {
   await tab('weak', '볼 자료'); await has('5개 (시너지 1, 고쟁이 4)', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
   await flip('고쟁이'); await until('고쟁이 끔', async () => (await offs()).join() === '고쟁이'); assert.ok(!(await text('#redo')).includes('53, 55')); const synergyOnly = await attempts();
   await js('window.before = true'); await cdp('Page.reload'); await until('고쟁이 끔', async () => !(await js('window.before')) && (await offs()).join() === '고쟁이'); assert.equal(await attempts(), synergyOnly); // 새로 고쳐도 그대로
-  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await text('#redo header')).trim().endsWith('· 고쟁이')); assert.equal(await attempts(), goAll); await has('유형 없음', '#untyped'); await has('단원 없음', '#units'); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
+  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await text('#redo header')).trim().endsWith('· 고쟁이')); assert.equal(await attempts(), goAll); await has('유형 없음', '#untyped'); assert.ok(!(await text('#units')).includes('단원 없음')); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
   assert.equal(synergyOnly + goAll, both1); await flip('시너지');
   await both('24_고쟁이약점');
   await click('오답노트 만들기 4문항', '#redo button'); await has('오답추적에서 가져온 번호입니다', 'body');

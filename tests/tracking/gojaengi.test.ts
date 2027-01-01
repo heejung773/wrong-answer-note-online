@@ -11,6 +11,7 @@ import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Session } from '../../lib/tracking/records.ts';
+import { wrongTypes } from '../../lib/tracking/wrong-types.ts';
 
 const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), META = `${process.env.META_UNIFIED ?? 'D:/메타통일/통합본'}/공통수학1/고쟁이`;
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -65,6 +66,26 @@ test('고쟁이에서 틀린 것이 같은 유형으로 합쳐지고, 유형 없
   assert.deepEqual([result.attempts, result.wrong, result.untyped], [5, 5, 0]); // 1·2·519번은 계산에 들어가지 않는다
   assert.deepEqual(redoList(now, events).filter((r) => r.problem.textbook === GO).map((r) => r.problem.number), [1, ...ps, 519].sort((a, b) => a - b));
   assert.deepEqual(redoList(now, eventsOf([session(GO, '2026-05-08', [1], [1]), session(GO, '2026-05-15', [1])])), []);
+});
+
+test('단원만 있는 번호(STEP 1)는 제 단원으로 세고, 판정·유형·추천에는 들어가지 않는다', { skip }, () => {
+  const shorts = (r: ReturnType<typeof wrongTypes>) => r.units.map((u) => [u.unit.split(' > ').pop(), u.count]), without: IndexFile = { ...index, unitOnly: undefined }, plain = openSubject(without, CM1);
+  const wrong = eventsOf([session(GO, '2026-05-08', [264], [264])]), r = wrongTypes(now, wrong);
+  assert.deepEqual([shorts(r), r.types, r.untyped.left.map((p) => p.number)], [[['복소수', 1]], [], [264]]);
+  assert.deepEqual(shorts(wrongTypes(plain, wrong)), [['', 1]]); // 옛 색인이면 전과 같다
+  assert.deepEqual([index.unitOnly![GO].length, [...now.loose!.values()].filter((p) => !p.unit)], [301, []]); // 책의 895번까지 모두 단원을 안다
+  // 유형 있는 문항과 섞어도 판정·다시 풀 문제는 단원이 없을 때와 같다
+  const ps = go!.problems.filter((p) => p.typeCode).slice(0, 40).map((p) => p.number), events = eventsOf([session(GO, '2026-05-08', [...range(1, 60), ...ps].filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b), [1, 2, 3, ps[0], ps[5]].filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b))]);
+  assert.deepEqual(judge(now, events), judge(plain, events));
+  assert.deepEqual(redoList(now, events).map((x) => x.problem.key), redoList(plain, events).map((x) => x.problem.key));
+  assert.deepEqual([now.problems, [...now.byKey], [...now.byType], now.units, now.more!.map((m) => m.untyped)], [plain.problems, [...plain.byKey], [...plain.byType], plain.units, plain.more!.map((m) => m.untyped)]);
+});
+
+test('고쟁이 공통수학2 STEP 1 222문항도 제 단원으로 센다', { skip }, () => {
+  const index2: IndexFile = read(path.join(DATA, 'common-math-2.json')), two = MORE_BOOKS[1].textbook, opened = openSubject(index2, BOOKS[1].textbook);
+  assert.deepEqual([index2.unitOnly![two].length, [...opened.loose!.values()].filter((p) => !p.unit)], [222, []]);
+  const r = wrongTypes(opened, eventsOf([session(two, '2026-10-08', [1, 2, 477], [1, 477])]));
+  assert.deepEqual([r.units.map((u) => [u.unit.split(' > ').pop(), u.count]), r.types, r.untyped.left.length], [[['평면좌표', 1], ['함수', 1]], [], 2]);
 });
 
 test('색인에 고쟁이가 아직 없으면 시너지만 연다(사이트를 먼저 올려도 됨)', { skip }, () => {

@@ -33,7 +33,8 @@ def rows(raw: bytes) -> dict:
     index = json.loads(raw)
     if "exams" in index:
         return {f"{e['id']}/{p[0]}": (e["image"], index["types"][p[2]][:2] if p[2] >= 0 else None, index["units"][p[3]], p[1], p[4:]) for e in index["exams"] for p in e["problems"]}
-    return {f"{index['sources'][p[0]]['textbook']}/{p[1]}": (p[2], index["types"][p[3]][:2] if p[3] >= 0 else None, index["units"][p[4]], p[5:]) for p in index["problems"]}
+    alone = {f"단원만/{book}/{no}": index["units"][u] for book, left in (index.get("unitOnly") or {}).items() for no, u in left}
+    return alone | {f"{index['sources'][p[0]]['textbook']}/{p[1]}": (p[2], index["types"][p[3]][:2] if p[3] >= 0 else None, index["units"][p[4]], p[5:]) for p in index["problems"]}
 
 
 def compare(folder: Path, new: dict[str, bytes]) -> None:

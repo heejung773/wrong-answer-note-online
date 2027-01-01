@@ -21,9 +21,14 @@ export function openSubject(index: IndexFile, textbook: string): Catalog {
   const byKey = new Map(base.byKey), loose = new Map<string, Problem>(), used = new Set(base.units);
   for (const m of more) {
     for (const p of m.problems) if (p.typeCode) { byKey.set(p.key, p); used.add(p.unit); }
+    // 유형은 없어도 단원을 아는 번호는 단원별 오답분석에 제 단원으로 센다
+    const unitOf = new Map((index.unitOnly?.[m.textbook] ?? []).map(([n, u]) => [n, index.units[u]]));
+    for (const p of m.problems) if (!p.typeCode) unitOf.set(p.number, p.unit);
     for (const n of m.untyped) {
+      const unit = unitOf.get(n) ?? '';
+      if (unit) used.add(unit);
       const problemKey = numberKey(n), key = problemId(m.textbook, problemKey);
-      loose.set(key, { key, textbook: m.textbook, problemKey, number: n, label: `${n}번`, source: m.name, unit: '', typeCode: '', typeName: '유형 정보 없음', difficulty: '중', selected: false, topic: '', answer: '' });
+      loose.set(key, { key, textbook: m.textbook, problemKey, number: n, label: `${n}번`, source: m.name, unit, typeCode: '', typeName: '유형 정보 없음', difficulty: '중', selected: false, topic: '', answer: '' });
     }
   }
   return { ...base, byKey, loose, more, units: index.units.filter((u) => used.has(u)) };
