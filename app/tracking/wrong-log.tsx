@@ -21,12 +21,23 @@ function Wrong({ items, sheet }: { items: LogItem[]; sheet: boolean }) {
     {later.length > 0 && <>{' '}<small>{say(later)} 나중에 맞힘</small></>}</>;
 }
 
+/** 자료의 짧은 이름: 시너지·고쟁이·시험 이름·문제지 이름 */
+export function useBookName() {
+  const { sheetOf, subjectOf } = useTracking();
+  return (book: string) => { const s = sheetOf(book), kind = kindOf(book); return s ? s.title.replace(`${s.subject} `, '') : kind === 'synergy' ? '시너지' : kind === 'gojaengi' ? '고쟁이' : subjectOf(book); };
+}
+
+/** 넣은 날마다 한 줄. known = 기록마다 푼 문항 수(아는 것만) */
+export function LogList({ rows, known }: { rows: WrongLog['rows']; known?: Map<string, number> }) {
+  const { sheetOf } = useTracking(), nameOf = useBookName();
+  return <ul className="log">{rows.map((r) => <li key={r.id}><span>{shortDate(r.date)}</span><span>{nameOf(r.book)}</span><p><Wrong items={r.items} sheet={!!sheetOf(r.book)} />{known?.has(r.id) && r.items.length > 0 && <small>{known.get(r.id)}문항 중 {r.items.length}개</small>}</p></li>)}</ul>;
+}
+
 /** 오답 기록: 넣은 날마다 한 줄, 최근 것이 위. 나중에 맞혀도 지워지지 않고 쌓인다. 위의 틀린 번호와 겹치므로 늘 접힌 채 시작하고 눌러야 나온다 */
 export function WrongLogCard({ log: { rows } }: { log: WrongLog }) {
-  const { sheetOf, subjectOf } = useTracking(), [open, setOpen] = useState(false), [all, setAll] = useState(false);
-  const nameOf = (book: string) => { const s = sheetOf(book), kind = kindOf(book); return s ? s.title.replace(`${s.subject} `, '') : kind === 'synergy' ? '시너지' : kind === 'gojaengi' ? '고쟁이' : subjectOf(book); };
+  const [open, setOpen] = useState(false), [all, setAll] = useState(false);
   return <FoldCard id="log" title="오답 기록" open={open} onToggle={() => setOpen(!open)}>
-    <ul className="log">{(all ? rows : rows.slice(0, FIRST)).map((r) => <li key={r.id}><span>{shortDate(r.date)}</span><span>{nameOf(r.book)}</span><p><Wrong items={r.items} sheet={!!sheetOf(r.book)} /></p></li>)}</ul>
+    <LogList rows={all ? rows : rows.slice(0, FIRST)} />
     {!all && rows.length > FIRST && <button type="button" className="btn small plain" onClick={() => setAll(true)}>더 보기 <span className="count">{rows.length - FIRST}번 남음</span></button>}
   </FoldCard>;
 }

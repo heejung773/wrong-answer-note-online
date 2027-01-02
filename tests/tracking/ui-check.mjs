@@ -523,7 +523,7 @@ try {
   // ── 유사문제: 단추 → 자료별 탭 → 고르기 → 저장하고 인쇄 → 문제지 ──
   await tab('record', '지난 기록'); await pick('자료', '고쟁이'); await setDate('2027-05-28'); await type('input[name=wrong]', '104-125'); await click('고쟁이 공통수학1 저장'); await has('방금 저장한 기록');
   await tab('weak', '유사문제 풀기'); await both('26_분석');
-  assert.deepEqual(await js('[...document.querySelectorAll(".subject > .card h2")].map((e) => e.innerText.replace(/\\s*(접기|펼치기)$/, ""))'), ['단원별 오답분석', '오답 기록', '유사문제 풀기']);
+  assert.deepEqual(await js('[...document.querySelectorAll(".subject > .card h2")].map((e) => e.innerText.replace(/\\s*(접기|펼치기)$/, ""))'), ['단원별 오답분석', '달마다 변화', '오답 기록', '유사문제 풀기']);
   /** 유형 칸의 단추 */
   const openType = async (code, words = '유사문제 풀기') => { await click(words, `[id="type-${code}"] .type-head button`); if (words !== '닫기') await until(`${code} 유사문제`, () => js(`document.querySelectorAll('[id="type-${code}"] #similar li').length > 0`)); };
   /** 자료 다섯이 모두 있는 첫 유형과 그다음 유형 */

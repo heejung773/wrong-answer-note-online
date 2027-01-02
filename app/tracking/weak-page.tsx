@@ -11,6 +11,7 @@ import { counted, inSubject, PART_NAME, partOf, partsIn, readOpen, saveOpen, typ
 import { wrongLog, wrongTypes, type WrongSummary } from '@/lib/tracking/wrong-types';
 import { call, light } from './client';
 import { Checks, FoldCard, MARK, MathText, Pick, shortDate, Split, Tabs } from './parts';
+import { MonthsCard } from './months';
 import { SheetList } from './sheet-maker';
 import { subjectColor } from './subject-color';
 import { Chooser, NoteButtons, useTracking } from './tracking-app';
@@ -68,11 +69,12 @@ const colorOf = (subject: string) => ({ '--subject': subjectColor(subject) }) as
 
 /** events = 보고 있는 학년, mine = 모든 학년(둘 다 켜 둔 자료만). all = 끈 자료까지 모두(이미 푼 문제를 권하지 않으려고). some = 이 과목에 끈 자료가 있음 */
 function Subject({ row: { textbook, result }, events, mine, all, some }: { row: Row; events: Event[]; mine: Event[]; all: Event[]; some: boolean }) {
-  const { student, books, sheetsOn } = useTracking();
+  const { student, store, books, sheetsOn } = useTracking();
   const { catalog } = books.get(textbook)!;
   return <>
     <section className="card" id="redo" aria-label="틀린 번호"><div className="body"><Redo catalog={catalog} list={redoList(catalog, events, mine)} some={some} /></div></section>
     <Units units={result.units} />
+    <MonthsCard catalog={catalog} events={mine} sessions={store.sessions} />
     <WrongLogCard key={student!.id} log={wrongLog(catalog, events, result)} />
     <TypeList textbook={textbook} result={result} events={all} />
     {sheetsOn && <SheetList subject={catalog.subject} />}

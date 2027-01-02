@@ -91,6 +91,24 @@
   .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 92px 150px minmax(0, 1fr); gap: 2px 12px; padding: 6px 0; } .log li + li { border-top: 1px solid var(--soft); } .log li > span { color: var(--ink2); font-size: 14.5px; }
   .log small { color: var(--ink3); font-size: 13px; margin-left: 10px; } .log .twice { color: #ffd479; }
 
+  /* 달마다 변화. 진한 것 = 아직 틀림, 옅은 것 = 나중에 맞힘(둘 다 과목 색). 많은 달은 막대 상자 안에서만 옆으로 민다 */
+  #months { --dim: color-mix(in srgb, var(--subject) 38%, var(--card)); } #months h3 { font-size: 15px; font-weight: 750; } #months section + section { margin-top: 16px; }
+  .months-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; } .key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink2); font-size: 13px; } .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 11px; height: 11px; border-radius: 3px; } .key .left, .months .left, .dots .wrong, .dots .both, .key .both { background: var(--subject); } .key .again, .months .again { background: var(--dim); }
+  .months-box { overflow-x: auto; margin-top: 6px; } .bars { display: grid; grid-template-columns: repeat(var(--n), minmax(34px, 84px)); }
+  .bars button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 4px 0 2px; border: 0; border-radius: 8px 8px 0 0; background: none; color: var(--ink2); } .bars button:disabled { cursor: default; color: var(--ink3); opacity: .6; } .bars button:hover:not(:disabled) { background: #1d3046; } .bars button[aria-pressed=true] { background: #24405a; color: var(--ink); } .bars button:focus-visible { outline-offset: -2px; }
+  .bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: 150px; } .bar b { font-size: 14px; line-height: 20px; color: var(--ink); flex: none; } .bar i { flex: none; width: 22px; } .bar i + i { border-top: 2px solid var(--card); } .bar b + i { border-radius: 4px 4px 0 0; }
+  .bars small { align-self: stretch; border-top: 1px solid var(--line); padding-top: 3px; font-size: 13px; line-height: 1.4; text-align: center; }
+  .year { border-left: 1px solid var(--line); padding: 1px 0 2px 7px; color: var(--ink3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .month-log { border-left: 3px solid var(--subject); padding-left: 12px; }
+  .stories ul { list-style: none; margin: 0; padding: 0; } .stories > ul > li { border-top: 1px solid var(--soft); } .story-head, .stories > ul > li > button { display: flex; align-items: center; gap: 4px 14px; width: 100%; padding: 5px 6px; } .story-head h3, .stories .name { flex: 1; min-width: 0; }
+  .stories > ul > li > button { min-height: 38px; border: 0; background: none; color: var(--ink); font-size: 15px; text-align: left; } .stories > ul > li > button:hover { background: #1d3046; } .stories > ul > li > button[aria-expanded=true] { background: #24405a; } .stories > ul > li > button:focus-visible { outline-offset: -2px; } .stories .name small { color: var(--ink3); font-size: 13px; margin-left: 4px; }
+  .dots { flex: 0 1 auto; display: grid; grid-template-columns: repeat(var(--n), minmax(6px, 18px)); width: calc(var(--n) * 18px); align-items: center; justify-items: center; } .dots small { color: var(--ink3); font-size: 11px; line-height: 1; } .dots i { width: min(11px, 100% - 2px); height: 11px; border-radius: 3px; } .dots i:not([class]) { height: 3px; width: 3px; border-radius: 2px; background: var(--soft); }
+  .dots .right, .key .right { border: 2px solid var(--subject); } .dots .both, .key .both { box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--subject); }
+  .stories .log { padding: 2px 0 8px 14px; } .stories .log .miss { margin-right: 14px; } .stories .log .hit { color: var(--ink3); } .stories .btn { margin-top: 6px; }
+  .types-key { margin: 16px 0 -8px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
   /* 틀린 유형마다 낮은 칸 하나. 누르면 그 아래에 유사문제 */
   .type-box { border: 1px solid var(--soft); border-radius: 10px; background: #111c2c; padding: 7px 14px; scroll-margin-top: 8px; }
   .type-box + .type-box { margin-top: 7px; } .type-box > * + * { margin-top: 10px; }
@@ -191,6 +209,7 @@
     .card > header .right { margin-left: 0; flex-basis: 100%; }
     .rx-two { grid-template-columns: minmax(0, 1fr); }
     .log li { grid-template-columns: auto minmax(0, 1fr); } .log p { grid-column: 1 / -1; order: 1; }
+    .stories > ul > li > button, .story-head { flex-wrap: wrap; } .stories .name, .story-head h3 { flex-basis: 100%; } .dots { flex: 0 1 100%; }
     .units li { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); } .type-box { padding: 7px 10px; } .type-head { flex-wrap: wrap; } .type-head > div { flex-basis: 100%; }
     /* 좁으면 이름 아래에 수: 다섯 과목이 두 줄에 들어간다 */
     .subjects .tabs { flex-basis: 100%; } .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
