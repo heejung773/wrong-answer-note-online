@@ -36,9 +36,9 @@ export const Split = ({ side, children }: { side: ReactNode; children: ReactNode
 );
 export type Option = { value: string; label: string; group?: string };
 /** 하나 고르기(리스트박스). 아직 안 골랐으면 value 는 '' 이고 empty 글이 보인다 */
-export function Pick({ label, name = label, value, options, onChange, empty = '고르기' }: { label: string; /** 화면 읽기·시험용 이름 */ name?: string; value: string; options: Option[]; onChange: (value: string) => void; empty?: string }) {
+export function Pick({ label, name = label, value, options, onChange, empty = '고르기', chosen = false }: { /** 지금 고른 것을 도드라지게(학생) */ chosen?: boolean; label: string; /** 화면 읽기·시험용 이름 */ name?: string; value: string; options: Option[]; onChange: (value: string) => void; empty?: string }) {
   const groups = Map.groupBy(options, (o) => o.group ?? ''), known = options.some((o) => o.value === value);
-  return <label className="field"><span>{label}</span><select aria-label={name} value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
+  return <label className={`field ${chosen && known ? 'chosen' : ''}`}><span>{label}</span><select aria-label={name} value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
     {!known && <option value="" disabled>{empty}</option>}
     {[...groups].map(([group, list]) => { const items = list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>); return group ? <optgroup key={group} label={group}>{items}</optgroup> : items; })}
   </select></label>;

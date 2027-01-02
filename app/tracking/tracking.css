@@ -34,6 +34,8 @@
   input::placeholder { color: #7e90a8; }
   input[aria-invalid=true] { border-color: var(--bad); }
   .pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 8px; } .side select { padding: 6px 7px; }
+  /* 고른 학생은 청록 테두리. 과목 색에는 없는 색이고, 초점은 바깥에 흰 줄이라 둘이 구분된다 */
+  .chosen select { min-height: 46px; padding: 6px 9px; border: 2px solid var(--teal2); background: #12303a; color: #f8fafc; font-size: 17px; font-weight: 800; } .chosen select:focus-visible { outline-color: #f8fafc; } .chosen option { background: var(--field); font-size: 15px; font-weight: 400; }
   .entry { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: end; } .entry.plus { grid-template-columns: 170px 1fr auto; }
 
   /* 왼쪽 = 고르기(따라다님), 오른쪽 = 내용. 오른쪽 칸의 폭에 따라 표·묶음을 접는다 */
@@ -64,7 +66,6 @@
   .r-skip { opacity: .55; border-style: dashed !important; }
 
   /* 오답분석: 학생 줄 → 과목 탭(틀린 문제 수) → 고른 과목. --subject 는 그 과목의 색(subject-color.ts) */
-  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 16px; margin-bottom: 10px; } .who h2 { font-size: 18px; font-weight: 750; } .who span { color: var(--ink2); font-size: 15px; }
   .subjects { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 10px; } .subjects > span { color: var(--ink2); font-size: 14.5px; font-weight: 700; } .subjects .tabs { flex: 1; margin: 0; } .subjects .tabs span { font-size: 17px; font-weight: 800; }
   .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .tabs button { border: 1px solid var(--line); border-top: 4px solid var(--subject); border-radius: 10px; background: #111c2c; color: var(--ink2); min-height: 44px; padding: 4px 12px 6px; font-size: 13.5px; white-space: nowrap; }

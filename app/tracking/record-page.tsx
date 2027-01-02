@@ -123,7 +123,7 @@ function EntryCards() {
 
   return <>
     {saved && saved.studentId === student!.id && <SavedCard session={saved} />}
-    <Card id="entry" title={`${fullName(student!)} · ${subject} ${editing ? '기록 고치기' : '번호 넣기'}`} right={exam
+    <Card id="entry" title={`${subject} ${editing ? '기록 고치기' : '번호 넣기'}`} right={exam
       ? `${known.size}문항 · ${exam.subjects.map((s) => `${subjectOf(s.textbook)} ${s.count}`).join(', ')}`
       : `${book!.name} · 1-${known.size}번`}>
       <div className={`entry ${exam && !editing ? 'plus' : ''}`}><label className="field"><span>푼 날짜</span><input type="date" id="date" min={FIRST_DATE} value={entry.date} onChange={(e) => change({ date: e.target.value, allRight: entry.allRight })} /></label>

@@ -342,7 +342,7 @@ export function Chooser({ students = true }: { students?: boolean }) {
       <Pick label="학년" value={view.grade} options={GRADES.map((g) => ({ value: g, label: `${g} · ${studentsIn(all, { schoolYear: view.year, grade: g }).length}명` }))} onChange={(g) => move({ grade: g as Grade })} />
     </div>
     {students && (list.length
-      ? <Pick label="학생" value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
+      ? <Pick label="학생" chosen value={view.studentId ?? ''} options={list.map((s) => ({ value: s.id, label: fullName(s) }))} onChange={(studentId) => move({ studentId })} />
       : <p className="muted">학생이 없습니다. <a href="#students">학생 목록</a>에서 넣어 주세요.</p>)}
   </>;
 }

@@ -6,7 +6,7 @@ import { shortUnit, type Catalog, type Problem } from '@/lib/tracking/catalog';
 import { isExam, KIND_NAME, keyName, kindOf, problemName, shortName, type Kind } from '@/lib/tracking/exams';
 import { formatNumbers } from '@/lib/tracking/numbers';
 import { redoList } from '@/lib/tracking/recommend';
-import { eventsOf, fullName, periodsOf, samePeriod, type Event } from '@/lib/tracking/records';
+import { eventsOf, periodsOf, samePeriod, type Event } from '@/lib/tracking/records';
 import { counted, inSubject, PART_NAME, partOf, partsIn, readOpen, saveOpen, type Part } from '@/lib/tracking/use';
 import { wrongLog, wrongTypes, type WrongSummary } from '@/lib/tracking/wrong-types';
 import { call, light } from './client';
@@ -54,12 +54,11 @@ function Weak() {
     {student && (parts.length > 1 || off.length > 0) && <Checks label="볼 자료" items={parts.map((k) => ({ value: k, label: PART_NAME[k], on: !off.includes(k) }))} onToggle={(v) => { const k = v as Part; setPicked(scope); /* 자료를 꺼도 보던 과목에 머문다 */ setUse({ off: use.off.includes(k) ? use.off.filter((x) => x !== k) : [...use.off, k] }); }} />}
     {lost.map((x) => <div className="msg bad" key={x}>{x}</div>)}
   </>}>
-    {/* 같은 사실은 한 번만(선생님 2027-01-02): 이름·학년은 맨 위 줄, 틀린 개수는 과목 단추, 번호는 교재별 줄에만 */}
-    {student && <><section className="card who" aria-label="학생"><h2>{fullName(student)}</h2><span>{view.year} {view.grade}</span></section>
-      {!row ? <section className="card"><div className="body">{sessions.length ? <p className="muted">보여 줄 기록이 없습니다.</p> : <p>아직 기록이 없습니다. <a href="#record">오답입력</a></p>}</div></section> : <>
+    {/* 같은 사실은 한 번만(선생님 2027-01-02): 이름·학년은 왼쪽 고르기 칸, 틀린 개수는 과목 단추, 번호는 교재별 줄에만 */}
+    {student && (!row ? <section className="card"><div className="body">{sessions.length ? <p className="muted">보여 줄 기록이 없습니다.</p> : <p>아직 기록이 없습니다. <a href="#record">오답입력</a></p>}</div></section> : <>
         <div className="subjects"><span>틀린 문제</span><Tabs label="과목별 틀린 문제" panel="subject" items={rows.map((x) => { const name = subjectOf(x.textbook); return { id: x.textbook, name, note: String(x.redo), style: colorOf(name) }; })} value={row.textbook} onPick={setPicked} /></div>
         <div className="subject" id="subject" style={colorOf(subjectOf(row.textbook))} role="tabpanel" aria-labelledby={`tab-${row.textbook}`}>
-          {row.result.solved + row.redo ? <Subject key={row.textbook} row={row} events={events} mine={mine} all={all} /> : <p className="muted">켜 둔 자료에는 기록이 없습니다.</p>}</div></>}</>}
+          {row.result.solved + row.redo ? <Subject key={row.textbook} row={row} events={events} mine={mine} all={all} /> : <p className="muted">켜 둔 자료에는 기록이 없습니다.</p>}</div></>)}
   </Split>;
 }
 
