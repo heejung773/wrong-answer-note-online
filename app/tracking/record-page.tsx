@@ -2,15 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS, bookFor } from '@/lib/tracking/books';
-import { examBase, isExam, KIND_NAME, kindOf, type Kind } from '@/lib/tracking/exams';
+import { examBase, isExam, KIND_NAME, keyOf, kindOf, type Kind } from '@/lib/tracking/exams';
 import { formatNumbers, parseNumbers } from '@/lib/tracking/numbers';
 import { FIRST_DATE, FIRST_SCHOOL_YEAR } from '@/lib/tracking/settings';
-import { autoRange, checkEntry, fromNote, fullName, isDate, isFilled, missedIn, sameDayOverlap, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
+import { autoRange, checkEntry, eventsOf, fromNote, fullName, isDate, isFilled, missedIn, sameDayOverlap, samePeriod, schoolYearOf, type EntryText, type RecordInput, type Session, type Store } from '@/lib/tracking/records';
 import { sheetBook } from '@/lib/tracking/sheets';
+import { readOpen, saveOpen } from '@/lib/tracking/use';
+import { wrongMarks, type LogItem } from '@/lib/tracking/wrong-types';
 import { bookOf, examOf, moreIn } from './client';
 import { ExamPicker } from './exam-picker';
-import { Card, MARK, Pick, shortDate, Split, today } from './parts';
+import { Card, FoldCard, MARK, Pick, shortDate, Split, today } from './parts';
 import { Chooser, NoteButtons, useTracking } from './tracking-app';
+import { Wrong } from './wrong-log';
 
 type Entry = { /** 새 기록의 id. 저장이 될 때까지 같아서, 답을 못 받아 다시 눌러도 한 번만 들어간다 */ id: string; date: string; text: EntryText; editing: Session | null; /** 저절로 잡힌 범위 말고도 푼 것으로 둘 번호(번호 칸을 눌러 본 것, 고치는 기록에 있던 것) */ keep?: number[]; /** 번호 칸에서 맞음으로 바꾼 번호 */ right?: number[]; /** '모두 맞음'을 고른 시험. 다른 시험으로 옮기면 저절로 풀린다 */ allRight?: string };
 const fresh = (date = today()): Entry => ({ id: crypto.randomUUID(), date, text: { wrong: '', skipped: '' }, editing: null });
@@ -148,7 +151,8 @@ function EntryCards() {
         {editing && <button type="button" className="btn plain" onClick={() => { setFailed(''); clear(); }}>고치기 그만두기</button>}
       </div>
     </Card>
-    <PastSessions onEdit={() => { setFailed(''); setSaved(null); }} onRemoved={(id) => { if (saved?.id === id) setSaved(null); }} />
+    {/* 지난 기록을 보라고 알릴 때는 접혀 있어도 편다 */}
+    <PastSessions show={(active && again.length > 0) || failed.includes('지난 기록')} onEdit={() => { setFailed(''); setSaved(null); }} onRemoved={(id) => { if (saved?.id === id) setSaved(null); }} />
   </>;
 }
 
@@ -166,9 +170,22 @@ function SavedCard({ session: s }: { session: Session }) {
   </Card>;
 }
 
-function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: (id: string) => void }) {
-  const { sheetOf, store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, nameOf } = useTracking();
-  const list = store.sessions.filter((s) => s.schoolYear === period.schoolYear && s.grade === period.grade).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+/** show = 이 카드를 보라는 안내가 떠 있음. 그때 저절로 편 것은 기억하지 않는다 */
+function PastSessions({ show = false, onEdit, onRemoved }: { show?: boolean; onEdit?: () => void; onRemoved?: (id: string) => void }) {
+  const { sheetOf, sheetKeys, link, store, view, period, student, books, exams, guard, leaveEntry, setBook, ask, write, entry, say, nameOf } = useTracking();
+  const [open, setOpen] = useState(() => show || readOpen(localStorage, 'past')), [told, setTold] = useState(show);
+  if (show !== told) { setTold(show); if (show) setOpen(true); }
+  /** 또 틀림은 보고 있는 학년에서, 나중에 맞힘은 다음 학년까지 센다. 시너지와 시험의 똑같은 문제는 한 문제로 */
+  const marks = useMemo(() => {
+    const count = (sessions: Session[]) => link(eventsOf(sessions, sheetKeys));
+    return wrongMarks([...books.values()].map((b) => b.catalog), count(store.sessions.filter((s) => samePeriod(s, { schoolYear: view.year, grade: view.grade }))), count(store.sessions));
+  }, [store, books, link, sheetKeys, view.year, view.grade]);
+  /** 적은 번호 그대로(문제지는 문제지 번호) */
+  const missed = (x: Session) => x.wrong.map((number): LogItem => {
+    const key = sheetKeys.get(x.textbook)?.get(number) ?? keyOf(x.textbook, number), { nth = 1, later = false } = marks.get(x.id)?.get(key) ?? {};
+    return { problem: { number } as LogItem['problem'], nth, later };
+  });
+  const list = store.sessions.filter((s) => samePeriod(s, period)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const edit = (x: Session) => guard(async () => {
     const at = bookOf(books, x.textbook) ?? examOf(exams, x.textbook), sheet = sheetOf(x.textbook);
     if (!at && !sheet) throw new Error('이 기록의 교재나 시험 자료를 찾을 수 없습니다.');
@@ -188,9 +205,9 @@ function PastSessions({ onEdit, onRemoved }: { onEdit?: () => void; onRemoved?: 
   });
   /** 문항 수가 정해진 것. 교재의 푼 문항 수는 어림이라 보이지 않는다 */
   const whole = (x: Session) => isExam(kindOf(x.textbook)) || !!sheetOf(x.textbook);
-  return <Card title="지난 기록" right={`${view.year} ${view.grade} · ${list.length}번`}>
+  return <FoldCard id="past" title="지난 기록" right={`${view.year} ${view.grade} · ${list.length}번`} open={open} onToggle={() => { setOpen(!open); saveOpen(localStorage, 'past', !open); }}>
     {!list.length ? <p className="muted">아직 저장한 기록이 없습니다.</p> : <table className="stack past"><thead><tr><th>날짜</th><th>자료</th><th>틀린 번호</th><th className="n">틀린 개수</th><th aria-label="고치기와 지우기" /></tr></thead><tbody>
-      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{nameOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span">{x.wrong.length ? `${formatNumbers(x.wrong)}번` : '모두 맞음'}</td><td className="n half">{whole(x) && `${x.solved.length - x.skipped.length}문항 중 `}<b>{x.wrong.length}개</b></td>
+      {list.map((x) => <tr key={x.id}><td className="half"><b>{shortDate(x.date)}</b></td><td className="half">{nameOf(x.textbook)}{fromNote(x.id) && <small className="from">오답노트에서</small>}</td><td className="span"><Wrong items={missed(x)} unit="번" /></td><td className="n half">{whole(x) && `${x.solved.length - x.skipped.length}문항 중 `}<b>{x.wrong.length}개</b></td>
         <td className="n"><button type="button" className="btn plain small" onClick={() => edit(x)}>고치기</button> <button type="button" className="btn danger small" onClick={() => remove(x)}>지우기</button></td></tr>)}</tbody></table>}
-  </Card>;
+  </FoldCard>;
 }

@@ -77,9 +77,9 @@
   #tab-picked[aria-selected=false] { border-color: color-mix(in srgb, var(--subject) 45%, var(--line)); border-top-color: var(--subject); color: color-mix(in srgb, var(--subject) 75%, var(--ink2)); }
   .subject > .card { margin-bottom: 10px; } .subject > .card > .body { padding: 10px 16px; } .subject > .card > header { padding: 6px 16px; box-shadow: inset 4px 0 0 var(--subject); }
   .subject > .card:first-child { border-color: var(--subject); }
-  .subject > .card > header:last-child { border-bottom: 0; }
+  .card > header:last-child { border-bottom: 0; }
   /* 제목 줄을 누르면 접히는 카드: 줄 전체가 단추, 오른쪽 끝에 화살표 */
-  .subject > .fold-card > header { position: relative; flex-wrap: nowrap; min-height: 42px; } .fold-card > header:hover { background: #26465a; } .fold-card h2 { flex: 1; min-width: 0; }
+  .fold-card > header { position: relative; flex-wrap: nowrap; min-height: 42px; } .fold-card > header:hover { background: #26465a; } .fold-card h2 { flex: 1; min-width: 0; } .card.fold-card > header .right { flex: none; }
   .fold-card h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .fold-card h2 button::after { content: ''; position: absolute; inset: 0; } .fold-card h2 button:focus-visible { outline: none; } .fold-card h2 button:focus-visible::after { outline: 2px solid var(--teal2); outline-offset: -3px; }
   .fold-card .arrow { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--teal2); font-size: 13.5px; font-weight: 700; } .arrow::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .arrow.up::after { transform: translateY(2px) rotate(225deg); }
   /* 제목 줄의 고르기 단추: 줄 전체를 덮은 접기 단추 위에 */
@@ -89,9 +89,9 @@
   .units { list-style: none; margin: 0; padding: 0; } .units li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 4px 12px; align-items: center; min-height: 28px; }
   .units div { display: flex; align-items: center; gap: 8px; } .units i { flex: none; height: 14px; border-radius: 3px; background: var(--subject, var(--teal)); } .units b { white-space: nowrap; font-size: 15.5px; }
 
-  /* 오답 기록: 날짜 · 자료 · 틀린 번호 */
+  /* 그달 기록: 날짜 · 자료 · 틀린 번호. 번호 뒤의 작은 글은 지난 기록도 같다 */
   .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 92px 150px minmax(0, 1fr); gap: 2px 12px; padding: 6px 0; } .log li + li { border-top: 1px solid var(--soft); } .log li > span { color: var(--ink2); font-size: 14.5px; }
-  .log small { color: var(--ink3); font-size: 13px; margin-left: 10px; } .log .twice { color: #ffd479; }
+  .log small, .past .span small { color: var(--ink3); font-size: 13px; margin-left: 10px; } .log .twice, .past .span .twice { color: #ffd479; }
 
   /* 월별 기록 보기. 진한 것 = 아직 틀림, 옅은 것 = 나중에 맞힘(둘 다 과목 색). 많은 달은 막대 상자 안에서만 옆으로 민다 */
   #months { --dim: color-mix(in srgb, var(--subject) 38%, var(--card)); } #months h3 { font-size: 15px; font-weight: 750; } #months section + section { margin-top: 16px; }

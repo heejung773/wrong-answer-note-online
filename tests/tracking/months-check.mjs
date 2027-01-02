@@ -84,7 +84,7 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
   for (const [name, n] of [['가상두해', 20], ['가상세해', 32]]) { await into(name); await has('달마다 틀린 문제', '#months'); assert.equal((await bars()).length, n); await fits(name); for (const w of [1440, 768, 390, 360]) { await size(w); await wait(120); await signs(`${name} ${w}`); } await size(1440); } ok('20달·32달도 달 이름이 겹치거나 넘치지 않음');
 
   await into('가상사진'); await has('달마다 틀린 문제', '#months'); await fits('사진'); await even('사진'); await signs('사진'); const once = await js('[...document.querySelectorAll("[aria-label=\\"여러 달 틀린 유형\\"] > ul > li > button")].map((b) => b.querySelectorAll(".sign.wrong").length)'); console.log(`    여러 달 틀린 유형마다 ✕ 수: ${once}`); await size(1440, 1000); await js('scrollTo(0, 0)');
-  if (shots) { await size(1100, 1000); await js('document.querySelectorAll("header.generator-topbar, .side, #redo, #units, #log, #wrong-types, .subjects").forEach((e) => { e.style.display = "none"; }); document.querySelector(".split").style.display = "block"; scrollTo(0, 0)'); await wait(200); await shot(path.join(shots, '04_부호바꿈.png')); }
+  if (shots) { await size(1100, 1000); await js('document.querySelectorAll("header.generator-topbar, .side, #redo, #units, #wrong-types, .subjects").forEach((e) => { e.style.display = "none"; }); document.querySelector(".split").style.display = "block"; scrollTo(0, 0)'); await wait(200); await shot(path.join(shots, '04_부호바꿈.png')); }
   await js('location.reload()'); await wait(1200); await has('달마다 틀린 문제', '#months'); ok('펼쳐 둔 것을 기억');
 });
 console.log('모두 통과');

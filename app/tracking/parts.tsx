@@ -20,11 +20,11 @@ export function Card({ title, right, id, children }: { title: ReactNode; right?:
   );
 }
 
-/** 제목 줄을 누르면 접히고 펴지는 카드. extra = 펴 있을 때만 제목 줄에 놓는 단추(눌러도 접히지 않는다) */
-export function FoldCard({ title, id, open, onToggle, extra, children }: { title: string; id: string; open: boolean; onToggle: () => void; extra?: ReactNode; children: ReactNode }) {
+/** 제목 줄을 누르면 접히고 펴지는 카드. extra = 펴 있을 때만 제목 줄에 놓는 단추(눌러도 접히지 않는다), right = 접혀 있어도 보이는 글 */
+export function FoldCard({ title, id, open, onToggle, extra, right, children }: { title: string; id: string; open: boolean; onToggle: () => void; extra?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (
     <section className="card fold-card" id={id}>
-      <header><h2><button type="button" aria-expanded={open} aria-controls={open ? `${id}-body` : undefined} onClick={onToggle}>{title}</button></h2>{open && extra}<span className={`arrow ${open ? 'up' : ''}`} aria-hidden="true">{open ? '접기' : '펼치기'}</span></header>
+      <header><h2><button type="button" aria-expanded={open} aria-controls={open ? `${id}-body` : undefined} onClick={onToggle}>{title}</button></h2>{open && extra}{right && <span className="right">{right}</span>}<span className={`arrow ${open ? 'up' : ''}`} aria-hidden="true">{open ? '접기' : '펼치기'}</span></header>
       {open && <div className="body" id={`${id}-body`}>{children}</div>}
     </section>
   );

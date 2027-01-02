@@ -66,7 +66,7 @@ export function wrongTypes(catalog: Catalog, events: Event[], all: Event[] = eve
 export type LogItem = { problem: Problem; nth: number; later: boolean };
 export type WrongLog = { rows: { id: string; date: string; /** 교재·시험·문제지 */ book: string; items: LogItem[] }[]; total: number; repeated: number; later: number };
 /**
- * 오답 기록: 넣은 날마다 틀린 문항, 최근 것부터. 여기 total 은 틀린 횟수를 그대로 더한 누적이다.
+ * 넣은 날마다 틀린 문항, 최근 것부터(월별 기록 보기의 그달 기록, 오답입력의 지난 기록). 여기 total 은 틀린 횟수를 그대로 더한 누적이다.
  * total - repeated(같은 문제를 또 틀림) - later(나중에 맞힘) = 아직 틀림(wrongTypes 의 left 를 더한 것)
  */
 export function wrongLog(catalog: Catalog, events: Event[], { types, untyped }: WrongSummary): WrongLog {
@@ -84,4 +84,15 @@ export function wrongLog(catalog: Catalog, events: Event[], { types, untyped }: 
     last.set(id, item); row.items.push(item); total++;
   }
   return { rows: [...rows.values()].reverse(), total, repeated, later: [...last.values()].filter((i) => i.later).length };
+}
+
+/** 기록마다 문항 키 → 몇 번째 틀림·나중에 맞힘. 과목마다 wrongLog 로 센 것을 모은다(모의고사 한 번에 여러 과목이 들 수 있다). 과목을 모르는 문항은 없다 */
+export function wrongMarks(catalogs: Iterable<Catalog>, events: Event[], all: Event[] = events): Map<string, Map<string, LogItem>> {
+  const out = new Map<string, Map<string, LogItem>>();
+  for (const c of catalogs) for (const { id, items } of wrongLog(c, events, wrongTypes(c, events, all)).rows) {
+    const at = out.get(id) ?? new Map<string, LogItem>();
+    out.set(id, at);
+    for (const i of items) at.set(i.problem.key, i);
+  }
+  return out;
 }

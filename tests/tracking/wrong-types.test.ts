@@ -6,7 +6,7 @@ import type { Catalog, Problem } from '../../lib/tracking/catalog.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import type { Event } from '../../lib/tracking/records.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
-import { openTypes, wrongLog, wrongNumbers, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
+import { openTypes, wrongLog, wrongMarks, wrongNumbers, wrongTypes, type WrongSummary } from '../../lib/tracking/wrong-types.ts';
 
 const S = 'synergy-algebra', X = 'mock/고3_2026-09_모평';
 const problem = (textbook: string, number: number, typeCode: string): Problem => ({ key: `${textbook}/${String(number).padStart(4, '0')}`, textbook, problemKey: String(number).padStart(4, '0'), number, label: `${number}번`, source: '', unit: typeCode ? `대수 > ${typeCode[0]}` : '대수 > 가', typeCode, typeName: typeCode && `이름 ${typeCode}`, difficulty: '중', selected: true, topic: '', answer: '' });
@@ -72,6 +72,14 @@ test('오답 기록: 넣은 날마다 한 줄, 최근 것부터. 누적에서 �
   // 틀렸다가 맞히고 또 틀리면 2번째 틀림이고, 나중에 맞힌 것은 아니다. 다 맞은 날도 한 줄
   const back = [at(a, 1, 'wrong'), at(b, 1, 'right'), at(c, 1, 'wrong')], again = wrongLog(catalog, back, wrongTypes(catalog, back));
   assert.deepEqual([again.rows.map((x) => x.items.length), again.total, again.repeated, again.later], [[1, 0, 1], 2, 1, 0]);
+});
+
+test('지난 기록의 표시: 또 틀림은 그 학년 기록에서, 나중에 맞힘은 다음 학년까지. 여러 과목이 든 기록도 한데 모은다', () => {
+  const a = '2027-01-01', b = '2027-01-05', now = [at(a, 1, 'wrong'), at(a, 11, 'wrong'), at(b, 1, 'wrong')], all = [...now, at('2028-04-01', 11, 'right'), at('2028-04-01', 1, 'wrong')];
+  const show = (m: ReturnType<typeof wrongMarks>) => [...m].map(([id, items]) => [id, [...items].map(([key, i]) => `${Number(key.slice(-4))} ${i.nth}${i.later ? ' 맞힘' : ''}`).sort().join()]).sort(), id = (e: Event) => e.sessionId;
+  assert.deepEqual(show(wrongMarks([catalog], now, all)), [[id(now[0]), '1 1,11 1 맞힘'], [id(now[2]), '1 2']]);
+  const only = (keep: (n: number) => boolean) => ({ ...catalog, byKey: new Map([...catalog.byKey].filter(([, p]) => keep(p.number))) }); // 1번과 11번이 다른 과목인 것처럼
+  assert.deepEqual(show(wrongMarks([only((n) => n < 10), only((n) => n >= 10)], now, all)), show(wrongMarks([catalog], now, all)));
 });
 
 const file = 'data/tracking/common-math-2.json';

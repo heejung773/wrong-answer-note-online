@@ -77,7 +77,7 @@ test('시험 색인의 유형 이름이 옛것이어도 과목 색인의 이름�
 
 test('카드 접기와 유형별·번호별: 처음엔 펴짐·유형별, 따로따로 남고, 저장소를 못 쓰면 처음 그대로', () => {
   const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  assert.deepEqual([readOpen(box, 'units'), readOpen(box, 'similar'), readBy(box)], [true, true, 'type']);
+  assert.deepEqual([readOpen(box, 'units'), readOpen(box, 'similar'), readOpen(box, 'past'), readBy(box)], [true, true, true, 'type']);
   saveOpen(box, 'units', false); assert.deepEqual([readOpen(box, 'units'), readOpen(box, 'similar')], [false, true]);
   saveOpen(box, 'similar', false); saveOpen(box, 'units', true); saveBy(box, 'number'); assert.deepEqual([readOpen(box, 'units'), readOpen(box, 'similar'), readBy(box)], [true, false, 'number']);
   const broken = { getItem: () => { throw new Error(); }, setItem: () => { throw new Error(); } };
