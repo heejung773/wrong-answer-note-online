@@ -75,7 +75,7 @@ test('문항이 모자란 유형: 있는 만큼만, 없으면 빈 목록', () =>
 
 test('문제지 문항: 고른 차례대로 1번부터. 모르는 문항·두 번 든 문항·빈 문제지는 받지 않는다', () => {
   assert.deepEqual(sheetItems(pool, ['B:a:3:V:x', 'B:a:1']), [
-    { no: 1, twin: 'B:a:3:V:x', parent: 'B:a:3', subject: '대수', key: null, type: '가', level: '중', label: '시너지 대수 3번 변형' },
+    { no: 1, twin: 'B:a:3:V:x', parent: 'B:a:3', subject: '대수', key: null, type: '가', level: '중', label: '시너지 대수 3번 변형 1' },
     { no: 2, twin: 'B:a:1', parent: 'B:a:1', subject: '대수', key: 'synergy-algebra/0001', type: '가', level: '하', label: '시너지 대수 1번' },
   ]);
   for (const bad of [[], ['B:a:1', 'B:a:1'], ['없는 것']]) assert.equal(sheetItems(pool, bad), null);
@@ -88,6 +88,18 @@ test("원본이 '문제 오류'라 목록에서 빠져도 그 변형은 이름�
   assert.equal(less.byId.has('B:a:3'), false);
   for (const id of ['B:a:3:V:x', 'B:a:3:V:y']) assert.deepEqual(less.byId.get(id), pool.byId.get(id));
   assert.ok(!twins(candidates(less, '가', [ev(3, 'wrong')], [])).includes('B:a:3'));
+});
+
+test('변형 이름: 둘 이상이면 목록 차례대로 번호, 하나뿐이면 번호 없이. 키는 이름과 상관없다', () => {
+  const kid = (twin: string, parent: string, name = ''): PracticeFile['items'][number] => [twin, parent, 0, 1, 'B', '', '', name];
+  const some = openPool({ ...toy, items: [...toy.items, kid('B:a:4:V:z', 'B:a:4'), ...['c', 'a', 'b'].map((v) => kid(`B:x:9:V:${v}`, 'B:x:9', '시너지 대수 9번 변형')), kid('B:x:8:V:a', 'B:x:8', '시너지 대수 8번 변형')] });
+  const label = (id: string) => some.byId.get(id)!.label;
+  assert.deepEqual(['B:a:3', 'B:a:3:V:x', 'B:a:3:V:y', 'B:a:4:V:z'].map(label), ['시너지 대수 3번', '시너지 대수 3번 변형 1', '시너지 대수 3번 변형 2', '시너지 대수 4번 변형']);
+  assert.deepEqual(['B:x:9:V:c', 'B:x:9:V:a', 'B:x:9:V:b', 'B:x:8:V:a'].map(label), ['시너지 대수 9번 변형 1', '시너지 대수 9번 변형 2', '시너지 대수 9번 변형 3', '시너지 대수 8번 변형'], "원본이 '문제 오류'라 없어도");
+  // 전에 저장한 문제지는 그때 이름 그대로, 기록은 트윈 id 로 이어진다
+  const old = { id: 'abcdefghijkm', items: [{ ...sheetItems(some, ['B:a:3:V:y'])![0], label: '시너지 대수 3번 변형' }] } as Sheet;
+  assert.equal(keysOf([old]).get(sheetBook(old.id))!.get(1), 'twin/B:a:3:V:y');
+  assert.equal(usable(some, '가', [], [old]).find((i) => i.twin === 'B:a:3:V:y')!.fresh, 'given');
 });
 
 test('이름: 문제지와 트윈 문항은 시너지로 새지 않는다', () => {

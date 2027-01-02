@@ -20,7 +20,7 @@ export type SheetItem = {
   key: string | null;
   type: string;
   level: Difficulty;
-  /** 어디서 온 문제인지: '시너지 대수 0721번', 변형이면 뒤에 ' 변형' */
+  /** 어디서 온 문제인지: '시너지 대수 0721번', 변형이면 뒤에 ' 변형'(한 원본에 둘 이상이면 ' 변형 1') */
   label: string;
 };
 export type Sheet = { id: string; studentId: string; schoolYear: number; grade: Grade; subject: string; title: string; date: string; items: SheetItem[]; createdAt: string };
@@ -71,10 +71,13 @@ export type Pool = { subject: string; byId: ReadonlyMap<string, PracticeItem>; b
 
 export function openPool(file: PracticeFile): Pool {
   const byId = new Map<string, PracticeItem>(), names = new Map(file.items.map((i) => [i[0], i[7]]));
+  /** 한 원본의 변형들. 목록의 차례가 트윈 찾기의 변형 차례이고 교과서변형의 변형 1·변형 2와도 같다 */
+  const kids = Map.groupBy(file.items.filter((i) => i[1]), (i) => i[1]);
+  const nth = (parent: string, twin: string) => { const all = kids.get(parent)!; return all.length > 1 ? ` ${all.findIndex((i) => i[0] === twin) + 1}` : ''; };
   for (const [twin, parent, type, level, source, key, same, name] of file.items) {
     byId.set(twin, {
       twin, parent: parent || twin, subject: file.subject, key: key || null, type: file.types[type], level: DIFFICULTIES[level],
-      label: name || `${names.get(parent)} 변형`, variant: !!parent, source, same,
+      label: parent ? `${name || `${names.get(parent)} 변형`}${nth(parent, twin)}` : name, variant: !!parent, source, same,
     });
   }
   return { subject: file.subject, byId, byType: Map.groupBy(byId.values(), (i) => i.type) };

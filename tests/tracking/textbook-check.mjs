@@ -72,7 +72,7 @@ await screen({ db, port: 4470 }, async ({ js, text, has, click, type, pick, pick
   await click('', '.type-box button[data-mine]'); await until('유사문제 줄', () => js('document.querySelectorAll("#similar li").length > 0'));
   await js('[...document.querySelectorAll("main [role=tab]")].find((e) => e.innerText.startsWith("교과서"))?.click()'); await wait(300);
   for (let i = 0; i < 12 && !(await text('#similar')).includes('전에 틀린 문제') && await js('!!document.querySelector("#similar .count")'); i++) { await js('document.querySelector("#similar .count").closest("button").click()'); await wait(200); }
-  assert.match((await text('#similar')).replace(/\s+/g, ' '), new RegExp(`비상 공통수학1 ${name(a)} 변형 난이도 \\S+?\\s*전에 틀린 문제`)); ok("유사문제: 같은 변형이 '전에 틀린 문제'로");
+  assert.match((await text('#similar')).replace(/\s+/g, ' '), new RegExp(`비상 공통수학1 ${name(a)} 변형 1 난이도 \\S+?\\s*전에 틀린 문제`)); ok("유사문제: 같은 변형이 '전에 틀린 문제'로");
 
   // 월별 기록 보기: 다른 달 기록(시너지 12월)과 나란히
   await click('월별 기록 보기', '#months h2 button'); await wait(200); const month = Number(mine()[0].solved_on.slice(5, 7)), year = mine()[0].solved_on.slice(0, 4);

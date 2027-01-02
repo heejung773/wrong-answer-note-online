@@ -544,7 +544,8 @@ try {
   const same = async (name, top = true) => {
     const left = await numbered(); assert.deepEqual(left.map((x) => x[0]), left.map((_, n) => String(n + 1)), name);
     if (!real) return left.length;
-    try { await until(`${name}: 오른쪽`, async () => JSON.stringify((await inTwin(CARDS)).map((c, n) => [c[0], c[1]?.replace(/ · 변형$/, ' 변형') ?? left[n][1]])) === JSON.stringify(left), 15000); } catch (e) { const now = await inTwin(CARDS); console.log(left.length, now.length, JSON.stringify(left.map((x, n) => [x, now[n]]).filter(([x, y]) => x.join() !== y?.join()).slice(0, 6))); throw e; }
+    const plain = left.map(([no, label]) => [no, label.replace(/ 변형 \d$/, ' 변형')]); // 트윈 미리보기는 변형에 번호를 붙이지 않는다
+    try { await until(`${name}: 오른쪽`, async () => JSON.stringify((await inTwin(CARDS)).map((c, n) => [c[0], c[1]?.replace(/ · 변형$/, ' 변형') ?? plain[n][1]])) === JSON.stringify(plain), 15000); } catch (e) { const now = await inTwin(CARDS); console.log(left.length, now.length, JSON.stringify(plain.map((x, n) => [x, now[n]]).filter(([x, y]) => x.join() !== y?.join()).slice(0, 6))); throw e; }
     if (top) assert.equal(await inTwin('scrollY'), 0, `${name}: 맨 위부터`);
     return left.length;
   };

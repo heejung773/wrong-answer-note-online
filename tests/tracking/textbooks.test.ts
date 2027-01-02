@@ -131,7 +131,7 @@ test('진짜 색인: 11권 1,415문항 × (변형1·변형2·원본)이 모두 �
   const counts = Map.groupBy(real.exams, (e) => parseTextbook(`tb/${e.id}`)!.set);
   for (const [name, exams] of counts) assert.equal(exams.reduce((n, e) => n + e.problems.length, 0), 1415, name);
   const pool = new Map(BOOKS.flatMap((b) => { const p = read(`practice-${b.file}`) as PracticeFile; return p.items.map((i) => [i[0], { type: p.types[i[2]], level: i[3], same: i[6], parent: i[1], name: i[7] }] as const); })), ids = new Set<string>();
-  const left: string[] = [];
+  const left: string[] = [], labels = new Map(BOOKS.flatMap((b) => [...openPool(read(`practice-${b.file}`)).byId].map(([id, i]) => [id, i.label] as const)));
   for (const e of real.exams) {
     const t = parseTextbook(`tb/${e.id}`)!, numbers = e.problems.map((p) => p[0]), exam = opened.exams.get(`tb/${e.id}`)!;
     assert.equal(textbookId(t), `tb/${e.id}`); assert.equal(exam.title.name, `${t.pub} ${t.subject} ${t.set.replace(/(\d)/, ' $1')}`);
@@ -147,6 +147,7 @@ test('진짜 색인: 11권 1,415문항 × (변형1·변형2·원본)이 모두 �
       if (!p) { left.push(id); continue; }
       assert.deepEqual([p.type, p.level, p.same], [real.types[type][0], level, same], id);
       if (t.set === '원본') assert.equal(p.name, `${t.pub} ${t.subject} ${Math.floor(no / 100)}쪽 ${no % 100}번`);
+      assert.equal(labels.get(id), `${t.pub} ${t.subject} ${Math.floor(no / 100)}쪽 ${no % 100}번${t.set === '원본' ? '' : ` ${t.set.replace(/(\d)/, ' $1')}`}`, '교과서변형과 같은 변형 번호');
     }
   }
   assert.equal(ids.size, 1415 * 3); assert.equal(left.length, 6, '시너지·시험에 없는 유형(유리함수의 실생활 활용) 두 문항과 그 변형만 유사문제 목록에 없다');
