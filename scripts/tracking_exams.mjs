@@ -31,7 +31,7 @@ function csvRows(file) {
 }
 
 /** 문제 글에서 그림 표시·상자 표시를 걷어 내고 화면에 그대로 쓸 수 있는 글로 */
-const plain = (m) => {
+export const plain = (m) => {
   const text = String(m['문제설명'] ?? '').replace(/<br\s*\/?>/g, '\n').replace(/<\/?(?:div|p|span|b|u|i|table|tbody|tr|td|th)[^>]*>/g, '\n')
     .replace(/\[\/?(?:글상자|표|보기|그림)[^\]]*\]/g, '\n').replace(/\s*\[\$?[\d.]+\$?\s*점\]/g, '').replace(/[ \t]+/g, ' ').replace(/ ?\n[\n ]*/g, '\n').trim();
   const choices = (m['선지'] ?? []).map((c, i) => `${'①②③④⑤'[i] ?? ''} ${c}`).join('   ');

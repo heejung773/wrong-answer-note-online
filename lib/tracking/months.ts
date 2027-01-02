@@ -8,7 +8,7 @@
  *   교재의 '맞음'은 틀린 번호 사이를 어림해 채운 것이라 쓰지 않는다. 그래서 '나중에 맞힘'과 '그 뒤로 기록이 없음'이 갈린다.
  */
 import type { Catalog, Problem } from './catalog.ts';
-import { isExam, kindOf } from './exams.ts';
+import { wholeKnown } from './exams.ts';
 import { lastEvents } from './recommend.ts';
 import { fromNote, type Event, type Period, type Session } from './records.ts';
 
@@ -39,8 +39,8 @@ export type Change = {
   known: Map<string, number>;
 };
 
-/** 푼 문항을 모두 아는 기록인지. 교재는 틀린 번호만 넣고, 오답노트에서 이어진 것도 틀린 번호뿐이라 모른다 */
-export const knowsAll = (s: Pick<Session, 'id' | 'textbook' | 'method'>) => s.method === 'pdf' || (!fromNote(s.id) && (isExam(kindOf(s.textbook)) || kindOf(s.textbook) === 'sheet'));
+/** 푼 문항을 모두 아는 기록인지. 교재와 교과서변형은 틀린 번호만 넣고, 오답노트에서 이어진 것도 틀린 번호뿐이라 모른다 */
+export const knowsAll = (s: Pick<Session, 'id' | 'textbook' | 'method'>) => s.method === 'pdf' || (!fromNote(s.id) && wholeKnown(s.textbook));
 
 const monthOf = (date: string) => date.slice(0, 7);
 function monthsBetween(from: string, to: string): string[] {

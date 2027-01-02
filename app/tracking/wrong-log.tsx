@@ -2,7 +2,7 @@
 
 import { Fragment } from 'react';
 import { kindOf } from '@/lib/tracking/exams';
-import { formatNumbers } from '@/lib/tracking/numbers';
+import { inputNumbers, isPaged, listNumbers, showNumbers } from '@/lib/tracking/numbers';
 import type { LogItem, WrongLog } from '@/lib/tracking/wrong-types';
 import { numbersOf, shortDate } from './parts';
 import { useTracking } from './tracking-app';
@@ -10,10 +10,10 @@ import { useTracking } from './tracking-app';
 /** 틀린 번호. 또 틀린 번호는 눈에 띄게. unit = 번호 뒤에 붙이는 말 */
 export function Wrong({ items, sheet = false, unit = '' }: { items: LogItem[]; sheet?: boolean; unit?: string }) {
   if (!items.length) return <span className="muted">모두 맞음</span>;
-  const list = items.toSorted((a, b) => a.problem.number - b.problem.number), runs: LogItem[][] = [];
+  const list = items.toSorted((a, b) => a.problem.number - b.problem.number), runs: LogItem[][] = [], { textbook } = list[0].problem, paged = isPaged(textbook);
   for (const i of list) if (runs.length && (runs.at(-1)![0].nth > 1) === (i.nth > 1)) runs.at(-1)!.push(i); else runs.push([i]);
-  const say = (some: LogItem[]) => (sheet ? numbersOf(some.map((i) => i.problem)) : `${formatNumbers(some.map((i) => i.problem.number))}번`), later = list.filter((i) => i.later);
-  return <>{sheet ? say(list) : runs.map((run, n) => { const text = formatNumbers(run.map((i) => i.problem.number)); return <span key={n}>{n > 0 && ', '}{run[0].nth > 1 ? <b className="twice">{text}</b> : text}</span>; })}{!sheet && unit}
+  const say = (some: LogItem[]) => (sheet ? numbersOf(some.map((i) => i.problem)) : showNumbers(textbook, some.map((i) => i.problem.number))), later = list.filter((i) => i.later);
+  return <>{sheet ? say(list) : runs.map((run, n) => { const text = (runs.length > 1 ? inputNumbers : listNumbers)(textbook, run.map((i) => i.problem.number)); return <span key={n}>{n > 0 && ', '}{run[0].nth > 1 ? <b className="twice">{text}</b> : text}</span>; })}{!sheet && !paged && unit}
     {[...Map.groupBy(list.filter((i) => i.nth > 1), (i) => i.nth)].sort(([a], [b]) => a - b).map(([nth, some]) => <Fragment key={nth}>{' '}<small className="twice">{say(some)} {nth}번째 틀림</small></Fragment>)}
     {later.length > 0 && <>{' '}<small>{say(later)} 나중에 맞힘</small></>}</>;
 }

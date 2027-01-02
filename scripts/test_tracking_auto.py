@@ -35,8 +35,14 @@ def practice(count=4):
     return {"version": 1, "builtAt": "옛날", "subject": "대수", "types": ["가-1", "가-2"], "items": [*items, ["B:syn-alg:0002:V:x", "B:syn-alg:0002", 0, 2, "B", "", "", ""]]}
 
 
+def school(ids=("비상_대수_변형1",), twin="T:tb-bs-alg:01001:V:옛", count=2):
+    """교과서변형: 그림 대신 글, 그림 파일 자리에 트윈 문항 id"""
+    return {**exams("tb"), "exams": [{"id": i, "image": "", "problems": [[1000 + n, 0, n % 2, n % 2, 1, "", "3", "", f"{twin}{n}"] for n in range(1, count + 1)], "parts": [["지수", [*range(1001, 1001 + count)]]]} for i in ids],
+            "texts": {f"tb/{i}/{1000 + n}": f"{twin} 글" for i in ids for n in range(1, count + 1)}}
+
+
 def base():
-    return {**{n: subject() for n in auto.FILES}, "exams-naesin": exams(), "exams-mock": exams("mock", ("고3_2026-09_모평",)), **{n: practice() for n in auto.PRACTICE}}
+    return {**{n: subject() for n in auto.FILES}, "exams-naesin": exams(), "exams-mock": exams("mock", ("고3_2026-09_모평",)), **{n: practice() for n in auto.PRACTICE}, "exams-tb": school()}
 
 
 class R2:
@@ -47,6 +53,9 @@ class R2:
     def get_object(self, Bucket, Key):
         if self.on_get:
             self.on_get(Key)
+        if Key not in self.files:
+            from botocore.exceptions import ClientError
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
         return {"Body": io.BytesIO(self.files[Key])}
 
     def put_object(self, Bucket, Key, Body, ContentType):
@@ -73,7 +82,7 @@ class AutoTest(unittest.TestCase):
                 out.mkdir(parents=True, exist_ok=True)
                 made = {**{n: v for n, v in new.items() if n in auto.INDEXES}, "_빠진것": []}
                 if "tracking_practice" in cmd[1]:
-                    made = {**{n: new[n] for n in auto.PRACTICE}, "_유사문제알림": notes or {"기다림": {}, "문제오류": []}}
+                    made = {**{n: new[n] for n in (*auto.PRACTICE, *auto.SCHOOL) if n in new}, "_유사문제알림": notes or {"기다림": {}, "문제오류": []}}
                     self.used = {f.stem: json.loads(f.read_bytes()) for f in Path(cmd[cmd.index("--index") + 1]).iterdir()}
                 for name, value in made.items():
                     (out / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
@@ -314,13 +323,45 @@ class AutoTest(unittest.TestCase):
         r2, got = self.go({n: r2.now(n) for n in auto.NAMES}, base(), *wrong[1:])
         self.assertEqual((got[wrong[0]]["늘어남"], got[wrong[0]]["바뀜"]), (1, 0))
 
+    def test_textbook_grows_and_follows_twin(self):
+        """새 교과서는 오답입력에도 저절로. 변형 글을 고쳐 트윈 id 가 바뀌면 있던 번호의 id 와 글만 따라가고 유형·난이도는 운영 값 그대로"""
+        live, new = base(), base()
+        new["exams-tb"] = school(("비상_대수_변형1", "새출판_대수_변형1"), twin="T:tb-bs-alg:01001:V:새")
+        new["exams-tb"]["exams"][0]["problems"][0][4] = 3
+        r2, got = self.go(live, new, "--실행", "--더하기만", "--교재", "tb-new-alg")
+        row, now = got["exams-tb"], r2.now("exams-tb")
+        self.assertEqual((r2.puts, row["늘어난자료"], row["트윈따라감"], row["바뀜"]), (["exams-tb"], {"tb/새출판_대수_변형1": 2}, 2, 1))
+        first = now["exams"][0]["problems"][0]
+        self.assertEqual((first[4], first[8], now["texts"]["tb/비상_대수_변형1/1001"], now["exams"][0]["parts"]), (1, "T:tb-bs-alg:01001:V:새1", "T:tb-bs-alg:01001:V:새 글", [["지수", [1001, 1002]]]))
+        r2, got = self.go({n: r2.now(n) for n in auto.NAMES}, new, "--실행", "--더하기만", "--교재", "tb-new-alg")
+        self.assertEqual((r2.puts, got["exams-tb"]["판정"]), ([], "그대로"))
+        same_but_id = {**base(), "exams-tb": school(twin="새")}
+        self.assertEqual(self.go(live, same_but_id, "--실행")[0].puts, ["exams-tb"], "id 만 바뀐 것은 허락 없이")
+        self.assertEqual(self.go(live, same_but_id, "--실행", "--더하기만", "--파일", "practice")[0].puts, ["exams-tb"], "내신을 올릴 때도 함께 따라간다")
+        del live["exams-tb"]
+        r2, got = self.go(live, same_but_id, "--실행", "--더하기만", "--파일", "practice")
+        self.assertEqual((r2.puts, "exams-tb" in got), ([], False), "아직 R2 에 없으면 건드리지 않음")
+
+    def test_textbook_trouble_does_not_stop_practice(self):
+        live, new = base(), base()
+        new["practice-algebra"] = self.grown()
+        del new["exams-tb"]
+        r2, got = self.go(live, new, "--실행", "--더하기만", "--교재", "tb-new-alg", notes={"기다림": {}, "문제오류": [], "교과서변형": "이름 모양을 모름"})
+        self.assertEqual((r2.puts, got["exams-tb"]["판정"]), (["practice-algebra"], "멈춤"))
+        self.assertIn("이름 모양을 모름", got["exams-tb"]["까닭"])
+        new["exams-tb"] = school(count=3)
+        new["exams-tb"]["exams"][0]["problems"][0][4] = 3  # 늘어난 것과 바뀐 것이 섞임
+        r2, got = self.go(live, new, "--실행", "--더하기만", "--파일", "practice")
+        self.assertEqual((r2.puts, got["exams-tb"]["판정"]), (["practice-algebra"], "멈춤"))
+        self.assertIn("문항이 늘었습니다", got["exams-tb"]["까닭"])
+
     def test_book_chooses_files(self):
         live, new = base(), base()
         new["algebra"], new["practice-algebra"], new["common-math-1"] = subject(count=4), self.grown(), subject(count=5)
         r2, got = self.go(live, new, "--실행", "--더하기만", "--교재", "syn-alg")
-        self.assertEqual((r2.puts, list(got)), (["algebra", "practice-algebra"], ["algebra", *auto.PRACTICE]))
+        self.assertEqual((r2.puts, list(got)), (["algebra", "practice-algebra"], ["algebra", *auto.PRACTICE, "exams-tb"]))
         r2, got = self.go(live, new, "--실행", "--더하기만", "--교재", "tb-new")
-        self.assertEqual((r2.puts, list(got)), (["practice-algebra"], list(auto.PRACTICE)))
+        self.assertEqual((r2.puts, list(got)), (["practice-algebra"], [*auto.PRACTICE, "exams-tb"]))
         with self.assertRaisesRegex(SystemExit, "처음 들어오는 책"):
             self.go(live, new, "--더하기만", "--교재", "new-book")
 

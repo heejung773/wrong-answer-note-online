@@ -14,6 +14,7 @@ import { fullName, nameKey, openAt, periodsOf, samePeriod, schoolYearOf, schoolY
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { keysOf, sheetIdOf, type Sheet } from '@/lib/tracking/sheets';
 import { isHeld, type Held } from '@/lib/tracking/picks';
+import { parseTextbook, textbookFor } from '@/lib/tracking/textbooks';
 import { ALL_ON } from '@/lib/tracking/use';
 import { bookOf, call, examOf, Failed, firstStore, light, loadBooks, loadExams, opened, readStore, sheetExam, supabase, withBooks, writeStore, type Books, type Exams } from './client';
 import { Unlinked } from './unlinked';
@@ -22,10 +23,12 @@ import { RecordPage, useEntry } from './record-page';
 import { StudentsPage } from './students-page';
 import { WeakPage } from './weak-page';
 
-/** textbook = 번호를 넣을 곳. 시너지·고쟁이 교재 id, 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
+/** textbook = 번호를 넣을 곳. 시너지·고쟁이 교재 id, 교과서변형(tb/…), 시험(naesin/…, mock/…/선택과목), 아직 덜 고른 것(naesin, mock, mock/…) */
 export type View = { year: number; grade: Grade; studentId?: string; textbook: string };
 type Screen = { view: View; store: StoreView };
 const NO_SHEETS: Sheet[] = [];
+/** 처음 고를 교과서변형 */
+const firstTextbook = (exams: Exams, subject: string | undefined, store: StoreView) => textbookFor(opened(exams).filter((s) => s.kind === 'tb').flatMap((s) => s.list.map((e) => e.textbook)), BOOKS.map((b) => b.subject), subject, store.sessions);
 /** 이 기록들을 세는 데 필요한 자료: 넣은 교재·시험과, 문제지에 든 문항이 온 곳 */
 const sourcesOf = (store: StoreView) => [...store.sessions.map((s) => s.textbook), ...(store.sheets ?? []).flatMap((s) => s.items.flatMap((i) => i.key ?? []))];
 type Toast = { text: string; bad?: boolean; undo?: () => void };
@@ -58,7 +61,7 @@ function lastBook(view: View, store: StoreView, exams: Exams, books: Books, move
   const kind = kindOf(view.textbook);
   if (isExam(kind)) {
     const base = examBase(moved ? keptExam(view.textbook, view.grade) : view.textbook), choice = needsChoice(base) ? choiceOf(store, view.studentId) : undefined;
-    return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
+    return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : (kind === 'tb' && firstTextbook(exams, parseTextbook(base)?.subject, store)) || kind };
   }
   if (kind === 'sheet' && store.sheets?.some((s) => s.id === sheetIdOf(view.textbook) && s.studentId === view.studentId)) return view;
   const last = view.studentId && textbooksOf(sessionsFor(store as unknown as Store, view.studentId, { schoolYear: view.year, grade: view.grade })).find((t) => !isExam(kindOf(t)) && kindOf(t) !== 'sheet');
@@ -240,25 +243,26 @@ function useScreen(books: Books) {
     location.assign('/');
   });
   const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook), exam = sheet ? sheetExam(sheet) : examOf(exams, view.textbook);
+  const subjectNow = () => subjectIn(view.textbook) ?? parseTextbook(view.textbook)?.subject ?? subjectIn(seen.current.get(view.studentId ?? '')) ?? (exam?.subjects.length === 1 ? subjectIn(exam.subjects[0].textbook) : undefined);
   const ready = {
     view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, use, setUse, held, setHeld, write, ask, say, guard, move, leaveEntry, leaveAll, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
     book: bookOf(books, view.textbook), exam,
     /** 지금 과목. 시험·문제지에서는 오기 전에 보던 과목, 그것도 없으면 한 과목짜리 시험의 과목 */
-    subjectNow: () => subjectIn(view.textbook) ?? subjectIn(seen.current.get(view.studentId ?? '')) ?? (exam?.subjects.length === 1 ? subjectIn(exam.subjects[0].textbook) : undefined),
+    subjectNow,
     /** 이 학생의 문제지. 문제지 표가 아직 없으면 sheetsOn 이 거짓이고 단추도 감춘다 */
     sheets, sheetsOn: store.sheets !== null, sheetKeys, sheetOf,
     subjectOf: (textbook: string) => sheetOf(textbook)?.title ?? shortName(textbook),
     /** 기록을 부르는 이름(교재까지) */
     nameOf: (textbook: string) => sheetOf(textbook)?.title ?? recordName(textbook),
     setBook: (textbook: string) => show({ view: { ...view, textbook }, store }),
-    /** 내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
+    /** 교과서변형·내신·모의고사 고르기를 연다(처음 한 번은 자료를 받아 온다) */
     openKind: (kind: ExamKind) => guard(async () => {
       setBusy(true);
       try {
-        const got = (await need([kind]))[kind];
+        const all = await need([kind]), got = all[kind];
         if (got && 'error' in got) throw new Error(`${KIND_NAME[kind]} 자료를 읽지 못했습니다. ${got.error}`);
-        show({ view: { ...view, textbook: kind }, store });
+        show({ view: { ...view, textbook: (kind === 'tb' && firstTextbook(all, subjectNow(), store)) || kind }, store });
       } finally { setBusy(false); }
     }),
   };

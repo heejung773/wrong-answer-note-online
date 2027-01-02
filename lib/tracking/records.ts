@@ -4,8 +4,8 @@
  * 세모를 나눠 보내는 것(나중의 채점 PDF 읽기)은 저장할 때 틀림으로 모은다(server/parse-op.ts).
  * 학년도·학년은 학생뿐 아니라 기록마다 그때 값을 남긴다 → 학년이 올라가도 지난 학년 기록이 그대로 따로 보인다.
  */
-import { formatNumbers, parseNumbers } from './numbers.ts';
-import { examBase, keyOf } from './exams.ts';
+import { isPaged, readNumbers, sayNumbers } from './numbers.ts';
+import { examBase, keyOf, type Exam } from './exams.ts';
 import type { SheetKeys } from './sheets.ts';
 import { GRADES, FIRST_SCHOOL_YEAR, RANGE_GAP, SCHOOL_YEAR_START_MONTH, type Grade } from './settings.ts';
 
@@ -76,8 +76,13 @@ export const allWrong = (wrong: readonly number[], retry: readonly number[]) => 
 
 // ── 범위 잡기 ────────────────────────────────────────────────
 
-/** 교재는 범위를 묻지 않는다: 틀린 번호가 가까이 이어진 덩어리마다 첫 번호~끝 번호가 푼 범위다. known = 그 교재에 있는 번호 */
-export function autoRange(marked: Iterable<number>, known: ReadonlySet<number>): number[] {
+/** 교재는 범위를 묻지 않는다: 틀린 번호가 가까이 이어진 덩어리마다 첫 번호~끝 번호가 푼 범위다. known = 그 교재에 있는 번호.
+ * parts = 교과서변형의 단원마다 번호: 시험지를 단원으로 뽑으므로 한 단원 안에서만, 인쇄된 차례로 이어 채운다 */
+export function autoRange(marked: Iterable<number>, known: ReadonlySet<number>, parts?: Exam['parts']): number[] {
+  if (parts) {
+    const on = new Set(marked);
+    return parts.flatMap(([, list]) => list.slice(Math.max(0, list.findIndex((n) => on.has(n))), list.findLastIndex((n) => on.has(n)) + 1)).sort((a, b) => a - b);
+  }
   const at = [...new Set(marked)].filter((n) => known.has(n)).sort((a, b) => a - b), out: number[] = [];
   for (const [i, n] of at.entries()) {
     if (i && n - at[i - 1] <= RANGE_GAP) for (let k = at[i - 1] + 1; k < n; k++) if (known.has(k)) out.push(k);
@@ -106,8 +111,8 @@ export type EntryCheck = EntryNumbers & {
 const BOX_NAME: Record<keyof EntryNumbers, string> = { solved: '푼 범위', wrong: '틀린 번호', skipped: '안 푼 번호' };
 const BOXES = Object.keys(BOX_NAME) as (keyof EntryNumbers)[], TYPED = ['wrong', 'skipped'] as const;
 
-/** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재(시험)에 있는 번호 */
-export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, where = '이 교재'): EntryCheck {
+/** 번호 목록 확인. 손으로 넣든 PDF 에서 읽어 넣든 저장 전에 모두 이것을 거친다. known = 그 교재(시험)에 있는 번호, textbook = 번호를 읽는 꼴(교과서변형은 20쪽 8번) */
+export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, where?: string, textbook = ''): EntryCheck {
   const errors: EntryIssue[] = [];
   const notices: string[] = [];
   const last = Math.max(0, ...known);
@@ -115,7 +120,7 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, wh
   for (const box of BOXES) {
     const numbers = [...new Set(entry[box])].sort((a, b) => a - b);
     const missing = numbers.filter((n) => !known.has(n));
-    if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${formatNumbers(missing)}번은 ${where}에 없습니다(1-${last}번).` });
+    if (missing.length) errors.push({ box, message: `${BOX_NAME[box]}: ${sayNumbers(textbook, missing)}은 ${isPaged(textbook) ? '이 교과서에 없습니다.' : `${where ?? '이 교재'}에 없습니다(1-${last}번).`}` });
     out[box] = numbers.filter((n) => known.has(n));
   }
   const { solved, wrong, skipped } = out;
@@ -123,10 +128,10 @@ export function checkNumbers(entry: EntryNumbers, known: ReadonlySet<number>, wh
   const inRange = new Set(solved);
   for (const box of TYPED) {
     const outside = solved.length ? out[box].filter((n) => !inRange.has(n)) : [];
-    if (outside.length) errors.push({ box, message: `${BOX_NAME[box]} ${formatNumbers(outside)}번이 푼 범위 밖에 있습니다.` });
+    if (outside.length) errors.push({ box, message: `${BOX_NAME[box]} ${sayNumbers(textbook, outside)}이 푼 범위 밖에 있습니다.` });
   }
   const skippedSet = new Set(skipped), clash = wrong.filter((n) => skippedSet.has(n));
-  if (clash.length) errors.push({ box: 'skipped', message: `${formatNumbers(clash)}번이 안 푼 번호에도 있고 틀린 번호에도 있습니다.` });
+  if (clash.length) errors.push({ box: 'skipped', message: `${sayNumbers(textbook, clash)}이 안 푼 번호에도 있고 틀린 번호에도 있습니다.` });
   if (!errors.length) {
     const left = solved.length - skipped.length;
     if (left === 0) errors.push({ box: 'skipped', message: '푼 문항이 하나도 남지 않았습니다.' });
@@ -146,26 +151,28 @@ export type EntryHelp = {
   right?: readonly number[];
   /** 전에 틀린 번호(missedIn)처럼 저절로 맞음이 되면 안 되는 것. 이번에 틀림·맞음으로 넣지 않았으면 안 푼 것으로 둔다 */
   missed?: ReadonlySet<number>;
+  textbook?: string;
+  parts?: Exam['parts'];
 };
 /**
  * 선생님이 쳐 넣은 글자 확인: 범위를 잡고, 읽을 수 없는 글자까지 함께 알려 준다. held = 전에 틀려서 안 푼 것으로 둔 번호.
  * 안 푼 번호(skipped)는 칸이 보이지 않으므로 그것 때문에 저장이 막히면 풀 길이 없다: 틀린 번호에도 적었으면 틀림이 이기고,
  * 푼 범위 밖이거나 이 교재에 없는 번호는 없는 것으로 본다. 글자에는 그대로 남아 틀린 번호를 지우면 다시 안 푼 것이 된다.
  */
-export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, where, keep = [], right = [], missed }: EntryHelp = {}): EntryCheck & { held: number[] } {
-  const parsed = Object.fromEntries(TYPED.map((box) => [box, parseNumbers(text[box])])) as Record<keyof EntryText, ReturnType<typeof parseNumbers>>;
+export function checkEntry(text: EntryText, known: ReadonlySet<number>, { whole, where, keep = [], right = [], missed, textbook = '', parts }: EntryHelp = {}): EntryCheck & { held: number[] } {
+  const parsed = Object.fromEntries(TYPED.map((box) => [box, readNumbers(textbook, text[box], known)])) as Record<keyof EntryText, ReturnType<typeof readNumbers>>;
   const unreadable: EntryIssue[] = TYPED.filter((box) => parsed[box].bad.length).map((box) => ({
-    box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. 3, 7, 12-15 처럼 적어 주세요.`,
+    box, message: `${BOX_NAME[box]}: '${parsed[box].bad.join("', '")}' 은(는) 읽을 수 없습니다. ${isPaged(textbook) ? '54-8, 54-10~12' : '3, 7, 12-15'} 처럼 적어 주세요.`,
   }));
   const { numbers: wrong } = parsed.wrong, typed = new Set(wrong);
-  const solved = whole ? [...known] : [...new Set([...autoRange(wrong, known), ...[...keep, ...right].filter((n) => known.has(n))])];
+  const solved = whole ? [...known] : [...new Set([...autoRange(wrong, known, parts), ...[...keep, ...right].filter((n) => known.has(n))])];
   const inRange = new Set(solved), skipped = parsed.skipped.numbers.filter((n) => inRange.has(n) && !typed.has(n));
   const told = new Set([...wrong, ...skipped, ...right]), held = solved.filter((n) => missed?.has(n) && !told.has(n)).sort((a, b) => a - b);
-  const check = checkNumbers({ solved, wrong, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined));
+  const check = checkNumbers({ solved, wrong, skipped: [...skipped, ...held] }, known, where ?? (whole ? '이 시험' : undefined), textbook);
   // 번호를 아직 넣지 않은 것은 잘못이 아니다(solved 가 빈 채로 돌아간다)
   const errors = [...unreadable, ...check.errors.filter((e) => solved.length || e.box !== 'solved' && !e.message.endsWith('밖에 있습니다.'))];
   const repeated = TYPED.filter((box) => parsed[box].repeated.length)
-    .map((box) => `${BOX_NAME[box]}에 ${formatNumbers(parsed[box].repeated)}번이 두 번 적혀 있어 한 번만 셉니다.`);
+    .map((box) => `${BOX_NAME[box]}에 ${sayNumbers(textbook, parsed[box].repeated)}이 두 번 적혀 있어 한 번만 셉니다.`);
   return { ...check, errors, held, notices: [...repeated, ...(errors.length ? [] : check.notices)] };
 }
 
@@ -194,7 +201,7 @@ export function saveRecord(
   store: Store, input: RecordInput, known: ReadonlySet<number>,
   { replaceId, id = crypto.randomUUID(), now = new Date().toISOString() }: { replaceId?: string; id?: string; now?: string } = {},
 ): { ok: true; store: Store; session: Session } | { ok: false; errors: EntryIssue[] } {
-  const check = checkNumbers({ solved: input.solved, wrong: input.wrong, skipped: input.skipped ?? [] }, known);
+  const check = checkNumbers({ solved: input.solved, wrong: input.wrong, skipped: input.skipped ?? [] }, known, undefined, input.textbook);
   const errors = [...check.errors];
   if (!store.students.some((s) => s.id === input.studentId)) errors.push({ box: 'student', message: '학생을 골라 주세요.' });
   if (!GRADES.includes(input.grade) || !Number.isInteger(input.schoolYear)) errors.push({ box: 'student', message: '학년을 골라 주세요.' });

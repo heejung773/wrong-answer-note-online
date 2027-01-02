@@ -7,10 +7,11 @@ fix 사이트 서버(app/api/tracking/index)가 로그인한 화면에만 읽어
   python scripts/upload_tracking_index.py --only exams    # 내신·모의고사 두 개만(시너지 다섯은 그대로 둠)
   python scripts/upload_tracking_index.py --only common-math-1             # 과목 하나만
   python scripts/upload_tracking_index.py --only practice # 유사문제 목록 다섯 개만(먼저 node scripts/tracking_practice.mjs). 이렇게 고를 때만 올린다
+  python scripts/upload_tracking_index.py --only exams-tb # 교과서변형 하나만(먼저 node scripts/tracking_practice.mjs). 이렇게 고를 때만 올린다
   python scripts/upload_tracking_index.py --live output/tracking-r2        # 지금 R2 것을 받아 두고(되돌릴 때 쓸 사본) 문항마다 견줌. 읽기만
   python scripts/upload_tracking_index.py --apply         # 올리기 + 다시 받아 바이트 비교 (선생님 허락 뒤)
 
-이 일곱 키와 유사문제 목록 tracking/index/practice-{과목}.json 다섯 키만 쓴다(--live 는 일곱 키만 견줌). 지우기 기능 없음. R2 설정은 .env.local / 환경변수(R2_*)에서 storage_backend 가 읽고, 값은 출력하지 않는다.
+이 일곱 키와 유사문제 목록 tracking/index/practice-{과목}.json 다섯 키, 교과서변형 tracking/index/exams-tb.json 만 쓴다(--live 는 일곱 키만 견줌). 지우기 기능 없음. R2 설정은 .env.local / 환경변수(R2_*)에서 storage_backend 가 읽고, 값은 출력하지 않는다.
 올린 뒤 10분 안에 사이트가 새 색인을 읽는다(다시 배포하지 않아도 됨).
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FILES = ("common-math-1", "common-math-2", "algebra", "calculus-1", "probability-statistics")
 EXAMS = {"exams-naesin": 100, "exams-mock": 30}  # 이름: 이보다 시험이 적으면 멈춘다
+TEXTBOOKS = {"exams-tb": 33}  # 교과서변형(책마다 변형1·변형2·원본). 골라 적을 때만 올린다
 PRACTICE_LEAST = 3000  # 유사문제 목록이 이보다 적으면 멈춘다
 
 
@@ -65,7 +67,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="실제로 R2 에 올린다(기본은 미리보기)")
-    parser.add_argument("--only", choices=("synergy", "exams", "practice", *FILES, *EXAMS), help="시너지 다섯, 시험 두 개, 유사문제 목록 다섯, 또는 파일 하나만")
+    parser.add_argument("--only", choices=("synergy", "exams", "practice", *FILES, *EXAMS, *TEXTBOOKS), help="시너지 다섯, 시험 두 개, 유사문제 목록 다섯, 또는 파일 하나만")
     parser.add_argument("--live", type=Path, help="지금 R2 에 있는 일곱 개를 이 폴더에 받아 두고 새 것과 견준다(읽기만)")
     args = parser.parse_args()
     plan = []
@@ -77,7 +79,7 @@ def main() -> None:
         key = f"tracking/index/{name}.json"
         plan.append((key, raw))
         print(f"{key}: {len(index['problems'])}문항, {len(raw):,} 바이트, 만든 때 {index['builtAt']}")
-    for name, least in ((n, x) for n, x in EXAMS.items() if args.only in (None, "exams", n)):
+    for name, least in ((n, x) for n, x in {**EXAMS, **TEXTBOOKS}.items() if args.only == n or n in EXAMS and args.only in (None, "exams")):
         raw = (ROOT / "data" / "tracking" / f"{name}.json").read_bytes()
         index = json.loads(raw)
         if len(index["exams"]) < least or name != f"exams-{index['kind']}":

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'reac
 import { BOOKS } from '@/lib/tracking/books';
 import { shortUnit, type Catalog, type Problem } from '@/lib/tracking/catalog';
 import { isExam, KIND_NAME, keyName, kindOf, problemName, shortName, type Kind } from '@/lib/tracking/exams';
-import { formatNumbers } from '@/lib/tracking/numbers';
+import { formatNumbers, inputNumbers, isPaged } from '@/lib/tracking/numbers';
 import { redoList } from '@/lib/tracking/recommend';
 import { eventsOf, periodsOf, samePeriod, type Event } from '@/lib/tracking/records';
 import { counted, inSubject, PART_NAME, partOf, partsIn, readOpen, saveOpen, type Part } from '@/lib/tracking/use';
@@ -98,7 +98,7 @@ function Redo({ catalog, list: whole, some }: { catalog: Catalog; list: RedoItem
   if (!whole.length) return <p className="muted">{some && '켜 둔 자료에는 '}남은 틀린 문제가 없습니다.</p>;
   return <>
     {books.map((b) => <RedoBook key={b.textbook} textbook={b.textbook} title={b.name} id={b.textbook === catalog.textbook ? 'issued' : `issued-${b.textbook}`} list={b.list} />)}
-    {(['sheet', 'naesin', 'mock'] as const).map((k) => { const list = whole.filter((r) => kindOf(r.problem.textbook) === k); return list.length > 0 && <RedoOther key={k} id={`redo-${k}`} title={KIND_NAME[k]} list={list} />; })}
+    {(['sheet', 'tb', 'naesin', 'mock'] as const).map((k) => { const list = whole.filter((r) => kindOf(r.problem.textbook) === k); return list.length > 0 && <RedoOther key={k} id={`redo-${k}`} title={KIND_NAME[k]} list={list} />; })}
   </>;
 }
 
@@ -114,11 +114,11 @@ function RedoBook({ textbook, title, id, list }: { textbook: string; title: stri
   </div>;
 }
 
-/** 오답노트로 뽑지 못하는 것(유사문제·내신·모의고사)의 줄. 교재 줄과 같은 모양이고 단추만 없다. 시험은 시험마다 이름 한 번, 번호나 문제 이름을 누르면 그 문제가 열린다 */
+/** 오답노트로 뽑지 못하는 것(유사문제·교과서변형·내신·모의고사)의 줄. 교재 줄과 같은 모양이고 단추만 없다. 시험은 시험마다 이름 한 번, 번호나 문제 이름을 누르면 그 문제가 열린다 */
 function RedoOther({ id, title, list }: { id: string; title: string; list: RedoItems }) {
   const { setDialog } = useTracking();
   return <div className="redo"><b>{title}</b><div className="numbers" id={id}>{[...Map.groupBy(list, (r) => r.problem.textbook)].map(([t, items]) => <p key={t}>{t !== 'twin' && <span className="of">{shortName(t)}</span>}<span>
-    {items.toSorted((a, b) => a.problem.number - b.problem.number).map(({ problem: p, result }, n) => <Fragment key={p.key}>{n > 0 && ', '}<button type="button" className="item" aria-label={`${problemName(p)} ${MARK[result][1]}`} onClick={() => setDialog(<ProblemView problem={p} onClose={() => setDialog(null)} />)}>{t === 'twin' ? p.label : p.number}</button></Fragment>)}</span></p>)}</div></div>;
+    {items.toSorted((a, b) => a.problem.number - b.problem.number).map(({ problem: p, result }, n) => <Fragment key={p.key}>{n > 0 && ', '}<button type="button" className="item" aria-label={`${problemName(p)} ${MARK[result][1]}`} onClick={() => setDialog(<ProblemView problem={p} onClose={() => setDialog(null)} />)}>{t === 'twin' || (isPaged(t) && items.length === 1) ? p.label : inputNumbers(t, [p.number])}</button></Fragment>)}</span></p>)}</div></div>;
 }
 
 /** 문제 그림은 비공개 저장소에 있어, 누를 때마다 5분짜리 주소를 받아 보여 준다. */

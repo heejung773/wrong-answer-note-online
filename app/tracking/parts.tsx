@@ -3,7 +3,7 @@
 import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { Problem } from '@/lib/tracking/catalog';
 import { isExam, KIND_NAME, kindOf, shortName } from '@/lib/tracking/exams';
-import { formatNumbers } from '@/lib/tracking/numbers';
+import { showNumbers } from '@/lib/tracking/numbers';
 import { MACROS, splitMath, type Prescription } from '@/lib/tracking/prescription';
 import { renderToString } from '@/lib/tracking/katex/katex.min.js';
 
@@ -98,5 +98,5 @@ export function PrescriptionBody({ rx, before }: { rx: Prescription; before: { n
 /** 틀린 번호. 시너지뿐이면 번호만, 다른 자료가 섞이면 어디 것인지 함께. named = 늘 함께 */
 export function numbersOf(list: Problem[], named = false): string {
   const books = [...Map.groupBy(list, (p) => p.textbook)], plain = !named && books.length === 1 && kindOf(books[0][0]) === 'synergy';
-  return books.map(([t, ps]) => t === 'twin' ? ps.map((p) => p.label).join(', ') : `${plain ? '' : `${isExam(kindOf(t)) ? shortName(t) : KIND_NAME[kindOf(t)]} `}${formatNumbers(ps.map((p) => p.number))}번`).join(' · ');
+  return books.map(([t, ps]) => t === 'twin' ? ps.map((p) => p.label).join(', ') : `${plain ? '' : `${isExam(kindOf(t)) ? shortName(t) : KIND_NAME[kindOf(t)]} `}${showNumbers(t, ps.map((p) => p.number))}`).join(' · ');
 }

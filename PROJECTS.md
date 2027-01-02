@@ -200,6 +200,12 @@
 - 자료를 바꿀 때의 과목(2027-01-01, `books.ts` `bookFor`): 보던 과목이 그 자료에 있으면 그대로, 없으면 그 자료에 마지막에 넣은 과목. 시험·문제지에서 돌아올 때는 그 학생에서 마지막에 보던 번호 교재의 과목(새로 고치면 잊음).
 - 넘기기: `sessionStorage` 한 번(`lib/tracking/handoff.ts`), 주소에 학생 이름 없음. 100문항이 넘으면 나눠 보냄.
 - 로컬에서 써 보기: `오답추적_로컬열기.cmd`(= `node scripts/tracking_local/start.mjs --open`) → http://127.0.0.1:4320/local-login . 4321 가짜 Supabase(`output/tracking-local/db.json`), 4322 PDF(R2 읽기만). 진짜 Supabase·노션 설정은 넘기지 않아 운영 기록·사용량에 쓰이지 않는다. 자동 로그인 주소는 `next dev` 에서만 있다. 로컬 PDF 에는 손풀이 QR 이 안 나온다(가짜 표가 비어 있음).
+- **교과서변형(2027-01-02, 선생님 "자료 중에 교과서변형을 추가해줘", 가지 `feat/textbook-twin-0102`)**: 오답입력 자료 '교과서변형' → 과목 → 출판사 → 푼 것(변형 1·변형 2·원본, 처음엔 변형 1). 11권 1,415문항 × 셋. 트윈 `tb-pick`·`tb-book` 과 같은 번호 꼴.
+  - **저장 이름** `tb/비상_공통수학1_변형1`(출판사_과목_푼 것), 번호는 쪽×100+번호(2008 = 20쪽 8번). 트윈 변형 id 는 글을 고치면 바뀌어 기록에 적지 않는다. 지금 어느 트윈 문항인지는 색인 `exams-tb.json` 의 9번째 칸이 알고, 읽을 때 유사문제 문제지의 `twin/<id>` 와 한 문항으로 잇는다(`exams.ts` `openExams`·`linkSame`). 다른 자료에 똑같은 문제가 있으면 그 문제와도 하나다. Supabase 표·함수에는 textbook 이름을 막는 검사가 없어 SQL 은 그대로다.
+  - **번호 읽기·쓰기는 자료 이름으로 갈린다**(`numbers.ts` `readNumbers`·`inputNumbers`·`listNumbers`·`showNumbers`·`sayNumbers`): 교과서변형만 54-8 · 54-10~12 · 54쪽 8번 · 54쪽(그 쪽 모두). 다른 자료의 12-15 는 전처럼 범위다. 번호를 글로 만들 때는 `formatNumbers` 를 바로 쓰지 말고 이 함수들을 쓴다.
+  - **푼 범위**는 책 전체가 아니라 틀린 번호가 있는 단원 안에서, 인쇄된 차례로 첫 틀린 번호부터 마지막 틀린 번호까지만(`autoRange` 의 parts). 시험이 아니라 책이라 '모두 맞음'이 없고 '몇 문항 중 몇 개'도 적지 않는다(`exams.ts` `wholeKnown`). 오답노트 만들기 단추는 없다.
+  - 색인은 `scripts/tracking_practice.mjs` 가 유사문제 목록과 함께 만든다(단원·번호 차례는 트윈 `site/tb/<책>.json`). 올리기 `python scripts/upload_tracking_index.py --only exams-tb`(미리보기) → `--apply`(허락 뒤). **색인이 먼저, 코드가 나중**. 자동 올리기(`tracking_auto.py`)는 교과서(`--교재 tb-…`)면 오답입력에도 더하고, 유사문제 목록을 다시 만들 때마다 트윈 id 와 글을 따라간다.
+  - 확인: `tests/tracking/textbooks.test.ts`, `node tests/tracking/textbook-check.mjs [사진 폴더]`(1분).
 - 자료 셋(12-26, 가지 `tracking-sources-1226`): 시너지 + 내신(160시험 3,566문항) + 모의고사(70회 2,100문항: 고3 35회, 12-28 에 고1 15회·고2 20회 더함. 고1 3월은 중학교 범위라 없음). 표 모양은 그대로, `tracking_records.textbook` 에 시험 이름이 들어간다: `naesin/동화고2_2026_1학기중간`, `mock/고3_2026-09_모평/확통`(고3은 선택과목까지), `mock/고1_2026-06_학평`(고1·고2는 선택과목 없음). 화면에서는 학년 → 연도 → 회차로 고른다. 이름·합치기 규칙은 모두 `lib/tracking/exams.ts`.
   - 판정은 과목마다 세 자료를 합친다. 두 과목이 섞인 시험은 한 번 넣으면 문항의 과목대로 나뉜다. 유형 자료 없는 번호(모의 미적분·기하 23~30, 내신 4문항)는 기록만 남고 세지 않는다. 시너지 기록만 있는 학생은 전과 숫자가 같다(지켜야 할 것).
   - 같은 문제(시너지 ↔ 시험, 시험 ↔ 시험 331문항): 다른 날이면 다시 푼 것, 같은 날이면 한 번만(틀림이 맞음을 이김). 짝은 메타통일의 '표시' 짝과, 그림 없고 숫자까지 같은 '글' 짝만.
@@ -220,7 +226,7 @@
   - 문제 미리보기: 트윈 `preview.html` 을 iframe 으로 두고 쪽지로 이야기한다(`lib/tracking/preview.ts` 약속과 검사, `app/tracking/twin-view.tsx` 화면). 문제·수식·인쇄 틀은 트윈 것만 쓴다. 보내는 것은 번호·트윈 문항 id·과목뿐, 받는 것은 트윈 주소의 그 iframe 것만. 5초 안에 답이 없으면 트윈 로그인 안내가 나오고 고르기·저장은 그대로 된다. 트윈 주소는 `NEXT_PUBLIC_TWIN_URL`(없으면 https://twin.kangmath.com).
   - 문항 목록: `node scripts/tracking_practice.mjs` → `data/tracking/practice-<과목>.json`(git 에 없음, 운영은 R2 `tracking/index/`). 트윈에 새 문항·변형이 오르면 다시 만든다(자동은 `tracking_auto.py`). '출제 오류'와 '문제 오류'(트윈이 담을 때 묻는 `onote.ask`) 원본은 넣지 않는다(선생님 2027-01-01). '문제 오류'의 변형은 남기고 변형 줄에 이름을 적어 둔다. 오답입력·분석에서는 빼지 않는다. 색인에 아직 없는 시험·교재의 문항은 기다린다.
   - 가상 학생 시험판: `node scripts/tracking_demo/start.mjs --처음부터`(5191, 트윈 시험판은 5192). 바깥에 쓰지 않는다.
-- 시험: `npm run test:tracking`(135개), 자동 올리기 `python -X utf8 scripts/test_tracking_auto.py`(19개, 가짜 R2)·`scripts/test_tracking_auto_real.py`(진짜 자료 사본, 3분), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 42가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
+- 시험: `npm run test:tracking`(156개), 자동 올리기 `python -X utf8 scripts/test_tracking_auto.py`(21개, 가짜 R2)·`scripts/test_tracking_auto_real.py`(진짜 자료 사본, 3분), `node tests/tracking/ui-check.mjs`(Edge 로 처음부터 끝까지 눌러 보기 42가지, 같은 폴더의 로컬 서버를 끄고 실행. 트윈은 `twin-stub.mjs` 가 `D:\변형문제\site` 의 진짜 preview.html 을 이 컴퓨터에서 열어 줌. 내신·모의고사 그림은 자리 그림, 인쇄 화면은 빈 쪽). 다른 포트로 열기: `TRACKING_LOCAL_PORT=4330`.
 - 아직 없음: 채점 PDF 읽기(기록 모양 `method:'pdf'` 만 있음), 노션 잇기.
 
 ## 6-2. 내신 기출 — 화면은 2026-11-16 삭제(트윈 담당), 손풀이 QR 동기화는 유지

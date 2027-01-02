@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { shortUnit, type Catalog } from '@/lib/tracking/catalog';
 import { changeOf, type Change, type Mark, type Month, type TypeStory } from '@/lib/tracking/months';
+import { isPaged, showNumbers } from '@/lib/tracking/numbers';
 import type { Event, Session } from '@/lib/tracking/records';
 import { readOpen, saveOpen } from '@/lib/tracking/use';
 import { wrongLog, wrongTypes } from '@/lib/tracking/wrong-types';
@@ -85,4 +86,4 @@ function Types({ title, list, months }: { title: string; list: TypeStory[]; mont
     {!all && list.length > FIRST && <button type="button" className="btn small plain" onClick={() => setAll(true)}>더 보기 <span className="count">{list.length - FIRST}개 남음</span></button>}
   </section>;
 }
-const numbersIn = (list: Change['later'][number]['days'][number]['wrong'], book: string) => (book.startsWith('sheet/') ? numbersOf(list, true) : `${list.map((p) => p.number).sort((a, b) => a - b).join(', ')}번`);
+const numbersIn = (list: Change['later'][number]['days'][number]['wrong'], book: string) => (book.startsWith('sheet/') ? numbersOf(list, true) : isPaged(book) ? showNumbers(book, list.map((p) => p.number)) : `${list.map((p) => p.number).sort((a, b) => a - b).join(', ')}번`);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS } from '@/lib/tracking/books';
 import { shortUnit, type Problem } from '@/lib/tracking/catalog';
 import { isExam, KIND_NAME, kindOf, shortName } from '@/lib/tracking/exams';
+import { isPaged } from '@/lib/tracking/numbers';
 import { printUrl } from '@/lib/tracking/preview';
 import type { Picks } from '@/lib/tracking/picks';
 import type { Event } from '@/lib/tracking/records';
@@ -21,7 +22,7 @@ const PER = 3;
 const Numbers = ({ of: { left, again }, named }: { of: Missed; named: boolean }) => <p className="wrong">{left.length > 0 && <span>틀린 문제 {numbersOf(left, named)}</span>}{again.length > 0 && <span className="muted">나중에 맞힘 {numbersOf(again, named)}</span>}</p>;
 
 /** 번호별 줄의 이름: 시너지 33 */
-const nameOf = (p: Problem) => (p.textbook === 'twin' ? p.label : `${isExam(kindOf(p.textbook)) ? shortName(p.textbook) : KIND_NAME[kindOf(p.textbook)]} ${p.number}`);
+const nameOf = (p: Problem) => (p.textbook === 'twin' ? p.label : `${isExam(kindOf(p.textbook)) ? shortName(p.textbook) : KIND_NAME[kindOf(p.textbook)]} ${isPaged(p.textbook) ? p.label : p.number}`);
 
 /** 틀린 유형마다(유형별) 또는 지금 틀린 번호마다(번호별) 한 칸. 고른 문항은 유형으로 적어 두므로 두 보기가 함께 쓴다. 유형을 모르는 번호는 단원별 오답분석에만 세고 여기에는 없다(선생님 2027-01-02). 틀린 번호는 위에 이미 있어 칸을 열어야 나온다. 유사문제는 한 번에 한 칸만 열고, 고른 것은 유형을 바꿔 열어도 남아 한 장으로 뽑는다. events = 끈 자료까지 모든 기록 */
 export function TypeList({ textbook, result: { types, untyped }, events }: { textbook: string; result: WrongSummary; events: Event[] }) {

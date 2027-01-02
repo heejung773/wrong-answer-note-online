@@ -10,7 +10,7 @@ import type { Event, Session } from './records.ts';
 
 /** 켜고 끄는 단위: 모의고사는 학년마다 따로 */
 export type Part = Exclude<Kind, 'mock'> | 'mock1' | 'mock2' | 'mock3';
-export const PART_NAME: Record<Part, string> = { synergy: KIND_NAME.synergy, gojaengi: KIND_NAME.gojaengi, naesin: KIND_NAME.naesin, mock1: '고1 모의고사', mock2: '고2 모의고사', mock3: '고3 모의고사', sheet: KIND_NAME.sheet };
+export const PART_NAME: Record<Part, string> = { synergy: KIND_NAME.synergy, gojaengi: KIND_NAME.gojaengi, tb: KIND_NAME.tb, naesin: KIND_NAME.naesin, mock1: '고1 모의고사', mock2: '고2 모의고사', mock3: '고3 모의고사', sheet: KIND_NAME.sheet };
 const MOCKS = ['mock1', 'mock2', 'mock3'] as const;
 /** 교재·시험 이름이나 문항 키 → 켜고 끄는 단위. 학년을 알 수 없는 모의고사 이름은 고3 으로 본다 */
 export function partOf(textbook: string): Part {

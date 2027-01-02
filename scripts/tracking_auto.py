@@ -6,7 +6,7 @@
   npm run tracking:auto -- --실행 --바뀜허락  # 바뀐 것·없어진 것까지 모두 올린다(선생님 허락 뒤)
   자동 올리기(D:\\변형문제\\scripts\\자동올리기.py)가 쓰는 것, 선생님 2027-01-01 "새 내신·교재를 올리면 유사문제와 오답노트에도 저절로":
     --더하기만 --파일 exams-naesin practice          내신: 시험 색인 + 유사문제 목록 다섯
-    --더하기만 --교재 syn-cm1 (여럿 가능)            교재: 그 과목 색인 + 유사문제 목록 다섯. 교과서(tb-…)는 유사문제 목록만. 모르는 책은 멈춤
+    --더하기만 --교재 syn-cm1 (여럿 가능)            교재: 그 과목 색인 + 유사문제 목록 다섯. 교과서(tb-…)는 교과서변형(exams-tb) + 유사문제 목록. 모르는 책은 멈춤
   --더하기만 --파일 practice --오류문항빼기 14       허락받은 없애기: 운영 목록에 남은 '문제 오류' 원본을 뺀다. 빼게 될 수가 적은 수와 다르면 멈춤
   (영어로도 됨: --go --add-only --allow-change --files --allow-new-book --book --drop-errors)
 
@@ -17,6 +17,7 @@
 - 처음 들어오는 교재(고쟁이 같은 책)는 --새교재허락 이 있어야 올린다. 새 시험은 그냥 올린다.
 - 유사문제 목록은 트윈 문항 id 로 견준다. 오답추적 색인에 아직 없는 시험·교재의 문항은 넣지 않고 '빠진것'에 적는다.
 - '문제 오류' 표시가 새로 붙은 문항은 운영 목록에 그대로 두고 결과의 '문제오류'에 적는다.
+- 교과서변형(exams-tb)은 유사문제 목록과 함께 만든다. 트윈 문항 id 와 문제 글은 늘 지금 트윈 것을 따르고(변형 글을 고치면 id 도 바뀜) 바뀐 것으로 보지 않는다.
 - 그림이 없던 시험에 그림이 생긴 것은 바뀐 것으로 보지 않는다.
 - 내신 손풀이 QR 동기화가 읽는 data/naesin_twin_index.json 도 새 시험이 있으면 고친다(--실행 때만). 이 파일은 저장소에 있어 커밋과 배포가 필요하다.
 - 사본·새 색인·결과는 output/tracking-auto/<때>/ , 마지막 결과는 output/tracking-auto/최근결과.json (git 에 안 들어감).
@@ -44,11 +45,12 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from upload_tracking_index import EXAMS, FILES, PRACTICE_LEAST  # noqa: E402
+from upload_tracking_index import EXAMS, FILES, PRACTICE_LEAST, TEXTBOOKS  # noqa: E402
 
 INDEXES = (*FILES, *EXAMS)
 PRACTICE = tuple(f"practice-{name}" for name in FILES)
-NAMES = (*INDEXES, *PRACTICE)
+SCHOOL = tuple(TEXTBOOKS)  # 오답입력의 교과서변형
+NAMES = (*INDEXES, *PRACTICE, *SCHOOL)
 TWIN_URL = "https://twin.kangmath.com/robots.txt"
 MARK_FILES = ("exam.html", "book.html", "index.html", "find/index.json", "naesin-r2-exams.json")  # 트윈 deploy/build-static.mjs 의 markFiles 와 같아야 함
 SOURCE_NAME = {"B": "시너지", "G": "고쟁이", "T": "교과서"}
@@ -62,6 +64,10 @@ EXAM_FIELDS = ("과목", "유형코드", "유형이름", "단원", "난이도", 
 
 def is_exams(index: dict) -> bool:
     return "exams" in index
+
+
+def is_school(index: dict) -> bool:
+    return index.get("kind") == "tb"
 
 
 def is_practice(index: dict) -> bool:
@@ -91,7 +97,7 @@ def flat(index: dict) -> dict[str, dict]:
             for no, s, t, u, d, topic, answer, same, file in e["problems"]:
                 key = f"{index['kind']}/{e['id']}/{no:04d}"
                 out[key] = {"과목": index["subjects"][s], "유형코드": code(t), "유형이름": name(t), "단원": units[u], "난이도": d, "세부주제": topic,
-                            "정답": answer, "같은문제": same, "그림": f"{e['image']}{file}" if e["image"] else "", "글": texts.get(key, "")}
+                            "정답": answer, "같은문제": same, "그림": f"{e['image']}{file}" if e["image"] else "", "글": texts.get(key, ""), **({"트윈": file} if is_school(index) else {})}
         return out
     return {key: {"단원": u} for key, u in unit_only(index).items()} | {f"{index['sources'][s]['textbook']}/{key}": {"유형코드": code(t), "유형이름": name(t), "단원": units[u], "난이도": d, "선정": chosen, "세부주제": topic, "정답": answer, "그림": image}
             for s, key, _no, t, u, d, chosen, topic, answer, image in index["problems"]}
@@ -144,6 +150,8 @@ def compare(live: dict, new: dict) -> dict:
         a, b = old[key], now[key]
         drew = is_exams(live) and not a["그림"] and b["그림"]
         for field in a:
+            if is_school(live) and field in ("트윈", "글"):
+                continue
             if a[field] != b[field] and not (drew and field in ("그림", "글")):
                 changed.append({"문항": key, "칸": field, "전": a[field], "후": b[field]})
     before, after = live.get("prescriptions") or {}, new.get("prescriptions") or {}
@@ -152,6 +160,7 @@ def compare(live: dict, new: dict) -> dict:
     both = lambda key, there: key.startswith(UNIT_ONLY) and key.removeprefix(UNIT_ONLY) in there  # noqa: E731
     return {"added": sorted(k for k in now.keys() - old.keys() if not both(k, old)), "removed": sorted(k for k in old.keys() - now.keys() if not both(k, now)), "changed": changed,
             "drew": sum(1 for k in old.keys() & now.keys() if is_exams(live) and not old[k]["그림"] and now[k]["그림"]),
+            "twin": sum(1 for k in old.keys() & now.keys() if is_school(live) and (old[k]["트윈"], old[k]["글"]) != (now[k]["트윈"], now[k]["글"])),
             "prescriptions": sorted(after.keys() - before.keys())}
 
 
@@ -193,7 +202,17 @@ def merge(live: dict, new: dict) -> dict:
             for p in kept["problems"]:
                 p[2], p[3] = move(p[2]), unit(live["units"][p[3]])
             fresh = now.get(eid)
-            if fresh and not e["image"] and fresh["image"] and [p[0] for p in fresh["problems"]] == [p[0] for p in e["problems"]]:
+            if is_school(live):
+                ids = {q[0]: q[8] for q in fresh["problems"]} if fresh else {}
+                if ids.keys() - {p[0] for p in e["problems"]}:
+                    raise SystemExit(f"[중단] 있던 교과서에 문항이 늘었습니다: {eid}. --바뀜허락 으로 올려 주세요")
+                for p in kept["problems"]:
+                    key = f"{live['kind']}/{eid}/{p[0]:04d}"
+                    if p[0] in ids:
+                        p[8] = ids[p[0]]
+                    elif key in (live.get("texts") or {}):
+                        texts[key] = live["texts"][key]
+            elif fresh and not e["image"] and fresh["image"] and [p[0] for p in fresh["problems"]] == [p[0] for p in e["problems"]]:
                 kept["image"] = fresh["image"]  # 그림이 새로 올라간 시험
                 for p, q in zip(kept["problems"], fresh["problems"]):
                     p[8] = q[8]
@@ -296,13 +315,13 @@ def decide(name: str, live: dict | None, new: dict, args, wrong: dict[str, str] 
     now = flat(new)
     groups = Counter(group_of(new, k, now[k]) for k in diff["added"])
     new.pop("_keys", None)
-    result = {"파일": name, "문항": [before, len(now)], **out, "늘어남": len(diff["added"]), "늘어난자료": dict(sorted(groups.items())), "그림생김": diff["drew"],
+    result = {"파일": name, "문항": [before, len(now)], **out, "늘어남": len(diff["added"]), "늘어난자료": dict(sorted(groups.items())), "그림생김": diff["drew"], **({"트윈따라감": diff["twin"]} if diff["twin"] else {}),
               "없어짐": len(diff["removed"]), "바뀜": len(diff["changed"]), "바뀐칸": dict(Counter(c["칸"] for c in diff["changed"])), "새교재": news}
     if diff["changed"]:
         result["바뀐목록"] = diff["changed"][:LIST_LIMIT]
     if diff["removed"]:
         result["없어진목록"] = diff["removed"][:LIST_LIMIT]
-    adds = bool(diff["added"] or diff["drew"] or diff["prescriptions"] or "뺌" in out)
+    adds = bool(diff["added"] or diff["drew"] or diff["twin"] or diff["prescriptions"] or "뺌" in out)
     moved = bool(diff["changed"] or diff["removed"])
     if not adds and not moved:
         return {**result, "판정": "그대로", "까닭": "올릴 것 없음"}, None
@@ -373,7 +392,7 @@ def twin_site(folder: Path) -> tuple[Path, dict]:
     site = Path(os.environ.get("TWIN_REPO") or "D:/변형문제/site")
     commit, how = live_commit(site)
     tar, out = folder / "트윈.tar", folder / "트윈"
-    if site_git(site, "archive", "--format=tar", "-o", str(tar), commit, "find/s", "find/u", "find/v", "naesin-r2-exams.json") is None:
+    if site_git(site, "archive", "--format=tar", "-o", str(tar), commit, "find/s", "find/u", "find/v", "tb", "naesin-r2-exams.json") is None:
         raise SystemExit("[중단] 트윈 찾기 자료를 꺼내지 못했습니다")
     with tarfile.open(tar) as files:
         files.extractall(out, filter="data")
@@ -382,7 +401,7 @@ def twin_site(folder: Path) -> tuple[Path, dict]:
 
 
 def book_files(keys: list[str]) -> list[str]:
-    """트윈 교재 이름 → 늘어날 파일. 오답입력에 있는 책이면 과목 색인도, 교과서는 유사문제 목록만"""
+    """트윈 교재 이름 → 늘어날 파일. 오답입력에 있는 책이면 과목 색인도, 교과서면 교과서변형도"""
     code = "import { BOOKS, MORE_BOOKS } from './lib/tracking/books.ts'; console.log(JSON.stringify(Object.fromEntries([...BOOKS, ...MORE_BOOKS].map((b) => [b.twin, b.file]))))"
     made = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     if made.returncode:
@@ -391,7 +410,7 @@ def book_files(keys: list[str]) -> list[str]:
     strange = [k for k in keys if k not in books and not k.startswith("tb-")]
     if strange:
         raise SystemExit(f"[중단] 처음 들어오는 책입니다: {', '.join(strange)}. 오답추적 책 목록(lib/tracking/books.ts)에 먼저 넣고 선생님 허락 뒤 --새교재허락")
-    return [*dict.fromkeys(books[k] for k in keys if k in books), *PRACTICE]
+    return [*dict.fromkeys(books[k] for k in keys if k in books), *PRACTICE, *(SCHOOL if any(k.startswith("tb-") for k in keys) else ())]
 
 
 def node(folder: Path, log: str, script: str, *args: str, site: Path) -> None:
@@ -489,7 +508,9 @@ def build(args, folder: Path, fresh: Path, before: Path, used: Path, site: Path)
         if name in INDEXES:
             consider(name)
     missing = json.loads((fresh / "_빠진것.json").read_text(encoding="utf-8"))
-    practice = [n for n in args.files if n in PRACTICE]
+    practice = [n for n in args.files if n in (*PRACTICE, *SCHOOL)]
+    if practice:  # 유사문제 목록이 새 변형 id 를 받으면 교과서변형도 함께 따라가야 같은 문항으로 이어진다. 아직 R2 에 없으면 건드리지 않음
+        practice += [n for n in SCHOOL if n not in practice and live[n]]
     if practice:
         # 유사문제 목록의 키와 유형은 운영에 있게 될 색인(이번에 올라갈 것, 아니면 지금 것)에 맞춘다
         used.mkdir()
@@ -501,10 +522,18 @@ def build(args, folder: Path, fresh: Path, before: Path, used: Path, site: Path)
         wrong = {x["id"]: x["이름"] for x in notes["문제오류"]}
         missing += [{"name": name, "why": f"유사문제 {n}문항: 오답추적 색인에 아직 없어 기다림"} for name, n in notes["기다림"].items()]
         for name in practice:
+            if name in SCHOOL and not (fresh / f"{name}.json").exists():
+                results.append({"파일": name, "판정": "멈춤", "까닭": f"교과서변형 색인을 만들지 못했습니다: {notes.get('교과서변형', '')}"})
+                continue
             new[name] = json.loads((fresh / f"{name}.json").read_bytes())
-            if live[name]:
+            if live[name] and name in PRACTICE:
                 keep_practice_leaders(live[name], new[name])
-            consider(name, wrong)
+            try:
+                consider(name, wrong)
+            except SystemExit as stop:
+                if name not in SCHOOL:
+                    raise
+                results.append({"파일": name, "판정": "멈춤", "까닭": str(stop)})  # 유사문제 목록은 그대로 나감
     dropped = sum(len(r.get("뺌", ())) for r in results)
     if args.drop_errors is not None and dropped != args.drop_errors:
         raise SystemExit(f"[중단] 뺄 문제 오류 문항이 {dropped}개인데 허락받은 수는 {args.drop_errors}개입니다. 아무것도 올리지 않았습니다")
@@ -515,7 +544,7 @@ def build(args, folder: Path, fresh: Path, before: Path, used: Path, site: Path)
     if args.go and plan:
         print("4) 올리기", flush=True)
         for name, data, result in plan:
-            if name in PRACTICE and any(r["판정"] in ("멈춤", "오류") and n in INDEXES for n, _, r in plan):
+            if name in (*PRACTICE, *SCHOOL) and any(r["판정"] in ("멈춤", "오류") and n in INDEXES for n, _, r in plan):
                 result.update(판정="멈춤", 까닭="함께 올릴 색인이 안 올라가 유사문제 목록도 올리지 않았습니다. 다시 돌려 주세요")
                 continue
             if read_live(client, bucket, name) != raw[name]:
