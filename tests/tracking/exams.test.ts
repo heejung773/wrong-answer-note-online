@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openCatalog, type IndexFile } from '../../lib/tracking/catalog.ts';
-import { examName, keyName, kindOf, linkSame, openExams, parseExam, problemName, withExams, type ExamsFile } from '../../lib/tracking/exams.ts';
+import { examName, keptExam, keyName, kindOf, linkSame, openExams, parseExam, problemName, withExams, type ExamsFile } from '../../lib/tracking/exams.ts';
 import { judge } from '../../lib/tracking/judge.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import { checkEntry, eventsOf, sameDayOverlap, type Session, type Store } from '../../lib/tracking/records.ts';
@@ -35,6 +35,12 @@ test('시험 이름은 id 만으로 짧게, 모르는 이름은 받지 않는다
   assert.equal(parseExam('mock/고3_2026-09_모평/국어'), null);
   assert.equal(parseExam(`${NAESIN}/확통`), null);
   assert.equal(parseExam('naesin'), null);
+});
+
+test('학생을 바꿔도 그 학년의 시험이면 그대로, 다른 학년 시험이면 비우고 종류만 남는다', () => {
+  for (const t of ['mock/고3_2026-09_모평/확통', 'mock/고3_2026-09_모평', 'naesin/동화고3_2026_1학기중간']) { assert.equal(keptExam(t, '고3'), t); assert.equal(keptExam(t, '고2'), t.split('/')[0]); }
+  assert.equal(keptExam('mock/고1_2026-06_학평', '고2'), 'mock'); assert.equal(keptExam('naesin/동화고1_2026_1학기중간', '고1'), 'naesin/동화고1_2026_1학기중간');
+  for (const t of ['mock', 'naesin', 'naesin/모르는이름', 'synergy-algebra']) assert.equal(keptExam(t, '고1'), t, '학년을 모르면 그대로');
 });
 
 test('두 과목이 섞인 시험은 한 번만 넣고 과목마다 나뉘며, 유형 없는 번호는 빠진다', () => {

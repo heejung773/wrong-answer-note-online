@@ -5,6 +5,7 @@ import { BOOKS } from '@/lib/tracking/books';
 import { shortUnit, type Problem } from '@/lib/tracking/catalog';
 import { isExam, KIND_NAME, kindOf, shortName } from '@/lib/tracking/exams';
 import { printUrl } from '@/lib/tracking/preview';
+import type { Picks } from '@/lib/tracking/picks';
 import type { Event } from '@/lib/tracking/records';
 import { candidates, easyFirst, newSheetId, SHEET_MAX, usable, type Candidate, type Pool } from '@/lib/tracking/sheets';
 import { readBy, readOpen, saveBy, saveOpen } from '@/lib/tracking/use';
@@ -16,8 +17,6 @@ import { useTracking } from './tracking-app';
 
 /** 유형을 처음 열 때 골라 두는 문항 수 */
 const PER = 3;
-/** 유형마다: 한 번이라도 고른 문항(고르기를 풀어도 줄이 남게)과 지금 고른 것. 연 유형만 들어 있다 */
-type Picks = Record<string, { touched: Candidate[]; on: string[] }>;
 
 const Numbers = ({ of: { left, again }, named }: { of: Missed; named: boolean }) => <p className="wrong">{left.length > 0 && <span>틀린 문제 {numbersOf(left, named)}</span>}{again.length > 0 && <span className="muted">나중에 맞힘 {numbersOf(again, named)}</span>}</p>;
 
@@ -26,12 +25,13 @@ const nameOf = (p: Problem) => (p.textbook === 'twin' ? p.label : `${isExam(kind
 
 /** 틀린 유형마다(유형별) 또는 지금 틀린 번호마다(번호별) 한 칸. 고른 문항은 유형으로 적어 두므로 두 보기가 함께 쓴다. 유형을 모르는 번호는 단원별 오답분석에만 세고 여기에는 없다(선생님 2027-01-02). 틀린 번호는 위에 이미 있어 칸을 열어야 나온다. 유사문제는 한 번에 한 칸만 열고, 고른 것은 유형을 바꿔 열어도 남아 한 장으로 뽑는다. events = 끈 자료까지 모든 기록 */
 export function TypeList({ textbook, result: { types, untyped }, events }: { textbook: string; result: WrongSummary; events: Event[] }) {
-  const { student, period, sheets, sheetsOn, write, busy, say } = useTracking();
+  const { student, period, sheets, sheetsOn, write, busy, say, held, setHeld } = useTracking();
   const { file, subject } = BOOKS.find((b) => b.textbook === textbook)!, [pool, setPool] = useState<Pool>(), [problem, setProblem] = useState('');
   const [shown, setShown] = useState(() => readOpen(localStorage, 'similar')), [by, setBy] = useState(() => readBy(localStorage));
   /** 연 칸: 유형 코드, 번호별이면 문항 키 */
-  const [open, setOpen] = useState(''), wanted = useRef(''), [picks, setPicks] = useState<Picks>({});
-  const [id, setId] = useState(newSheetId), [failed, setFailed] = useState(''), saving = useRef(false);
+  const [open, setOpen] = useState(''), wanted = useRef('');
+  /** 고른 것은 이 카드 밖(tracking-app.tsx)에 둔다: 다른 과목이나 오답입력에 다녀와도 남게 */
+  const { picks = {} as Picks, id = '' } = held[textbook] ?? {}, [failed, setFailed] = useState(''), saving = useRef(false);
   // 유사문제가 없는 유형에는 단추를 두지 않으려고 미리 받는다. 못 받으면 단추를 누를 때 다시 받고 그때 알린다
   useEffect(() => {
     if (!sheetsOn || !types.length) return;
@@ -45,7 +45,12 @@ export function TypeList({ textbook, result: { types, untyped }, events }: { tex
   const itemsOf = (all: Picks) => types.flatMap((t) => { const p = all[t.code]; return p ? easyFirst(p.touched.filter((i) => p.on.includes(i.twin))) : []; });
   const items = itemsOf(picks);
 
-  function change(next: (old: Picks) => Picks) { setPicks(next); setFailed(''); setId(newSheetId()); }
+  /** hand = 직접 고르거나 뺐다(학생을 바꿀 때 먼저 묻는다). 저장하거나 모두 빼면 다시 거짓. 적지 않으면 그대로 */
+  function change(next: (old: Picks) => Picks, hand?: boolean) {
+    const fresh = newSheetId();
+    setFailed('');
+    setHeld((old) => { const was = old[textbook]; return { ...old, [textbook]: { picks: next(was?.picks ?? {}), hand: hand ?? was?.hand ?? false, id: fresh } }; });
+  }
   function peek(at: string) { wanted.current = at; setOpen(at); setProblem(''); }
   /** at = 여는 칸, code = 그 칸의 유형, level = 번호별이면 그 문제의 난이도. 이미 고른 적이 있는 유형은 그대로 두고 더 담지 않는다 */
   async function show(at: string, code = at, level?: Candidate['level']) {
@@ -66,8 +71,8 @@ export function TypeList({ textbook, result: { types, untyped }, events }: { tex
   const toggle = (i: Candidate) => change((old) => {
     const { touched, on } = old[i.type] ?? { touched: [], on: [] };
     return { ...old, [i.type]: { touched: touched.some((x) => x.twin === i.twin) ? touched : [...touched, i], on: on.includes(i.twin) ? on.filter((x) => x !== i.twin) : [...on, i.twin] } };
-  });
-  const clear = () => change((old) => Object.fromEntries(Object.entries(old).map(([code, p]) => [code, { ...p, on: [] }])));
+  }, true);
+  const clear = () => change((old) => Object.fromEntries(Object.entries(old).map(([code, p]) => [code, { ...p, on: [] }])), false);
 
   async function save(print: boolean) {
     if (saving.current) return;
@@ -80,7 +85,7 @@ export function TypeList({ textbook, result: { types, untyped }, events }: { tex
       await write({ op: 'sheet-add', id, studentId: student!.id, schoolYear: period.schoolYear, grade: period.grade, subject, date: today(), twins: items.map((i) => i.twin) });
       if (page) { page.opener = null; page.location.replace(printUrl(id)); }
       say(print && !page ? '저장했습니다. 새 창이 막혀 있어 아래 목록에서 인쇄를 눌러 주세요.' : `${items.length}문항 문제지를 저장했습니다.`);
-      void show(''); change(() => ({}));
+      void show(''); change(() => ({}), false);
       setTimeout(() => document.getElementById('sheets')?.scrollIntoView({ block: 'start' }));
     } catch (error) { page?.close(); setFailed(error instanceof Error ? error.message : ''); } finally { saving.current = false; }
   }

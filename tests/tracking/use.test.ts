@@ -9,7 +9,7 @@ import { judge } from '../../lib/tracking/judge.ts';
 import { openSubject } from '../../lib/tracking/more-books.ts';
 import { redoList } from '../../lib/tracking/recommend.ts';
 import { eventsOf, type Session } from '../../lib/tracking/records.ts';
-import { ALL_ON, counted, partOf, partsIn, readBy, readOpen, readUse, saveBy, saveOpen, saveUse, type Part, type Use } from '../../lib/tracking/use.ts';
+import { ALL_ON, counted, partOf, partsIn, readBy, readOpen, saveBy, saveOpen, type Part } from '../../lib/tracking/use.ts';
 
 const DATA = path.join(import.meta.dirname, '..', '..', 'data', 'tracking'), skip = existsSync(path.join(DATA, 'exams-naesin.json')) ? false : 'data/tracking 이 없음(npm run tracking:index)';
 const read = (name: string) => JSON.parse(readFileSync(path.join(DATA, `${name}.json`), 'utf8'));
@@ -63,11 +63,7 @@ test('그 과목에 기록이 있는 자료만 켜고 끌 수 있다', { skip },
   assert.deepEqual(partsIn(algebra, eventsOf(sessions)), []); assert.deepEqual(partsIn(catalog, eventsOf(sessions)), ['synergy', 'gojaengi', 'naesin', 'mock1', 'mock2']);
 });
 
-test('고른 것은 브라우저에 남고, 모양이 이상하면 모두 켠 것으로', () => {
-  const kept = new Map<string, string>(), box = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }, use: Use = { off: ['gojaengi', 'mock2'] };
-  assert.deepEqual(readUse(box), ALL_ON); saveUse(box, use); assert.deepEqual(readUse(box), use);
-  for (const bad of ['', '{', '3', '{"off":"x"}']) { kept.set('tracking-use', bad); assert.deepEqual(readUse(box), ALL_ON, bad); }
-  kept.set('tracking-use', '{"off":["naesin","mock"],"from":"both"}'); assert.deepEqual(readUse(box), { off: ['naesin', 'mock1', 'mock2', 'mock3'] }, '학년을 나누기 전에 끈 모의고사(옛 from 칸은 버림)');
+test('교재·시험 이름 → 켜고 끄는 단위', () => {
   assert.deepEqual(['mock/고1_2026-06_학평/0003', 'mock/고2_2026-03_학평', 'mock/고3_2026-09_모평/확통', 'naesin/x', 'synergy-algebra'].map(partOf), ['mock1', 'mock2', 'mock3', 'naesin', 'synergy']);
 });
 

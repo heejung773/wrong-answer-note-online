@@ -41,7 +41,7 @@ export function RecordPage() {
     <Chooser />
     {student && <Pick label="자료" value={kind} options={KINDS.filter((k) => (k !== 'gojaengi' || more.length > 0) && (k !== 'sheet' || mine.length > 0)).map((k) => ({ value: k, label: KIND_NAME[k] }))} onChange={(k) => choose(k as Kind)} />}
     {/* 과목을 바꿔도 적던 번호는 그대로 두고 새로 고른 책 기준으로 다시 확인한다 */}
-    {student && (isExam(kind) ? <ExamPicker key={`${kind} ${student.id}`} kind={kind} onPick={setBook} />
+    {student && (isExam(kind) ? <ExamPicker key={`${kind} ${student.id} ${view.grade}`} kind={kind} onPick={setBook} />
       : kind === 'sheet' ? <Pick label="유사문제" value={view.textbook} options={mine.map((s) => ({ value: sheetBook(s.id), label: `${s.title} · ${shortDate(s.date)}` }))} onChange={setBook} />
       : <Pick label="과목" value={view.textbook} options={(kind === 'synergy' ? BOOKS : more).map((b) => ({ value: b.textbook, label: b.subject }))} onChange={setBook} />)}
   </>}>
@@ -77,14 +77,16 @@ function EntryCards() {
   const again = dateBad ? [] : sameDayOverlap(all, { studentId: student!.id, date: entry.date, textbook: view.textbook, solved: check.solved, skipped: check.skipped }, editing?.id);
   const before = exam && !editing && all.sessions.find((x) => examBase(x.textbook) === examBase(exam.textbook) && x.date !== entry.date);
   if (again.length) notes.push(`같은 날 ${nameOf(view.textbook)} ${formatNumbers(again)}번 기록이 이미 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다. 잘못 적은 것이면 아래 지난 기록에서 고치기를 눌러 주세요.`);
-  else if (before) notes.push(`이 ${sheet ? '문제지는' : '시험은'}${shortDate(before.date)}에 넣은 기록이 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다.`);
+  else if (before) notes.push(`이 ${sheet ? '문제지는' : '시험은'} ${shortDate(before.date)}에 넣은 기록이 있습니다. 저장하면 다시 푼 것으로 새로 쌓입니다.`);
   const untyped = (exam ?? book)!.untyped.filter((n) => check.solved.includes(n) && !check.skipped.includes(n));
-  if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 오답 유형에는 나오지 않습니다.`);
-  else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 오답 유형에는 나오지 않습니다.`);
+  if (untyped.length && book) notes.push(`${formatNumbers(untyped)}번(${untyped.length}문항)은 유형 정보가 없어 유사문제 풀기에는 나오지 않습니다.`);
+  else if (untyped.length) notes.push(`${formatNumbers(untyped)}번은 유형 자료가 없어 오답분석에는 나오지 않습니다.`);
   const blocked = !filled || dateBad || check.errors.length > 0 || !check.solved.length;
 
   const [w, k] = [new Set(check.wrong), new Set(check.skipped)];
   const mark = (n: number) => (k.has(n) ? 'skip' : w.has(n) ? 'wrong' : 'right');
+  /** 적은 것이 있을 때만 맞음을 적는다. 시험은 처음부터 번호가 모두 나와 있어, 적기 전에 다 맞은 것처럼 보인다 */
+  const told = !!editing || allRight || dirty;
   const count = { right: 0, wrong: 0, skip: 0 };
   check.solved.forEach((n) => count[mark(n)]++);
 
@@ -137,8 +139,8 @@ function EntryCards() {
       {!exam && (check.solved.length > 0 ? <p className="muted range">이 범위로 셉니다: <b>{formatNumbers(check.solved)}</b></p>
         : <p className="muted">틀린 번호만 넣으면 푼 범위는 저절로 잡힙니다. 다 맞은 것은 넣지 않아도 됩니다.</p>)}
       {check.solved.length > 0 && <div>
-        <p className="counts">{(Object.keys(count) as (keyof typeof count)[]).filter((m) => count[m] || m !== 'skip').map((m) => <span key={m}>{MARK[m][0]} {MARK[m][1]} {count[m]}{m === 'skip' && <small> ({formatNumbers(check.skipped)}번)</small>}</span>)}</p>
-        <details className="fold" open={unfold ?? check.solved.length <= FOLD}><summary onClick={(e) => { e.preventDefault(); setUnfold(!(unfold ?? check.solved.length <= FOLD)); }}>번호 칸 {check.solved.length}개 <small>누르면 틀림 → 안 풂</small></summary><div className="grid">{check.solved.map((n) => { const m = mark(n); return <button type="button" key={n} className={`cell r-${m}`} aria-label={`${n}번 ${MARK[m][1]}`} onClick={() => cycle(n)}><b>{n}</b>{MARK[m][0]} {MARK[m][1]}</button>; })}</div></details></div>}
+        {told && <p className="counts">{(Object.keys(count) as (keyof typeof count)[]).filter((m) => count[m] || m !== 'skip').map((m) => <span key={m}>{MARK[m][0]} {MARK[m][1]} {count[m]}{m === 'skip' && <small> ({formatNumbers(check.skipped)}번)</small>}</span>)}</p>}
+        <details className="fold" open={unfold ?? check.solved.length <= FOLD}><summary onClick={(e) => { e.preventDefault(); setUnfold(!(unfold ?? check.solved.length <= FOLD)); }}>번호 칸 {check.solved.length}개 <small>누르면 틀림 → 안 풂</small></summary><div className="grid">{check.solved.map((n) => { const m = mark(n); return <button type="button" key={n} className={`cell r-${m}`} aria-label={told ? `${n}번 ${MARK[m][1]}` : `${n}번`} onClick={() => cycle(n)}><b>{n}</b>{told && <>{MARK[m][0]} {MARK[m][1]}</>}</button>; })}</div></details></div>}
       {failed && <div className="msg bad" role="alert"><b>저장하지 못했습니다.</b> {failed}</div>}
       {/* 넣은 것이 있을 때만 화면 아래에 붙는다. 처음 화면에서는 번호 칸을 가리지 않게 */}
       <div className={`row save ${dirty || filled ? 'held' : ''}`}>

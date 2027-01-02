@@ -508,8 +508,8 @@ try {
   assert.deepEqual([records().at(-1).textbook, records().at(-1).wrong], ['gojaengi-common-math-1', [53, 55, 79, 519]]);
   await tab('weak', '볼 자료'); await has('고쟁이', '#redo'); await has('시너지', '#redo'); const both1 = await attempts(); await has('53, 55, 79, 519', '#redo');
   await flip('고쟁이'); await until('고쟁이 끔', async () => (await offs()).join() === '고쟁이'); assert.ok(!(await text('#redo')).includes('53, 55')); const synergyOnly = await attempts();
-  await js('window.before = true'); await cdp('Page.reload'); await until('고쟁이 끔', async () => !(await js('window.before')) && (await offs()).join() === '고쟁이'); assert.equal(await attempts(), synergyOnly); // 새로 고쳐도 그대로
-  await flip('고쟁이'); await flip('시너지'); await until('고쟁이만', async () => (await offs()).join() === '시너지'); assert.equal(await attempts(), goAll); assert.ok(!(await text()).includes('유형 없음')); assert.ok(!(await text('#units')).includes('단원 없음')); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
+  await js('window.before = true'); await cdp('Page.reload'); await until('모두 켜짐', async () => !(await js('window.before')) && (await text('#redo')).includes('53, 55') && (await offs()).join() === ''); assert.equal(await attempts(), both1); // 새로 열면 모두 켜진다
+  await flip('시너지'); await until('고쟁이만', async () => (await offs()).join() === '시너지'); assert.equal(await attempts(), goAll); assert.ok(!(await text()).includes('유형 없음')); assert.ok(!(await text('#units')).includes('단원 없음')); assert.ok(goTyped < goAll); // 유형 정보가 없는 번호도 센다
   assert.equal(synergyOnly + goAll, both1); await flip('시너지');
   await both('24_고쟁이약점');
   await click('오답노트 만들기', '.redo:has(#issued-gojaengi-common-math-1) button'); await has('오답추적에서 가져온 번호입니다', 'body');
@@ -604,7 +604,7 @@ try {
   if (real) ok(`트윈 preview.html: 어느 탭에서나 오른쪽 문제 = 왼쪽 줄(번호·차례), 맨 위부터, 눌러 오가기. 그린 때/그림까지 ${speed.join(', ')}`);
   await tab('record', '지난 기록'); await pick('자료', '시너지'); await has('시너지 공통수학1');
   ok('고쟁이: 번호 넣기(유형 정보 없는 번호 알림) → 공통수학1 오답 유형에 합쳐짐 → 고쟁이 오답노트 PDF → 뽑은 날');
-  ok(`볼 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 새로 고쳐도 남음`);
+  ok(`볼 자료 켜고 끄기(공통수학1 ${both1} = 시너지 ${synergyOnly} + 고쟁이 ${goTyped}), 새로 고치면 모두 켜짐`);
 
   // ── 고쟁이 공통수학2: 색인에 들어 있을 때만 나온다 ──
   const cm2 = JSON.parse(readFileSync('data/tracking/common-math-2.json', 'utf8')), GO2 = 'gojaengi-common-math-2';
@@ -688,12 +688,13 @@ try {
   await mode('유형별'); assert.deepEqual([await now(), await boxes(), await chosen()], ['유형별', typed, 3]); assert.match(await text(`[id="type-${same2}"] .type-head`), /3문항 고름/); await openType(same2); assert.deepEqual(await on(), first3); await openType(same2, '닫기');
   await mode('번호별'); await row('고쟁이 19'); await ready('고쟁이 19'); assert.equal(await chosen(), 6); await click('저장만'); await has('6문항 · 아직 채점 전', '#sheets'); assert.ok(first3.every((x) => db().tracking_sheets.at(-1).items.some((i) => i.twin === x)), '두 번호에서 고른 것이 한 장으로'); assert.deepEqual(Object.keys(db().tracking_sheets.at(-1).items[0]).sort(), ['key', 'label', 'level', 'no', 'parent', 'subject', 'twin', 'type']);
   // 채점 결과를 넣으면 유사문제도 한 줄로. 이름을 누르면 그 문제
-  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); await type('input[name=wrong]', '1, 4'); await click('', '#save'); await has('방금 저장한 기록'); await tab('weak', '유사문제 풀기'); await has('유사문제', '#redo'); await wait(1500); assert.equal(await attempts(), 7);
-  // 시너지 원본이 실렸던 것은 시너지 줄에 그 번호로, 나머지(변형·교과서 등)는 유사문제 줄에 이름으로
-  const made3 = db().tracking_sheets.at(-1).items.filter((i) => i.no === 1 || i.no === 4), own = made3.filter((i) => i.key?.startsWith('synergy-')), line = await js('document.getElementById("redo-sheet").innerText.replace(/\\s+/g, " ").trim()');
-  assert.deepEqual(line.split(', ').sort(), made3.filter((i) => !own.includes(i)).map((i) => i.label).sort()); for (const i of own) assert.ok((await text('#issued')).split(/\D+/).includes(String(Number(i.key.split('/')[1]))), i.key);
-  assert.ok((await text('#redo')).split('유사문제').length === 2); await both('43_유사문제줄');
-  await click('', '#redo-sheet .item'); await has('난이도', 'dialog'); await click('닫기', 'dialog button');
+  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); await type('input[name=wrong]', '1, 4'); await click('', '#save'); await has('방금 저장한 기록'); await tab('weak', '유사문제 풀기'); await wait(1500); assert.equal(await attempts(), 7);
+  // 시너지 원본이 실렸던 것은 시너지 줄에 그 번호로, 시험 원본이 실렸던 것은 그 시험 줄에 번호로, 나머지(변형·교과서)는 유사문제 줄에 이름으로. 무엇이 실리는지는 그때 목록에 달렸다
+  const made3 = db().tracking_sheets.at(-1).items.filter((i) => i.no === 1 || i.no === 4), line = async (id) => (await text(`#${id}`)).replace(/\s+/g, ' ').trim(), plain = made3.filter((i) => !i.key);
+  assert.equal(made3.length, 2); assert.deepEqual((await line('redo-sheet')).split(', ').filter(Boolean).sort(), plain.map((i) => i.label).sort());
+  for (const i of made3.filter((x) => x.key)) { const at = i.key.startsWith('synergy-') ? 'issued' : `redo-${i.key.split('/')[0]}`; assert.ok((await line(at)).split(/\D+/).includes(String(Number(i.key.split('/').at(-1)))), i.key); }
+  assert.equal((await text('#redo')).includes('유사문제'), plain.length > 0); await both('43_유사문제줄');
+  await click('', '#redo .item'); await has('난이도', 'dialog'); await click('닫기', 'dialog button');
   const again = async () => { await js('window.before = true'); await cdp('Page.reload'); await until('새로 열림', async () => !(await js('window.before')) && await js('!!document.querySelector("#wrong-types")')); };
   await again(); assert.equal(await now(), '번호별'); await click('유사문제 풀기', '#wrong-types h2 button'); await again(); assert.deepEqual([await js('document.querySelectorAll(".type-box").length'), await js('document.querySelectorAll("#units li").length > 0')], [0, true], '유사문제만 접힌 채');
   await js('document.querySelector("#wrong-types h2 button").focus()'); for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); await wait(150); assert.equal(await now(), '번호별'); await mode('유형별'); assert.equal(await js('localStorage.getItem("tracking-similar")'), 'open');

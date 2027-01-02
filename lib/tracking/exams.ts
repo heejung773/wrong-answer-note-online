@@ -79,6 +79,9 @@ export function examName(textbook: string): ExamName | null {
   return { name: `${year}년 ${month}월 ${grade} ${test}`, short: `${grade} ${year} ${when}`, grade, year: Number(year), when, order: month };
 }
 
+/** 학생·학년을 바꾼 뒤에도 둘 시험. 그 학년의 시험이 아니면 비우고 종류(naesin, mock)만 남긴다 */
+export const keptExam = (textbook: string, grade: string) => { const at = examName(textbook)?.grade; return at && at !== grade ? kindOf(textbook) : textbook; };
+
 export type Exam = {
   textbook: string;
   title: ExamName;

@@ -8,13 +8,14 @@ import { Card, Split } from './parts';
 import { Chooser, useTracking } from './tracking-app';
 
 export function StudentsPage() {
-  const { view, store, period, ask, write, guard, say, setDialog, links } = useTracking();
+  const { view, store, period, ask, write, guard, say, setDialog, links, leaveAll } = useTracking();
   const all = light(store), list = studentsIn(all, period);
   const records = (s: Student, year?: number) => store.counts.filter((c) => c.studentId === s.id && (!year || c.schoolYear === year)).reduce((n, c) => n + c.records, 0);
 
   const setGrade = (s: Student, grade: Grade) => guard(async () => {
     const n = records(s, view.year);
     if (n && !await ask('학년 고치기', `${fullName(s)} 학생의 ${view.year} 학년을 ${grade}로 고칩니다. ${view.year} 기록 ${n}번도 함께 ${grade} 기록이 됩니다.`, '고치기')) return;
+    if (s.id === view.studentId && grade !== view.grade && !await leaveAll()) return; // 고른 학생이 이 학년에서 빠지면 다른 학생으로 바뀐다
     await write({ op: 'grade', id: s.id, schoolYear: view.year, grade });
     say(`${fullName(s)} 학생을 ${view.year} ${grade}로 고쳤습니다.`);
   });
@@ -39,13 +40,13 @@ export function StudentsPage() {
 
 /** 이름만 적는다. 같은 이름이 이미 있을 때만 구분할 말 칸이 나온다. 그 학생이 이 연도에 학년이 없으면(지난해 학생) 새로 만들지 않고 학년만 붙인다. 넣은 학생이 골라져 다른 화면에서도 그대로다 */
 function AddStudent() {
-  const { view, store, write, say, busy, leaveEntry } = useTracking();
+  const { view, store, write, say, busy, leaveAll } = useTracking();
   const [name, setName] = useState(''), [tag, setTag] = useState(''), [bad, setBad] = useState('');
   const all = light(store), twin = all.students.some((s) => s.key === nameKey(name));
   async function add() {
     const label = twin ? tag : '', past = all.students.find((s) => s.key === nameKey(name) && nameKey(s.tag ?? '') === nameKey(label) && !s.grades[view.year]), problem = past ? null : nameProblem(all, name, undefined, label);
     if (problem) { setBad(problem); return; }
-    if (!await leaveEntry()) return;
+    if (!await leaveAll()) return;
     const id = crypto.randomUUID();
     try {
       if (past) await write({ op: 'grade', id: past.id, schoolYear: view.year, grade: view.grade }, { studentId: past.id });

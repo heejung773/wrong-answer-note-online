@@ -1,18 +1,20 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import Image from 'next/image';
 import { GoToMainLogin } from '@/app/admin/go-to-login';
 import { BOOKS, subjectIn } from '@/lib/tracking/books';
 import { kindsIn, kindsToWarm } from '@/lib/tracking/early';
-import { examBase, isExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, recordName, shortName, type ExamKind } from '@/lib/tracking/exams';
+import { examBase, isExam, keptExam, KIND_NAME, kindOf, linkSame, needsChoice, parseExam, recordName, shortName, type ExamKind } from '@/lib/tracking/exams';
 import { putHandoff, splitForNotes } from '@/lib/tracking/handoff';
 import type { Op, SheetOp, StoreView } from '@/lib/tracking/ops';
 import type { LinkChoice, LinkResult } from '@/lib/tracking/server/link';
 import { fullName, nameKey, openAt, periodsOf, samePeriod, schoolYearOf, schoolYears, sessionsFor, studentsIn, textbooksOf, type Event, type Period, type Store, type Student } from '@/lib/tracking/records';
 import { GRADES, type Grade } from '@/lib/tracking/settings';
 import { keysOf, sheetIdOf, type Sheet } from '@/lib/tracking/sheets';
-import { readUse, saveUse, type Use } from '@/lib/tracking/use';
+import { isHeld, type Held } from '@/lib/tracking/picks';
+import { ALL_ON } from '@/lib/tracking/use';
 import { bookOf, call, examOf, Failed, firstStore, light, loadBooks, loadExams, opened, readStore, sheetExam, supabase, withBooks, writeStore, type Books, type Exams } from './client';
 import { Unlinked } from './unlinked';
 import { Pick, today } from './parts';
@@ -48,11 +50,14 @@ function settleOpen(want: Partial<View>, store: StoreView): View {
 export const choiceOf = (store: StoreView, studentId?: string) =>
   studentId ? textbooksOf(sessionsFor(store as unknown as Store, studentId)).map((t) => parseExam(t)?.choice).find(Boolean) : undefined;
 
-/** 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로. 시험을 넣던 중이면 그 시험 그대로(한 반이 같은 시험을 본다), 선택과목만 그 학생 것으로 */
-function lastBook(view: View, store: StoreView, exams: Exams, books: Books): View {
+/**
+ * 학생을 바꾸면 그 학생이 마지막에 넣은 과목으로. 시험을 넣던 중이면 그 시험 그대로(한 반이 같은 시험을 본다), 선택과목만 그 학생 것으로.
+ * moved = 학생이나 학년을 바꾼 것: 그 학년의 시험이 아니면 비운다. 화면을 새로 열 때는 일부러 고른 것일 수 있어 그대로 둔다
+ */
+function lastBook(view: View, store: StoreView, exams: Exams, books: Books, moved: boolean): View {
   const kind = kindOf(view.textbook);
   if (isExam(kind)) {
-    const base = examBase(view.textbook), choice = needsChoice(base) ? choiceOf(store, view.studentId) : undefined;
+    const base = examBase(moved ? keptExam(view.textbook, view.grade) : view.textbook), choice = needsChoice(base) ? choiceOf(store, view.studentId) : undefined;
     return { ...view, textbook: opened(exams).some((s) => s.list.some((e) => e.textbook === base)) ? `${base}${choice ? `/${choice}` : ''}` : kind };
   }
   if (kind === 'sheet' && store.sheets?.some((s) => s.id === sheetIdOf(view.textbook) && s.studentId === view.studentId)) return view;
@@ -68,10 +73,20 @@ function remembered(): Partial<View> & { kinds?: unknown } {
   try {
     saved = (JSON.parse(localStorage.getItem('tracking-view') ?? '{}') ?? {}) as typeof saved;
     localStorage.removeItem('tracking-practice-3');
+    localStorage.removeItem('tracking-use'); // 01-02 까지 모든 학생에게 남던 '볼 자료' 끄기
   } catch { /* 처음 */ }
   // 12-28 에 없앤 연습을 켜 둔 채 나갔던 브라우저: 가짜 학생을 고른 것은 버리고 내 기록을 연다
   return saved.mode === 'practice' ? {} : saved;
 }
+
+/** 보고 있는 학생(key)이 바뀌면 처음 값으로 돌아가는 상태. 늦게 끝난 앞 학생의 일이 지금 학생 것을 건드리지 않는다 */
+function useFor<T>(key: string, start: T) {
+  const [now, set] = useState({ key, value: start });
+  if (now.key !== key) set({ key, value: start });
+  const change = useCallback((next: (old: T) => T) => set((old) => (old.key === key ? { key, value: next(old.value) } : old)), [key]);
+  return [now.key === key ? now.value : start, change] as const;
+}
+const NONE: Held = {};
 
 function useScreen(books: Books) {
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -82,7 +97,16 @@ function useScreen(books: Books) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
   const [exams, setExams] = useState<Exams>({});
-  const [use, setUse] = useState<Use>(() => readUse(localStorage));
+  const { studentId: who = '', year, grade } = screen?.view ?? {};
+  const [use, setUse] = useFor(who, ALL_ON);
+  /** 골라 둔 유사문제. 적던 번호처럼 다른 화면이나 과목에 다녀와도 남고, 학생·학년을 바꾸면 비운다 */
+  const [held, setHeld] = useFor(`${who} ${year} ${grade}`, NONE), choosing = isHeld(held);
+  useEffect(() => {
+    if (!choosing) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [choosing]);
   const turn = useRef(0);
   /** 연도·학년을 직접 골랐는지. 고른 뒤에는 비어 있어도 그 자리에 둔다(새 학생을 넣으려고) */
   const picked = useRef(false);
@@ -107,7 +131,7 @@ function useScreen(books: Books) {
 
   const show = (next: Screen) => { remember(next.view, next.store); setScreen(next); };
   /** 학생·학년을 바꾼다. 새 학생의 기록이 온 뒤에 한꺼번에 바꿔 이름과 기록이 어긋나지 않게 한다. */
-  const open = useCallback(async (want: Partial<View>) => {
+  const open = useCallback(async (want: Partial<View>, moved = false) => {
     const mine = ++turn.current;
     setBusy(true);
     try {
@@ -116,7 +140,7 @@ function useScreen(books: Books) {
       if (view.studentId !== want.studentId) store = await readStore(view.studentId);
       const got = await need([view.textbook, ...sourcesOf(store)]);
       if (mine !== turn.current) return;
-      const shown = lastBook(view, store, got, books);
+      const shown = lastBook(view, store, got, books, moved || view.studentId !== want.studentId);
       remember(shown, store);
       setScreen({ view: shown, store });
     } finally {
@@ -156,7 +180,7 @@ function useScreen(books: Books) {
         const settled = (picked.current ? settle : settleOpen)(view, next); // 비어 있던 화면이면 새로 이어진 학생이 있는 자리로
         if (settled.studentId !== view.studentId) next = await readStore(settled.studentId);
         const got = await need(sourcesOf(next));
-        const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books);
+        const shown = settled.studentId === view.studentId || store.sessions.length ? settled : lastBook(settled, next, got, books, true);
         if (mine === turn.current) { remember(shown, next); setScreen({ view: shown, store: next }); }
       })().catch(() => undefined);
     });
@@ -200,16 +224,24 @@ function useScreen(books: Books) {
     entry.clear(entry.now.date);
     return true;
   }
-  const move = (change: Partial<View>) => guard(async () => { if (!await leaveEntry()) return; if (change.year || change.grade) picked.current = true; await open({ ...view, ...change }); });
+  /** 학생·학년을 바꾸거나 만들기 화면으로 갈 때: 골라 둔 유사문제도 지워지므로 함께 묻는다 */
+  async function leaveAll() {
+    if (!choosing) return leaveEntry();
+    if (!await ask(entry.dirty ? '적던 번호와 고른 유사문제가 있습니다' : '고른 유사문제가 있습니다', `저장하지 않은 ${entry.dirty ? '번호와 문제가' : '문제가'} 지워집니다. 그래도 옮길까요?`, '지우고 옮기기', true)) return false;
+    if (entry.dirty) entry.clear(entry.now.date);
+    return true;
+  }
+  const move = (change: Partial<View>) => guard(async () => { if (!await leaveAll()) return; if (change.year || change.grade) picked.current = true; await open({ ...view, ...change }, true); });
   /** 번호를 들고 만들기 화면으로 간다. 이름은 구분할 말 없이 이름만 넘긴다. */
   const makeNote = (textbook: string, numbers: number[]) => guard(async () => {
-    if (!student || !await leaveEntry()) return;
+    if (!student || !await leaveAll()) return;
+    flushSync(() => setHeld(() => NONE)); // 이미 물었으니 브라우저가 또 묻지 않게
     putHandoff(sessionStorage, { student: student.name, studentId: student.id, grade: view.grade, textbook, numbers });
     location.assign('/');
   });
   const sheetOf = (textbook: string) => sheets.find((s) => s.id === sheetIdOf(textbook)), sheet = sheetOf(view.textbook), exam = sheet ? sheetExam(sheet) : examOf(exams, view.textbook);
   const ready = {
-    view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, use, setUse: (next: Use) => { saveUse(localStorage, next); setUse(next); }, write, ask, say, guard, move, leaveEntry, makeNote, setDialog,
+    view, store, books: full, exams, link: joinSame, links, linkNotes: link, student, period, busy, entry, use, setUse, held, setHeld, write, ask, say, guard, move, leaveEntry, leaveAll, makeNote, setDialog,
     /** 번호를 넣을 곳이 다 골라졌는지: 시너지·고쟁이 책 또는 시험 */
     book: bookOf(books, view.textbook), exam,
     /** 지금 과목. 시험·문제지에서는 오기 전에 보던 과목, 그것도 없으면 한 과목짜리 시험의 과목 */

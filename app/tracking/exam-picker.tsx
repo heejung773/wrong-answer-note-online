@@ -14,8 +14,8 @@ export function ExamPicker({ kind, onPick }: { kind: ExamKind; onPick: (textbook
   const { exams, view, store, period, openKind } = useTracking(), set = exams[kind];
   const base = examBase(view.textbook), now = parseExam(view.textbook);
   const list = set && !('error' in set) ? set.list : [];
-  // 처음에 골라지는 학교·학년·연도: 이 학생이 마지막에 넣은 시험의 것
-  const last = store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map((s) => examBase(s.textbook)).find((t) => list.some((e) => e.textbook === t));
+  // 처음에 골라지는 학교·연도: 이 학생이 마지막에 넣은 시험의 것. 모의고사 학년은 늘 학생의 학년
+  const last = store.sessions.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map((s) => examBase(s.textbook)).find((t) => list.some((e) => e.textbook === t && (kind === 'naesin' || e.title.grade === period.grade)));
   const start = examName(now ? base : last ?? '');
   const [own, setOwn] = useState({ school: start?.school ?? '', grade: (kind === 'mock' && start?.grade ? start.grade : period.grade) as string, year: start?.year });
   // 시험이 골라져 있으면 그 시험의 학교·학년·연도를, 아니면 고르던 것을 보인다

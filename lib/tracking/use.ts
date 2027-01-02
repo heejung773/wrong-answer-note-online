@@ -1,7 +1,7 @@
 /**
  * 오답분석 화면에서 고르는 것: 어떤 자료의 기록을 셀지(켜고 끄기).
  * 끈 자료는 기록이 아예 없는 것과 똑같이 센다. 다만 그 자료에서 이미 푼 문제를 '안 푼 문제'로 권하지는 않는다.
- * 이 브라우저에만 남는다(학생 이름은 들어가지 않음). 끈 것만 적어 두므로 처음에는 모두 켜져 있다.
+ * 그 학생을 보는 동안만이다: 학생을 바꾸거나 화면을 새로 열면 모두 켜진다(선생님 2027-01-02). 브라우저에 적어 두지 않는다.
  */
 import type { Catalog } from './catalog.ts';
 import { KIND_NAME, kindOf, type Kind } from './exams.ts';
@@ -21,17 +21,7 @@ export function partOf(textbook: string): Part {
 export type Use = { off: Part[] };
 export const ALL_ON: Use = { off: [] };
 
-const KEY = 'tracking-use', PARTS = Object.keys(PART_NAME) as Part[];
-export function readUse(box: Pick<Storage, 'getItem'>): Use {
-  try {
-    const v = JSON.parse(box.getItem(KEY) ?? 'null') as { off?: unknown } | null, saved: unknown[] = Array.isArray(v?.off) ? v.off : [];
-    // 'mock' = 학년을 나누기 전에 끈 모의고사: 세 학년 모두 끈 것으로
-    return { off: PARTS.filter((k) => saved.includes(k) || (k.startsWith('mock') && saved.includes('mock'))) };
-  } catch { return ALL_ON; }
-}
-export function saveUse(box: Pick<Storage, 'setItem'>, use: Use) {
-  try { box.setItem(KEY, JSON.stringify(use)); } catch { /* 저장소를 못 쓰는 브라우저: 이 창에서만 */ }
-}
+const PARTS = Object.keys(PART_NAME) as Part[];
 
 const keep = (box: Pick<Storage, 'setItem'>, key: string, value: string) => { try { box.setItem(key, value); } catch { /* 저장소를 못 쓰는 브라우저: 이 화면에서만 */ } };
 const kept = (box: Pick<Storage, 'getItem'>, key: string) => { try { return box.getItem(key); } catch { return null; } };
