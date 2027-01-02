@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { printUrl, VIEW_MAX } from '@/lib/tracking/preview';
 import type { Event } from '@/lib/tracking/records';
 import { candidates, doneOn, FRESH_NAME, sheetBook, SHEET_MAX, type Candidate, type Pool, type Sheet } from '@/lib/tracking/sheets';
@@ -13,6 +13,8 @@ import { WithView, type At } from './twin-view';
 const STEP = 50;
 /** 자료 이름. 탭도 이 차례 */
 const KIND: Record<string, string> = { B: '시너지', G: '고쟁이', N: '내신', M: '모의고사', T: '교과서' }, ALL = 'all', PICKED = 'picked';
+/** '고른 문제' 탭만 호박색. 자료 탭은 과목 색이라 한눈에 갈린다(선생님 2027-01-02) */
+const PICKED_COLOR = { '--subject': '#ffc857' } as CSSProperties;
 
 type Props = { code: string; /** 번호별로 열었을 때 그 문제의 난이도 */ level?: Candidate['level']; /** 화면의 유형 차례 */ types: WrongType[]; pool: Pool; /** 이 유형에서 줄 수 있는 문항 모두. 탭의 수도 이것을 센다 */ stock: Candidate[]; /** 이 유형에서 한 번이라도 고른 것 */ touched: Candidate[]; /** 모든 유형에서 고른 것, 문제지에 실리는 차례 */ items: Candidate[]; events: Event[]; onToggle: (i: Candidate) => void };
 
@@ -44,7 +46,7 @@ export function Similar({ code, level, types, pool, stock, touched, items, event
   const groups = picked ? types.map((t) => ({ name: t.name, code: t.code })).filter((t) => rows.some((i) => i.type === t.code)) : [{ name: '', code }];
 
   return <div id="sheet-maker">
-    <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(stock.length) }, ...(tabs.length > 1 ? tabs : []), { id: PICKED, name: '고른 문제', note: String(items.length) }]} value={tab} onPick={go} />
+    <Tabs label="유사문제 자료" panel="similar" items={[{ id: ALL, name: '전체', note: String(stock.length) }, ...(tabs.length > 1 ? tabs : []), { id: PICKED, name: '고른 문제', note: String(items.length), style: PICKED_COLOR }]} value={tab} onPick={go} />
     <div id="similar" role="tabpanel" aria-labelledby={`tab-${tab}`}><WithView items={shown} page={tab} at={at} onMissing={setMissing} onPick={(twin) => { setAt({ twin }); toLine(`pick-${twin}`); }}>
       {groups.map((g) => <section className="pick-type" key={g.code}>{g.name && <h4><MathText title>{g.name}</MathText></h4>}<ol>{rows.map((i, n) => i.type === g.code && line(i, n + 1))}</ol></section>)}
       {!rows.length && <p className="muted">고른 문제가 없습니다.</p>}

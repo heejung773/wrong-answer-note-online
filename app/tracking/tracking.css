@@ -73,6 +73,8 @@
   .tabs b { font-size: 15.5px; font-weight: 750; margin-right: 5px; }
   .tabs button:hover { color: var(--ink); background: #1a2a3f; }
   .tabs button[aria-selected=true] { border-color: var(--subject); background: var(--subject); color: #08111f; font-weight: 700; }
+  /* 유사문제의 '고른 문제' 탭: 안 눌렸을 때도 글자와 테두리에 제 색이 옅게 */
+  #tab-picked[aria-selected=false] { border-color: color-mix(in srgb, var(--subject) 45%, var(--line)); border-top-color: var(--subject); color: color-mix(in srgb, var(--subject) 75%, var(--ink2)); }
   .subject > .card { margin-bottom: 10px; } .subject > .card > .body { padding: 10px 16px; } .subject > .card > header { padding: 6px 16px; box-shadow: inset 4px 0 0 var(--subject); }
   .subject > .card:first-child { border-color: var(--subject); }
   .subject > .card > header:last-child { border-bottom: 0; }
