@@ -1,4 +1,4 @@
-/** '달마다 변화' 화면을 지어낸 학생으로 눌러 확인: node tests/tracking/months-check.mjs [사진 폴더] (1분쯤). 기대하는 수는 아래 기록을 손으로 센 것 */
+/** '월별 기록 보기' 화면을 지어낸 학생으로 눌러 확인: node tests/tracking/months-check.mjs [사진 폴더] (1분쯤). 기대하는 수는 아래 기록을 손으로 센 것 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -49,8 +49,8 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
     const bad = await js('[...document.querySelectorAll(".stories")].flatMap((s) => [...s.querySelectorAll(":scope > ul > li > button")].filter((b) => [...b.querySelectorAll(".sign:not(.none)")].at(-1).classList[1] !== (s.ariaLabel === "마지막에 맞힌 유형" ? "right" : "wrong")).map((b) => s.ariaLabel + b.innerText))'); assert.deepEqual(bad, [], where);
     const over = await js('[...document.querySelectorAll(".story-head .dots")].flatMap((d) => { const r = [...d.children].filter((e) => e.innerText).map((e) => { const x = document.createRange(); x.selectNodeContents(e); return x.getBoundingClientRect(); }); return r.slice(1).filter((b, i) => b.left < r[i].right).map((b) => b.left); })'); assert.deepEqual(over, [], `${where} 달 이름 겹침`);
   };
-  await go('/tracking#weak', '학년'); await into('가상한해'); await has('달마다 변화');
-  assert.equal(await js('!!document.querySelector(".bars")'), false, '처음에는 접혀 있다'); await click('달마다 변화', '#months h2 button'); await has('달마다 틀린 문제', '#months');
+  await go('/tracking#weak', '학년'); await into('가상한해'); await has('월별 기록 보기');
+  assert.equal(await js('!!document.querySelector(".bars")'), false, '처음에는 접혀 있다'); await click('월별 기록 보기', '#months h2 button'); await has('달마다 틀린 문제', '#months');
   assert.deepEqual(await bars(), WANT); assert.deepEqual(await js('[...document.querySelectorAll(".year")].map((e) => e.innerText)'), ['2027 고1', '2028 고2']);
   assert.deepEqual(await js('[...document.querySelectorAll(".bar")].map((e) => e.querySelector("b")?.innerText ?? "")'), ['4', '2', '', '2', '3', '', '1', '', '', '2', '', '1']);
   /** 막대 높이가 틀린 문제 수에 비례한다(눌리거나 잘리지 않음) */
@@ -77,7 +77,7 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
   await into('가상한달'); await has('2027년 1월 기록만 있습니다.', '#months'); assert.equal(await js('!!document.querySelector(".bars, .stories")'), false); await fits('한 달'); ok('한 달치뿐이면 한 줄만');
   await into('가상없음'); await has('아직 기록이 없습니다.'); assert.equal(await js('!!document.getElementById("months")'), false); ok('기록이 없으면 카드도 없음');
 
-  await into('가상많음'); await has('달마다 틀린 문제', '#months'); await click('달마다 변화', '#months h2 button');
+  await into('가상많음'); await has('달마다 틀린 문제', '#months'); await click('월별 기록 보기', '#months h2 button');
   const took = await js('(async () => { const t = performance.now(); document.querySelector("#months h2 button").click(); while (!document.querySelector(".bars")) await new Promise((r) => requestAnimationFrame(r)); return performance.now() - t; })()');
   assert.ok(took < 1000, `${took}`); ok(`1년치 기록 200개(문항 ${db.tracking_records.filter((r) => r.student_id === uid(4)).reduce((n, r) => n + r.solved.length, 0)}개): 펼치는 데 ${Math.round(took)}ms`); await fits('많음'); await even('많음'); await signs('많음');
 

@@ -19,7 +19,7 @@ const say = (id: string) => { const [y, m] = id.split('-').map(Number); return `
  */
 export function MonthsCard({ catalog, events, sessions }: { catalog: Catalog; events: Event[]; sessions: Session[] }) {
   const [open, setOpen] = useState(() => readOpen(localStorage, 'months'));
-  return <FoldCard id="months" title="달마다 변화" open={open} onToggle={() => { setOpen(!open); saveOpen(localStorage, 'months', !open); }}>
+  return <FoldCard id="months" title="월별 기록 보기" open={open} onToggle={() => { setOpen(!open); saveOpen(localStorage, 'months', !open); }}>
     <Months catalog={catalog} events={events} sessions={sessions} />
   </FoldCard>;
 }

@@ -93,7 +93,7 @@
   .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 92px 150px minmax(0, 1fr); gap: 2px 12px; padding: 6px 0; } .log li + li { border-top: 1px solid var(--soft); } .log li > span { color: var(--ink2); font-size: 14.5px; }
   .log small { color: var(--ink3); font-size: 13px; margin-left: 10px; } .log .twice { color: #ffd479; }
 
-  /* 달마다 변화. 진한 것 = 아직 틀림, 옅은 것 = 나중에 맞힘(둘 다 과목 색). 많은 달은 막대 상자 안에서만 옆으로 민다 */
+  /* 월별 기록 보기. 진한 것 = 아직 틀림, 옅은 것 = 나중에 맞힘(둘 다 과목 색). 많은 달은 막대 상자 안에서만 옆으로 민다 */
   #months { --dim: color-mix(in srgb, var(--subject) 38%, var(--card)); } #months h3 { font-size: 15px; font-weight: 750; } #months section + section { margin-top: 16px; }
   .months-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; } .key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink2); font-size: 13px; } .key span { display: inline-flex; align-items: center; gap: 6px; }
   .key i { width: 11px; height: 11px; border-radius: 3px; } .key .left, .months .left { background: var(--subject); } .key .again, .months .again { background: var(--dim); }

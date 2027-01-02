@@ -1,4 +1,4 @@
-/** 달마다 변화: 있었던 일만 세고, 모르는 것을 맞음이나 0으로 꾸미지 않는지. 자료는 모두 지어낸 것이다. */
+/** 월별 기록 보기: 있었던 일만 세고, 모르는 것을 맞음이나 0으로 꾸미지 않는지. 자료는 모두 지어낸 것이다. */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';

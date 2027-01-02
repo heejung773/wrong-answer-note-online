@@ -25,7 +25,7 @@ const PARTS = Object.keys(PART_NAME) as Part[];
 
 const keep = (box: Pick<Storage, 'setItem'>, key: string, value: string) => { try { box.setItem(key, value); } catch { /* 저장소를 못 쓰는 브라우저: 이 화면에서만 */ } };
 const kept = (box: Pick<Storage, 'getItem'>, key: string) => { try { return box.getItem(key); } catch { return null; } };
-/** 접는 카드(단원별 오답분석·유사문제 풀기·달마다 변화)를 펴 두었나. 카드마다 따로, 학생·과목과는 상관없이. 달마다 변화만 처음에 접혀 있다 */
+/** 접는 카드(단원별 오답분석·유사문제 풀기·월별 기록 보기)를 펴 두었나. 카드마다 따로, 학생·과목과는 상관없이. 월별 기록 보기만 처음에 접혀 있다 */
 export type Fold = 'units' | 'similar' | 'months';
 export const readOpen = (box: Pick<Storage, 'getItem'>, fold: Fold) => (kept(box, `tracking-${fold}`) ?? (fold === 'months' ? 'closed' : 'open')) !== 'closed';
 export const saveOpen = (box: Pick<Storage, 'setItem'>, fold: Fold, open: boolean) => keep(box, `tracking-${fold}`, open ? 'open' : 'closed');
