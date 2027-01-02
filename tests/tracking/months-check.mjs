@@ -13,7 +13,7 @@ const six = [...byType].filter(([t, ps]) => ps.length >= 6 && !inExam.has(book.t
 const no = (code) => Number(six['ABCDEF'.indexOf(code[0])][1][Number(code[1]) - 1][1]), nos = (codes) => codes.split(' ').filter(Boolean).map(no).sort((a, b) => a - b);
 assert.equal(six.length, 6);
 
-const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, people = ['가상한해', '가상한달', '가상없음', '가상많음', '가상사진'];
+const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, people = ['가상한해', '가상한달', '가상없음', '가상많음', '가상사진', '가상두해', '가상세해'];
 let made = 100;
 const record = (who, date, wrong, { right = [], textbook = CM1, solved } = {}) => ({ id: uid(++made), student_id: uid(who), rev: 1, solved_on: date, school_year: Number(date.slice(0, 4)), grade: date < '2028' ? '고1' : '고2', textbook, solved: solved ?? [...wrong, ...right].sort((a, b) => a - b), wrong, retry: [], skipped: [], ticked: null, method: 'typed', content_hash: `h${made}`, created_at: `${date}T01:00:00Z`, updated_at: null });
 const day = (n) => new Date(Date.UTC(2027, 2, 2) + n * 864e5).toISOString().slice(0, 10), flat = [...byType.values()].flat().map((p) => Number(p[1]));
@@ -27,6 +27,8 @@ const db = {
     ...Array.from({ length: 200 }, (_, i) => { const solved = [...new Set(Array.from({ length: 15 }, (__, n) => flat[(i * 37 + n * 5) % flat.length]))].sort((a, b) => a - b); return record(4, day(i * 1.7 | 0), solved.filter((n) => (n * 7 + i) % 3 === 0), { solved }); }),
   ],
 };
+// 달이 많은 학생: 20달, 32달
+for (const [who, n] of [[6, 20], [7, 32]]) for (let i = 0; i < n; i++) db.tracking_records.push(record(who, day(i * 30.5 | 0), nos(i % 3 ? 'A1 B1' : 'C1 D1'), { right: i % 4 === 3 ? nos('C1') : [] }));
 // 사진에 쓸 학생: 한 달에 두세 번, 유형 여럿을 되풀이해 틀리고 일부를 다시 맞힘
 const kinds = [...byType.values()].filter((ps) => ps.length >= 6).slice(6, 24).map((ps) => ps.map((p) => Number(p[1]))), open = [];
 for (let i = 0; i < 26; i++) {
@@ -42,6 +44,11 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
   const groups = () => js('Object.fromEntries([...document.querySelectorAll(".stories")].map((s) => [s.ariaLabel, [...s.querySelectorAll(":scope > ul > li > button .name")].map((e) => e.cloneNode(true)).map((e) => { e.querySelector("small").remove(); return e.innerText.trim(); })]))');
   const WANT = ['2027-3 틀린 문제 4개, 나중에 맞힘 3개', '2027-4 틀린 문제 2개', '2027-5 기록 없음', '2027-6 틀린 문제 2개', '2027-7 틀린 문제 3개, 나중에 맞힘 1개', '2027-8 기록 없음', '2027-9 틀린 문제 1개', '2027-10 기록 없음', '2027-11 기록 없음', '2027-12 틀린 문제 2개', '2028-1 기록 없음', '2028-2 틀린 문제 1개'];
 
+  /** 묶음과 마지막 표시가 맞고, 달 이름이 서로 겹치지 않는다 */
+  const signs = async (where) => {
+    const bad = await js('[...document.querySelectorAll(".stories")].flatMap((s) => [...s.querySelectorAll(":scope > ul > li > button")].filter((b) => [...b.querySelectorAll(".sign:not(.none)")].at(-1).classList[1] !== (s.ariaLabel === "마지막에 맞힌 유형" ? "right" : "wrong")).map((b) => s.ariaLabel + b.innerText))'); assert.deepEqual(bad, [], where);
+    const over = await js('[...document.querySelectorAll(".story-head .dots")].flatMap((d) => { const r = [...d.children].filter((e) => e.innerText).map((e) => { const x = document.createRange(); x.selectNodeContents(e); return x.getBoundingClientRect(); }); return r.slice(1).filter((b, i) => b.left < r[i].right).map((b) => b.left); })'); assert.deepEqual(over, [], `${where} 달 이름 겹침`);
+  };
   await go('/tracking#weak', '학년'); await into('가상한해'); await has('달마다 변화');
   assert.equal(await js('!!document.querySelector(".bars")'), false, '처음에는 접혀 있다'); await click('달마다 변화', '#months h2 button'); await has('달마다 틀린 문제', '#months');
   assert.deepEqual(await bars(), WANT); assert.deepEqual(await js('[...document.querySelectorAll(".year")].map((e) => e.innerText)'), ['2027 고1', '2028 고2']);
@@ -53,7 +60,10 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
   const g = await groups(), plain = (s) => s.replace(/\s/g, ''), same = (a, codes, what) => assert.deepEqual(a.map(plain).map((x, i) => (codes[i] && !/\$/.test(names[codes[i]]) ? x : '식')), codes.map((c) => (/\$/.test(names[c]) ? '식' : plain(names[c]))), what);
   assert.deepEqual(Object.keys(g), ['마지막에 맞힌 유형', '여러 달 틀린 유형', '틀린 뒤로 기록이 없는 유형']);
   same(g['마지막에 맞힌 유형'], ['A', 'C'], '맞힘'); same(g['여러 달 틀린 유형'], ['B', 'D', 'E'], '여러 달'); same(g['틀린 뒤로 기록이 없는 유형'].slice(0, 1), ['F'], '모름'); assert.equal(g['틀린 뒤로 기록이 없는 유형'].length, 3);
-  assert.deepEqual(await js('[...document.querySelector("[aria-label=\\"여러 달 틀린 유형\\"] li .dots").querySelectorAll("i")].map((e) => e.className)'), ['wrong', 'wrong', '', '', 'wrong', '', '', '', '', 'wrong', '', '']);
+  assert.deepEqual(await js('[...document.querySelector("[aria-label=\\"여러 달 틀린 유형\\"] li .dots").querySelectorAll(".sign")].map((e) => e.classList[1])'), ['wrong', 'wrong', 'none', 'none', 'wrong', 'none', 'none', 'none', 'none', 'wrong', 'none', 'none']);
+  await signs('한 해'); assert.deepEqual(await js('[...document.querySelectorAll(".types-key")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())'), ['틀린 달 맞힌 달 기록 없는 달'], '부호 설명은 한 번만');
+  assert.deepEqual(await js('[...document.querySelector(".story-head .dots").children].map((e) => e.innerText)'), ['3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월', '1월', '2월']);
+  assert.match(await text('[aria-label="여러 달 틀린 유형"] li .sr'), /^2027년 3월 틀림, 2027년 4월 틀림, 2027년 7월 틀림, 2027년 12월 틀림$/);
   await click('', '[aria-label="마지막에 맞힌 유형"] li > button'); const say = (await text('[aria-label="마지막에 맞힌 유형"] .log')).replace(/\s+/g, '');
   assert.equal(say, `2027. 3. 5. 시너지 ${nos('A1 A2').join(', ')}번 틀림 2027. 7. 3. 시너지 ${no('A3')}번 틀림${no('A1')}번 맞힘 2028. 2. 8. 시너지 ${nos('A2 A3').join(', ')}번 맞힘`.replace(/\s+/g, '')); ok('유형 세 묶음, 누르면 날짜와 번호');
 
@@ -62,17 +72,19 @@ await screen({ db, port: 4420 }, async ({ js, text, has, click, pick, student, p
   await click('', '.bars button[aria-label^="2027년 3월"]'); assert.equal(await js('!!document.querySelector(".month-log")'), false); ok('달을 누르면 그 달 기록, 푼 수는 아는 시험에만');
   await click('', '.bars button[aria-label^="2027년 3월"]'); await fits('1년치');
   await size(390); await js('location.reload()'); await wait(1200); await has('달마다 틀린 문제', '#months'); await wait(200);
-  assert.deepEqual(await js('(() => { const b = document.querySelector(".months-box"); return [b.scrollWidth > b.clientWidth, Math.abs(b.scrollLeft + b.clientWidth - b.scrollWidth) < 2, document.documentElement.scrollWidth]; })()'), [true, true, 390], '좁으면 상자 안에서만 밀리고 요즘 달부터 보인다'); await even('390'); if (shots) await shot(path.join(shots, '확인_390.png')); await size(1440);
+  assert.deepEqual(await js('(() => { const b = document.querySelector(".months-box"); return [b.scrollWidth > b.clientWidth, Math.abs(b.scrollLeft + b.clientWidth - b.scrollWidth) < 2, document.documentElement.scrollWidth]; })()'), [true, true, 390], '좁으면 상자 안에서만 밀리고 요즘 달부터 보인다'); await even('390'); await signs('390'); await size(360); await signs('360'); await size(390); if (shots) await shot(path.join(shots, '확인_390.png')); await size(1440);
 
   await into('가상한달'); await has('2027년 1월 기록만 있습니다.', '#months'); assert.equal(await js('!!document.querySelector(".bars, .stories")'), false); await fits('한 달'); ok('한 달치뿐이면 한 줄만');
   await into('가상없음'); await has('아직 기록이 없습니다.'); assert.equal(await js('!!document.getElementById("months")'), false); ok('기록이 없으면 카드도 없음');
 
   await into('가상많음'); await has('달마다 틀린 문제', '#months'); await click('달마다 변화', '#months h2 button');
   const took = await js('(async () => { const t = performance.now(); document.querySelector("#months h2 button").click(); while (!document.querySelector(".bars")) await new Promise((r) => requestAnimationFrame(r)); return performance.now() - t; })()');
-  assert.ok(took < 1000, `${took}`); ok(`1년치 기록 200개(문항 ${db.tracking_records.filter((r) => r.student_id === uid(4)).reduce((n, r) => n + r.solved.length, 0)}개): 펼치는 데 ${Math.round(took)}ms`); await fits('많음'); await even('많음');
+  assert.ok(took < 1000, `${took}`); ok(`1년치 기록 200개(문항 ${db.tracking_records.filter((r) => r.student_id === uid(4)).reduce((n, r) => n + r.solved.length, 0)}개): 펼치는 데 ${Math.round(took)}ms`); await fits('많음'); await even('많음'); await signs('많음');
 
-  await into('가상사진'); await has('달마다 틀린 문제', '#months'); await fits('사진'); await even('사진'); await size(1440, 1000); await js('scrollTo(0, 0)');
-  if (shots) { await shot(path.join(shots, '01_달마다변화_가짜학생.png')); await click('', '[aria-label="여러 달 틀린 유형"] li > button'); await js('scrollTo(0, 0)'); await wait(150); await shot(path.join(shots, '02_유형을_누른_모습_가짜학생.png')); }
+  for (const [name, n] of [['가상두해', 20], ['가상세해', 32]]) { await into(name); await has('달마다 틀린 문제', '#months'); assert.equal((await bars()).length, n); await fits(name); for (const w of [1440, 768, 390, 360]) { await size(w); await wait(120); await signs(`${name} ${w}`); } await size(1440); } ok('20달·32달도 달 이름이 겹치거나 넘치지 않음');
+
+  await into('가상사진'); await has('달마다 틀린 문제', '#months'); await fits('사진'); await even('사진'); await signs('사진'); const once = await js('[...document.querySelectorAll("[aria-label=\\"여러 달 틀린 유형\\"] > ul > li > button")].map((b) => b.querySelectorAll(".sign.wrong").length)'); console.log(`    여러 달 틀린 유형마다 ✕ 수: ${once}`); await size(1440, 1000); await js('scrollTo(0, 0)');
+  if (shots) { await size(1100, 1000); await js('document.querySelectorAll("header.generator-topbar, .side, #redo, #units, #log, #wrong-types, .subjects").forEach((e) => { e.style.display = "none"; }); document.querySelector(".split").style.display = "block"; scrollTo(0, 0)'); await wait(200); await shot(path.join(shots, '04_부호바꿈.png')); }
   await js('location.reload()'); await wait(1200); await has('달마다 틀린 문제', '#months'); ok('펼쳐 둔 것을 기억');
 });
 console.log('모두 통과');

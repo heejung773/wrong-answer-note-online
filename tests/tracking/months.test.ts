@@ -63,6 +63,16 @@ test('푼 수는 아는 기록에만', () => {
   assert.deepEqual([...change(book, exam, note, pdf).known], [[exam.id, 3], [pdf.id, 2]]);
 });
 
+test('달 표시 = 그 달 마지막 기록의 결과. 하나라도 틀렸으면 틀림', () => {
+  const marks = (...sessions: Session[]) => { const c = change(...sessions); return [...c.later, ...c.often, ...c.unknown].map((t) => [t.code, t.marks, t.wrongMonths]); };
+  assert.deepEqual(marks(on('2027-03-01', [1]), on('2027-03-20', [], { solved: [1] })), [['가', ['right'], 1]]);
+  assert.deepEqual(marks(on('2027-03-01', [1]), on('2027-03-10', [], { solved: [1] }), on('2027-03-20', [2])), [['가', ['wrong'], 1]]);
+  assert.deepEqual(marks(on('2027-03-01', [1]), on('2027-03-20', [2], { solved: [1, 2] })), [['가', ['wrong'], 1]]); // 같은 날 맞힘과 틀림
+  // 여러 달 틀렸지만 앞 달은 그 달 안에 다시 맞혀, 틀림 표시가 하나뿐인 줄
+  const c = change(on('2027-03-01', [1]), on('2027-03-20', [], { solved: [1] }), on('2027-04-01', [2]));
+  assert.deepEqual([codes(c.often), c.often[0].marks, c.often[0].wrongMonths], ['가', ['right', 'wrong'], 2]);
+});
+
 test('차례: 여러 달 틀린 유형은 틀린 달이 많은 것부터, 나머지는 요즘 것부터', () => {
   assert.deepEqual(groups(on('2027-03-01', [1, 11]), on('2027-04-01', [2, 12]), on('2027-05-01', [3])), ['', '가,나', '']);
   assert.deepEqual(groups(on('2027-03-01', [11]), on('2027-05-01', [3])), ['', '', '가,나']);
@@ -78,6 +88,9 @@ test('진짜 색인으로 1년치(기록 200개·문항 3,000개): 이미 있는
   // 마지막으로 틀린 달로 나눠 더한 '아직 틀림' = 다시 풀 문제, 달마다의 수 = 오답 기록의 그 달 문항
   const summary = wrongTypes(real, events), log = wrongLog(real, events, summary), left = new Set(redoList(real, events).map((r) => r.problem.key));
   for (const m of c.months) { const ids = new Set(log.rows.filter((r) => r.date.startsWith(m.id)).flatMap((r) => r.items.map((i) => i.problem.key))); assert.deepEqual([m.left + m.again, m.left], [ids.size, [...ids].filter((k) => left.has(k)).length], m.id); }
+  // 묶음과 마지막 표시가 어긋나지 않는다: 마지막에 맞힌 유형은 맞음, 나머지는 틀림
+  const end = (t: TypeStory) => t.marks.findLast(Boolean); assert.ok(c.later.length > 0 && c.often.length > 0);
+  assert.ok(c.later.every((t) => end(t) === 'right')); assert.ok([...c.often, ...c.unknown].every((t) => end(t) === 'wrong')); assert.ok(c.often.every((t) => t.wrongMonths > 1) && c.unknown.every((t) => t.wrongMonths === 1));
   // 틀린 적이 있는 유형은 세 묶음 가운데 하나에 꼭 한 번
   assert.deepEqual([...c.later, ...c.often, ...c.unknown].map((t) => t.code).sort(), summary.types.map((t) => t.code).sort());
 });

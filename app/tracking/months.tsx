@@ -34,7 +34,7 @@ function Months({ catalog, events, sessions }: { catalog: Catalog; events: Event
   return <>
     <Bars months={months} at={at} onPick={(id) => setAt(id === at ? '' : id)} />
     {rows.length > 0 && <section className="month-log" aria-label={`${say(at)} 기록`}><h3>{say(at)}</h3><LogList rows={rows} known={change.known} /></section>}
-    {change.later.length + change.often.length + change.unknown.length > 0 && <p className="key types-key"><span><i className="left" />틀린 달</span><span><i className="right" />맞힌 달</span><span><i className="both" />둘 다</span></p>}
+    {change.later.length + change.often.length + change.unknown.length > 0 && <p className="key types-key"><span><Sign of="wrong" />틀린 달</span><span><Sign of="right" />맞힌 달</span><span><Sign of={null} />기록 없는 달</span></p>}
     <Types title="마지막에 맞힌 유형" list={change.later} months={months} />
     <Types title="여러 달 틀린 유형" list={change.often} months={months} />
     <Types title="틀린 뒤로 기록이 없는 유형" list={change.unknown} months={months} />
@@ -63,7 +63,11 @@ function Bars({ months, at, onPick }: { months: Month[]; at: string; onPick: (id
   </section>;
 }
 
-const MARK_NAME: Record<Exclude<Mark, null>, string> = { wrong: '틀림', right: '맞힘', both: '틀림과 맞힘' };
+const MARK_NAME: Record<Exclude<Mark, null>, string> = { wrong: '틀림', right: '맞힘' };
+/** ✕ 틀림 / ○ 맞힘 / · 기록 없음. 글꼴마다 모양이 달라 그려서 쓴다. 이름은 곁의 글이 읽어 준다 */
+const Sign = ({ of }: { of: Mark }) => <svg className={`sign ${of ?? 'none'}`} viewBox="0 0 12 12" aria-hidden="true">{of === 'wrong' ? <path d="M2 2 10 10M10 2 2 10" /> : of === 'right' ? <circle cx="6" cy="6" r="4.4" /> : <circle cx="6" cy="6" r="1.2" />}</svg>;
+/** 달 이름: 열두 달까지는 모두 '3월', 많으면 첫 칸만 '3월'이고 나머지는 숫자, 두 해가 넘으면 석 달에 한 번 */
+const monthName = (m: Month, i: number, all: number) => (i > 0 && all > 24 && i % 3 ? '' : `${Number(m.id.slice(5))}${i === 0 || all <= 12 ? '월' : ''}`);
 
 /** 유형마다 한 줄: 이름과 달마다의 표시. 누르면 날짜와 문제 번호 */
 function Types({ title, list, months }: { title: string; list: TypeStory[]; months: Month[] }) {
@@ -71,11 +75,11 @@ function Types({ title, list, months }: { title: string; list: TypeStory[]; mont
   if (!list.length) return null;
   const grid = { '--n': months.length } as CSSProperties;
   return <section className="stories" aria-label={title} style={grid}>
-    <div className="story-head"><h3>{title}</h3><div className="dots" aria-hidden="true">{months.map((m) => <small key={m.id}>{Number(m.id.slice(5))}</small>)}</div></div>
+    <div className="story-head"><h3>{title}</h3><div className="dots" aria-hidden="true">{months.map((m, i) => <small key={m.id}>{monthName(m, i, months.length)}</small>)}</div></div>
     <ul>{(all ? list : list.slice(0, FIRST)).map((t) => <li key={t.code}>
       <button type="button" aria-expanded={open === t.code} onClick={() => setOpen(open === t.code ? '' : t.code)}>
         <span className="name"><MathText title>{t.name}</MathText> <small>{shortUnit(t.unit)}</small></span>
-        <span className="dots">{t.marks.map((m, i) => <i key={months[i].id} className={m ?? undefined} title={m ? `${say(months[i].id)} ${MARK_NAME[m]}` : undefined} />)}<span className="sr">{t.marks.flatMap((m, i) => (m ? `${say(months[i].id)} ${MARK_NAME[m]}` : [])).join(', ')}</span></span></button>
+        <span className="dots">{t.marks.map((m, i) => <span key={months[i].id} title={m ? `${say(months[i].id)} ${MARK_NAME[m]}` : undefined}><Sign of={m} /></span>)}<span className="sr">{t.marks.flatMap((m, i) => (m ? `${say(months[i].id)} ${MARK_NAME[m]}` : [])).join(', ')}</span></span></button>
       {open === t.code && <ul className="log">{t.days.map((d) => <li key={d.id}><span>{shortDate(d.date)}</span><span>{nameOf(d.book)}</span><p>{d.wrong.length > 0 && <span className="miss">{numbersIn(d.wrong, d.book)} 틀림</span>}{d.right.length > 0 && <span className="hit">{numbersIn(d.right, d.book)} 맞힘</span>}</p></li>)}</ul>}
     </li>)}</ul>
     {!all && list.length > FIRST && <button type="button" className="btn small plain" onClick={() => setAll(true)}>더 보기 <span className="count">{list.length - FIRST}개 남음</span></button>}

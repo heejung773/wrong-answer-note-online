@@ -12,8 +12,8 @@ import { isExam, kindOf } from './exams.ts';
 import { lastEvents } from './recommend.ts';
 import { fromNote, type Event, type Period, type Session } from './records.ts';
 
-/** 그 달에 그 유형을 틀렸나, 맞혔나, 둘 다인가. 확실한 기록이 없으면 null */
-export type Mark = 'wrong' | 'right' | 'both' | null;
+/** 그 달에 그 유형이 마지막으로 나온 기록의 결과: 하나라도 틀렸으면 wrong. 확실한 기록이 없으면 null (선생님 2027-01-02) */
+export type Mark = 'wrong' | 'right' | null;
 export type Month = {
   /** '2027-03' */
   id: string;
@@ -25,7 +25,7 @@ export type Month = {
 };
 /** 그 유형이 나온 기록 한 번 */
 export type Day = { id: string; date: string; book: string; wrong: Problem[]; right: Problem[] };
-export type TypeStory = { code: string; name: string; unit: string; /** months 와 같은 차례 */ marks: Mark[]; /** 옛것부터 */ days: Day[] };
+export type TypeStory = { code: string; name: string; unit: string; /** months 와 같은 차례 */ marks: Mark[]; /** 틀린 적이 있는 달 수. 그 달 안에 다시 맞혀 표시가 맞음인 달도 센다 */ wrongMonths: number; /** 옛것부터 */ days: Day[] };
 export type Change = {
   /** 첫 기록의 달부터 마지막 기록의 달까지 빠짐없이 */
   months: Month[];
@@ -92,11 +92,10 @@ export function changeOf(catalog: Catalog, events: Event[], sessions: Session[])
   for (const [code, map] of stories) {
     const days = [...map.values()], bad = new Set(days.filter((d) => d.wrong.length).map((d) => monthOf(d.date)));
     if (!bad.size) continue;
-    const good = new Set(days.filter((d) => d.right.length).map((d) => monthOf(d.date))), { typeName, unit } = about.get(code)!;
-    const story: TypeStory = { code, name: typeName, unit, days, marks: ids.map((m) => (bad.has(m) ? (good.has(m) ? 'both' : 'wrong') : good.has(m) ? 'right' : null)) };
+    const lastOf = new Map(days.map((d) => [monthOf(d.date), d.wrong.length ? 'wrong' as const : 'right' as const])), { typeName, unit } = about.get(code)!;
+    const story: TypeStory = { code, name: typeName, unit, days, marks: ids.map((m) => lastOf.get(m) ?? null), wrongMonths: bad.size };
     out[!days.at(-1)!.wrong.length ? 'later' : bad.size > 1 ? 'often' : 'unknown'].push(story);
   }
   const recent = (a: TypeStory, b: TypeStory) => b.days.at(-1)!.date.localeCompare(a.days.at(-1)!.date) || a.code.localeCompare(b.code);
-  const times = (t: TypeStory) => t.marks.filter((m) => m === 'wrong' || m === 'both').length;
-  return { months, known, later: out.later.sort(recent), often: out.often.sort((a, b) => times(b) - times(a) || recent(a, b)), unknown: out.unknown.sort(recent) };
+  return { months, known, later: out.later.sort(recent), often: out.often.sort((a, b) => b.wrongMonths - a.wrongMonths || recent(a, b)), unknown: out.unknown.sort(recent) };
 }
