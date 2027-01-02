@@ -26,7 +26,6 @@
   .card > .body { padding: 14px 16px; }
   .body > * + * { margin-top: 12px; }
   .muted { color: var(--ink3); font-size: 14px; font-weight: 400; }
-  .strong { font-weight: 700; margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
   label.field { display: block; }
@@ -111,11 +110,12 @@
   .rx-before { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--soft); display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .rx-before b { color: var(--teal); font-size: 14.5px; } .rx-before small { color: var(--ink3); }
   .katex { font-size: 1.15em; } .stick { white-space: nowrap; } h3 .katex:has(.mfrac), h4 .katex:has(.mfrac) { display: inline-block; padding-bottom: 3px; }
-  .item { border: 1px solid #304057; background: var(--field); border-radius: 8px; min-height: 38px; padding: 3px 9px; font-size: 14px; color: var(--ink2); }
   .numbers { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 9px 12px; font-size: 15.5px; }
   .numbers + .row { margin-top: 8px; } .numbers p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .numbers small { color: var(--ink3); font-size: 13px; white-space: nowrap; }
-  /* 틀린 번호와 오답노트 단추는 한 줄에 */
-  .redo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; } .redo .numbers { flex: 1 1 320px; } .redo .row { margin: 0; } .redo > p { flex-basis: 100%; margin: 0; }
+  /* 틀린 번호: 이름 · 번호 상자 · 단추. 단추가 없는 줄도 상자 너비가 같다 */
+  #redo > .body { display: grid; grid-template-columns: auto minmax(260px, 1fr) auto; gap: 12px 10px; } #redo > .body > * { grid-column: 1 / -1; margin: 0; }
+  .redo { display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 8px; } .redo .row { margin: 0; } .redo > p { grid-column: 1 / -1; margin: 0; }
+  .numbers .of { color: var(--ink2); font-size: 14px; } .numbers .item { border: 0; background: none; padding: 0; min-height: 0; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted var(--ink3); text-underline-offset: 4px; } .numbers .item:hover { color: var(--teal2); }
   .level { color: var(--ink3); font-size: 13.5px; margin-right: 6px; }
   .gap { margin-top: 12px; }
   .fold > summary { cursor: pointer; color: var(--ink2); font-weight: 700; padding: 6px 0; }
@@ -173,7 +173,6 @@
   & .check { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 4px; cursor: pointer; color: var(--ink2); }
   & .check input { width: 18px; height: 18px; accent-color: #14a394; }
   & .wait { min-height: 160px; }
-  & .exam { display: grid; grid-template-columns: 190px 1fr; gap: 8px; padding: 5px 0; align-items: start; } & .exam > span { color: var(--ink2); font-size: 14px; padding-top: 7px; } & .exam > .row { gap: 6px; }
   & .problem { background: var(--field); border: 1px solid #304057; border-radius: 10px; padding: 12px 14px; max-height: 50vh; overflow: auto; } & .problem p + p { margin-top: 8px; }
 }
 
@@ -193,7 +192,7 @@
     .units li { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); } .type-box { padding: 7px 10px; } .type-head { flex-wrap: wrap; } .type-head > div { flex-basis: 100%; }
     /* 좁으면 이름 아래에 수: 다섯 과목이 두 줄에 들어간다 */
     .subjects .tabs { flex-basis: 100%; } .tabs button { flex: 1 1 30%; padding: 3px 4px 5px; } .tabs b { display: block; margin: 0; }
-    .exam { grid-template-columns: 1fr; gap: 2px; }
+    #redo > .body, .redo { grid-template-columns: minmax(0, 1fr); }
     .stack, .stack tbody, .stack tr { display: block; } .stack thead { display: none; }
     .stack tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } .stack tr:last-child { border-bottom: 0; }
     .stack td { display: block; border: 0; padding: 2px 0; text-align: left; }

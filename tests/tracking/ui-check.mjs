@@ -97,14 +97,16 @@ try {
   };
   const picked = (name) => js(`(() => { const e = document.querySelector('main select[aria-label="${name}"]'); return e && e.selectedOptions[0]?.text; })()`);
   const student = (name) => pick('학생', name);
-  /** 그 과목에서 센 틀린 문제 수. 과목 탭의 수 = 교재별 줄의 번호와 시험 단추 = 단원 그래프의 합. 번호를 다시 적는 칸은 눌러야 열린다 */
+  /** 그 과목에서 센 틀린 문제 수. 과목 탭의 수 = 교재별 줄의 번호와 유사문제·시험의 문항 = 단원 그래프의 합. 번호를 다시 적는 칸은 눌러야 열린다 */
   const attempts = async () => {
     const x = await js(`({ tab: Number(document.querySelector(".subjects [aria-selected=true] span").innerText), units: [...document.querySelectorAll("#units b")].reduce((n, e) => n + Number(e.innerText.match(/^(\\d+)개$/)[1]), 0),
-      numbers: document.querySelectorAll("#redo .item").length + [...document.querySelectorAll("#redo .numbers")].flatMap((e) => { const c = e.cloneNode(true); c.querySelectorAll("small").forEach((t) => t.remove()); return c.querySelector("p") ? [...c.querySelectorAll("p")].map((p) => p.textContent) : [c.textContent]; }).reduce((n, t) => n + t.split(",").reduce((m, r) => { const [a, b = a] = r.split("-").map(Number); return m + b - a + 1; }, 0), 0),
+      numbers: document.querySelectorAll("#redo .item").length + [...document.querySelectorAll("#redo .numbers")].filter((e) => !e.querySelector(".item")).flatMap((e) => { const c = e.cloneNode(true); c.querySelectorAll("small").forEach((t) => t.remove()); return c.querySelector("p") ? [...c.querySelectorAll("p")].map((p) => p.textContent) : [c.textContent]; }).reduce((n, t) => n + t.split(",").reduce((m, r) => { const [a, b = a] = r.split("-").map(Number); return m + b - a + 1; }, 0), 0),
       again: document.querySelectorAll(".type-box .wrong, .log, .missed, .total").length })`);
     assert.deepEqual([x.units, x.numbers, x.again], [x.tab, x.tab, 0], JSON.stringify(x));
+    // 교재·유사문제·시험 모두 한 줄 꼴: 이름은 한 번, 상자 자리는 같게
+    const lines = await js('[...document.querySelectorAll("#redo .redo")].map((e) => { const r = e.querySelector(".numbers").getBoundingClientRect(); return [e.querySelector("b").textContent, Math.round(r.left), Math.round(r.right)]; })'); assert.deepEqual([new Set(lines.map((r) => r[0])).size, new Set(lines.map((r) => `${r[1]} ${r[2]}`)).size], [lines.length, lines.length && 1], JSON.stringify(lines));
     const shown = await text('.cards'), name = await picked('학생');
-    assert.equal(shown.split(name).length, 2, `이름은 한 번만: ${name}`); assert.ok(shown.split('틀린 문제').length <= 2 + Number(shown.includes('만든 유사문제지에서')) + Number(shown.includes('남은 틀린')), '틀린 문제라는 말은 한 번만'); assert.ok(!/누적|나중에 맞힌/.test(shown)); return x.tab;
+    assert.equal(shown.split(name).length, 2, `이름은 한 번만: ${name}`); assert.ok(shown.split('틀린 문제').length <= 2 + Number(shown.includes('남은 틀린')), '틀린 문제라는 말은 한 번만'); assert.ok(!/누적|나중에 맞힌/.test(shown)); return x.tab;
   };
   /** 오답분석의 과목 탭 */
   const subject = async (name) => { await click(name, '[role=tab]'); await until(`${name} 탭`, async () => (await text('[role=tab][aria-selected=true] b')) === name); };
@@ -411,15 +413,16 @@ try {
   const offs = () => js('[...document.querySelectorAll("[aria-label=\\"볼 자료\\"] label")].filter((e) => !e.querySelector("input").checked).map((e) => e.innerText.trim())');
   const whole = await attempts();
   await wait(1500); // 늦게 온 글이 화면을 밀면 엉뚱한 데를 누른다
+  assert.deepEqual(await js('[...document.querySelectorAll("#redo-naesin .of, #redo-mock .of")].map((e) => e.textContent)'), ['동화고2 2026 1중간', '고3 2026 9월 모평']);
   await both('19_약점_합침');
-  await flip('내신'); await flip('고3 모의고사'); await until('둘 끔', async () => (await offs()).join() === '내신,고3 모의고사'); assert.equal(await js('!!document.getElementById("redo-exams")'), false); const only = await attempts();
+  await flip('내신'); await flip('고3 모의고사'); await until('둘 끔', async () => (await offs()).join() === '내신,고3 모의고사'); assert.equal(await js('!!document.querySelector("#redo-naesin, #redo-mock")'), false); const only = await attempts();
   await flip('시너지'); await has('켜 둔 자료에는 기록이 없습니다');
   await flip('내신'); await until('내신만', async () => (await offs()).join() === '시너지,고3 모의고사'); const school = await attempts();
   await flip('내신'); await flip('고3 모의고사'); await until('모의만', async () => (await offs()).join() === '시너지,내신'); const mockN = await attempts();
   assert.equal(school, 3);
   assert.equal(only + school + mockN, whole);
   await flip('시너지'); await flip('내신'); assert.equal(await attempts(), whole);
-  await click('', '#redo-exams .item'); await until('시험 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()'));
+  await click('', '#redo-naesin .item, #redo-mock .item'); await until('시험 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()'));
   await shot('20_시험문항'); await click('닫기');
   await tab('record', '지난 기록'); await click('지우기', 'tbody tr button'); await click('지우기'); await until('시험 기록 지워짐', () => !records().some((r) => r.textbook.startsWith('mock/')));
   await tab('weak', '볼 자료'); assert.ok(!(await text('main')).includes('고3 모의고사'));
@@ -430,7 +433,7 @@ try {
   await pick('학교', '와부고');
   await pick('시험', '고1 2026 1중간'); await has('와부고1 2026 1중간 번호 넣기');
   await setDate('2027-04-27'); await type('input[name=wrong]', '3'); await click('와부고1 2026 1중간 저장'); await has('방금 저장한 기록');
-  await tab('weak', '볼 자료'); await subject('공통수학1'); await click('', '#redo-exams .item');
+  await tab('weak', '볼 자료'); await subject('공통수학1'); await click('', '#redo-naesin .item, #redo-mock .item');
   await until('문제 글', () => js('document.querySelector("dialog .problem")?.innerText.length > 10')); await shot('21_시험문항_글'); await click('닫기');
   ok('그림이 없는 시험 문항은 문제 글과 수식으로 보임');
 
@@ -474,7 +477,7 @@ try {
       await turn('고1'); await turn('고2'); assert.equal(await now(), want[0]); await turn('고2'); assert.equal(await now(), want[0] + want[1]);
     }
   }
-  await click('', '#redo-exams .item'); await until('고1·고2 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()')); await click('닫기');
+  await click('', '#redo-naesin .item, #redo-mock .item'); await until('고1·고2 그림', () => js('(() => { const i = document.querySelector("dialog img"); return i?.complete && i.naturalWidth > 50; })()')); await click('닫기');
   ok(`고1·고2 모의고사: 학년 → 연도 → 회차, 과목마다 나뉨(고1+고2: ${seen.join(', ')}), 학년마다 켜고 끄기, 그림`);
 
   // ── 고쟁이 ──
@@ -669,6 +672,13 @@ try {
   await click('유사문제 풀기', '#wrong-types h2 button'); await ready('시너지 220'); assert.equal(await chosen(), 3, '접었다 펴도 고른 것은 그대로'); assert.deepEqual(await on(), first3);
   await mode('유형별'); assert.deepEqual([await now(), await boxes(), await chosen()], ['유형별', typed, 3]); assert.match(await text(`[id="type-${same2}"] .type-head`), /3문항 고름/); await openType(same2); assert.deepEqual(await on(), first3); await openType(same2, '닫기');
   await mode('번호별'); await row('고쟁이 19'); await ready('고쟁이 19'); assert.equal(await chosen(), 6); await click('저장만'); await has('6문항 · 아직 채점 전', '#sheets'); assert.ok(first3.every((x) => db().tracking_sheets.at(-1).items.some((i) => i.twin === x)), '두 번호에서 고른 것이 한 장으로'); assert.deepEqual(Object.keys(db().tracking_sheets.at(-1).items[0]).sort(), ['key', 'label', 'level', 'no', 'parent', 'subject', 'twin', 'type']);
+  // 채점 결과를 넣으면 유사문제도 한 줄로. 이름을 누르면 그 문제
+  await click('유사문제 채점결과 넣기', '#sheets button'); await has('번호 넣기'); await type('input[name=wrong]', '1, 4'); await click('', '#save'); await has('방금 저장한 기록'); await tab('weak', '유사문제 풀기'); await has('유사문제', '#redo'); await wait(1500); assert.equal(await attempts(), 7);
+  // 시너지 원본이 실렸던 것은 시너지 줄에 그 번호로, 나머지(변형·교과서 등)는 유사문제 줄에 이름으로
+  const made3 = db().tracking_sheets.at(-1).items.filter((i) => i.no === 1 || i.no === 4), own = made3.filter((i) => i.key?.startsWith('synergy-')), line = await js('document.getElementById("redo-sheet").innerText.replace(/\\s+/g, " ").trim()');
+  assert.deepEqual(line.split(', ').sort(), made3.filter((i) => !own.includes(i)).map((i) => i.label).sort()); for (const i of own) assert.ok((await text('#issued')).split(/\D+/).includes(String(Number(i.key.split('/')[1]))), i.key);
+  assert.ok((await text('#redo')).split('유사문제').length === 2); await both('43_유사문제줄');
+  await click('', '#redo-sheet .item'); await has('난이도', 'dialog'); await click('닫기', 'dialog button');
   const again = async () => { await js('window.before = true'); await cdp('Page.reload'); await until('새로 열림', async () => !(await js('window.before')) && await js('!!document.querySelector("#wrong-types")')); };
   await again(); assert.equal(await now(), '번호별'); await click('유사문제 풀기', '#wrong-types h2 button'); await again(); assert.deepEqual([await js('document.querySelectorAll(".type-box").length'), await js('document.querySelectorAll("#units li").length > 0')], [0, true], '유사문제만 접힌 채');
   await js('document.querySelector("#wrong-types h2 button").focus()'); for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); await wait(150); assert.equal(await now(), '번호별'); await mode('유형별'); assert.equal(await js('localStorage.getItem("tracking-similar")'), 'open');
