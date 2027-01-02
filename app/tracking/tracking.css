@@ -9,6 +9,7 @@
 
   /* 머리말은 만들기 화면 것(.generator-topbar)에 가운데 메뉴만 더한다 */
   & .generator-topbar { margin-bottom: 14px; }
+  .home { display: flex; align-items: center; gap: inherit; min-height: 44px; margin: -2px 0; border-radius: 10px; text-decoration: none; cursor: pointer; } .home h1 { transition: color .15s; } & .home:hover h1 { color: #99f6e4; } .home:hover img { filter: brightness(1.15); }
   & .generator-topbar nav { display: flex; gap: 4px; flex: 1; }
   & .generator-topbar nav a { padding: 8px 14px; border-radius: 8px; color: var(--ink3); text-decoration: none; font-weight: 700; white-space: nowrap; }
   & .generator-topbar nav a:hover { color: var(--ink); }

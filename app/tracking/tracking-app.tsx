@@ -247,8 +247,11 @@ function Frame({ children, page }: { children: ReactNode; page?: PageId }) {
       <div className="tracking">
         <header className="generator-topbar">
           <div className="generator-topbar-brand">
-            <Image src="/dasan-mirae-logo.png" alt="학원 로고" width={40} height={40} priority className="size-10 shrink-0 rounded-full" />
-            <h1>오답추적</h1>
+            {/* 메뉴의 오답입력과 같다(고른 학생도 적던 번호도 그대로). 이미 그 화면이면 주소가 안 바뀌므로 맨 위로만 */}
+            <a href="#record" className="home" aria-label="오답추적 첫 화면" onClick={() => scrollTo(0, 0)}>
+              <Image src="/dasan-mirae-logo.png" alt="" width={40} height={40} priority className="size-10 shrink-0 rounded-full" />
+              <h1>오답추적</h1>
+            </a>
           </div>
           <nav aria-label="오답추적 화면">{(Object.keys(PAGES) as PageId[]).map((id) => <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{PAGES[id][0]}</a>)}</nav>
           <div className="generator-topbar-tools">

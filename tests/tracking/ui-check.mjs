@@ -138,7 +138,7 @@ try {
         await wait(60);
         const bad = await js(`(() => {
           const head = document.querySelector('header.generator-topbar'), box = head.getBoundingClientRect(), out = [];
-          const items = [...head.querySelectorAll('img, h1, a, button')].map((e) => {
+          const items = [...head.querySelectorAll('img, h1, a:not(.home), button')].map((e) => {
             const range = document.createRange(); range.selectNodeContents(e);
             const a = e.getBoundingClientRect(), b = e.matches('img') ? a : range.getBoundingClientRect(); // 글자가 제 칸을 넘친 것까지
             return { name: e.innerText || '로고', group: e.closest('nav, .generator-topbar-brand, .generator-topbar-tools'), l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), t: a.top, b: a.bottom };
@@ -340,6 +340,14 @@ try {
     const look = await js('[...document.querySelectorAll(".side select")].map((e) => { const c = getComputedStyle(e); return [e.ariaLabel, c.borderTopColor, c.borderTopWidth, parseFloat(c.fontSize), Number(c.fontWeight)]; })'), on = look.filter((x) => x[1] === 'rgb(94, 234, 212)');
     assert.deepEqual(on.map((x) => x[0]), ['학생']); assert.ok(on[0][2] === '2px' && on[0][3] >= 17 && on[0][4] >= 700 && look.filter((x) => x !== on[0]).every((x) => x[3] < on[0][3] && x[4] < 700), JSON.stringify(look));
   }
+  // ── 로고와 '오답추적': 오답입력 맨 위로. 고른 학생과 적던 번호는 메뉴로 옮길 때처럼 그대로 ──
+  await tab('record', '번호 넣기'); await type('input[name=wrong]', '3, 5'); await tab('weak', '학년'); await size(1440, 500); await js('scrollTo(0, 200)'); const who = [await picked('연도'), await picked('학년'), await picked('학생')];
+  for (const sel of ['header .home img', 'header .home h1']) {
+    await tab('weak', '학년'); assert.equal(await js(`document.querySelector('${sel}').closest('a').ariaLabel`), '오답추적 첫 화면'); await click('', sel);
+    await until('오답입력', () => js("location.hash === '#record' && scrollY === 0 && document.querySelector('header nav a[aria-current]').hash === '#record'")); assert.deepEqual([await picked('연도'), await picked('학년'), await picked('학생')], who); assert.equal(await js('document.querySelector("input[name=wrong]").value'), '3, 5');
+  }
+  await js('scrollTo(0, 300)'); assert.ok(await js('scrollY') > 0); await js("document.querySelector('header .home').click()"); await until('맨 위', () => js('scrollY === 0')); await type('input[name=wrong]', ''); await size(1440, 900);
+  ok('로고와 오답추적 글자를 누르면 오답입력 맨 위로, 고른 학생과 적던 번호 그대로');
   ok('고른 학생 칸만 도드라짐(오답입력·오답분석 같음), 이름은 그 칸에만');
   await tab('record', '번호 넣기'); await student('가상하나(도농)'); await until('도농', async () => (await picked('학생')) === '가상하나(도농)');
   await setDate('2027-02-01'); await type('input[name=wrong]', '1-130'); await has('번호 칸 130개'); assert.equal(await js('document.querySelector(".fold").open'), false); await click('번호 칸 130개'); await until('펼침', () => js('document.querySelector(".fold").open')); await shot('07_번호칸접힘');
