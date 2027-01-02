@@ -179,6 +179,10 @@ class AnswerCorrectionTest(unittest.TestCase):
         found = lines(make([101, 102, 103], answers, book))
         self.assertEqual([line for line in found if line.startswith("※")], ["※ 교재 102번: 교재 정답 오류로 고쳤습니다. (교재 25 → 바른 답 26)"])
         self.assertEqual(found.count("26"), 1)
+        with mock.patch.object(generate, "_load_single_algebra_answer", side_effect=lambda url, key, bucket, n: (n, PNG)):
+            fixed = generate.load_synergy_algebra_answers("", "", "", [1253, 1254, 1255])
+        self.assertEqual(fixed, {1253: PNG, 1254: "②", 1255: PNG})
+        self.assertEqual(lines(make([1253, 1254], fixed, book)).count("※ 교재 1254번: 교재 정답 오류로 고쳤습니다. (교재 ① → 바른 답 ②)"), 1)
         self.assertNotIn("고쳤습니다", "\n".join(lines(make([101, 103], answers, book))))
 
     def test_common_math_notes(self):
@@ -328,6 +332,19 @@ class AnswerCorrectionTest(unittest.TestCase):
             with mock.patch.object(generate, "fetch_storage_answer_json", return_value=data):
                 self.assertEqual(generate.load_quick_answers("", "", "", book), {int(k): v for k, v in table.items()})
         generate.clear_caches()
+
+    def test_olympus_garbled_answers(self):
+        """해설 PDF 에서 깨져 읽히는 분수·근호만 바른 글자로, 나머지 답은 그대로."""
+        pages = [mock.Mock(**{"extract_text.return_value": text}) for text in (
+            "유형 완성하기 01 ③ 02 ;2!; 03 ㄱ, ㄷ 본문 10~19쪽",
+            "서술형 완성하기 01 '¶26 02 a=-2 또는 a=-1 본문 82쪽",
+        )]
+        generate.clear_caches()
+        with mock.patch.object(generate, "request_bytes", return_value=b""), mock.patch.object(generate, "PdfReader", return_value=mock.Mock(pages=pages)):
+            answers = generate.load_olympus_answers("", "", "")
+        generate.clear_caches()
+        self.assertEqual(answers, {(1, "유형완성하기", 1): "③", (1, "유형완성하기", 2): "1/2", (1, "유형완성하기", 3): "ㄱ, ㄷ",
+                                   (1, "서술형완성하기", 1): "√26", (1, "서술형완성하기", 2): "a=-2 또는 a=-1"})
 
     def test_wrap_keeps_every_character(self):
         canvas = generate.canvas.Canvas(BytesIO())

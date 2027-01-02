@@ -1421,6 +1421,10 @@ def parse_olympus_answer_block(block: str) -> dict[int, str]:
     return answers
 
 
+# 해설 PDF 의 분수·근호는 수식 글꼴이라 글자로 읽으면 깨진다. 513문항을 정답 쪽 그림과 모두 견줘 이 두 꼴(세 문항)뿐임을 확인(2027-01-02).
+OLYMPUS_GARBLED_ANSWERS = {";2!;": "1/2", "'¶26": "√26"}
+
+
 def load_olympus_answers(supabase_url: str, secret_key: str, bucket: str) -> dict[tuple[int, str, int], str]:
     cache_key = "olympus-answers"
     with ANSWER_CACHE_LOCK:
@@ -1452,7 +1456,7 @@ def load_olympus_answers(supabase_url: str, secret_key: str, bucket: str) -> dic
                     if parsed:
                         unit_index += 1
                         for number, answer in parsed.items():
-                            result[(unit_index, problem_type, number)] = answer
+                            result[(unit_index, problem_type, number)] = OLYMPUS_GARBLED_ANSWERS.get(answer, answer)
                 start = answer_start
     with ANSWER_CACHE_LOCK:
         ANSWER_CACHE[cache_key] = result
